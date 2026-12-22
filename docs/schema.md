@@ -48,6 +48,10 @@ ORDER BY a.id DESC LIMIT 20;
 | `cooking_equipment` | tools the kitchen has, or that it's worth knowing it doesn't |
 | `cooking_house_notes` | how things are done here, by topic |
 
+Tastes, stock, equipment and house notes are found by name. `folded` is
+the name without accents, capitals or punctuation, and unique (a taste's,
+for its person).
+
 A version is never edited: a change adds one, whose `previous_id` is the
 one before, and going back to an old one adds a copy of it, whose
 `restores_id` says which. Undoing one leaves a gap: its number isn't used

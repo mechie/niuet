@@ -78,10 +78,12 @@ status is changed only by someone choosing to.
 ### The kitchen goes by names (2026-12-22)
 Tastes, stock, equipment and house notes are changed by name, not by ID,
 since that's how people and assistants speak of them: "we're out of
-miso". There's one of each name, whatever its accents and capitals. A
-change to something that isn't there is refused with the names it may
-mean, and never guesses: "miso" may not be the white one. Running out of
-something keeps its tier, which says what's usual.
+miso". There's one of each name, whatever its accents and capitals: the
+name without them is kept beside it and unique, so undoing can't bring
+back a second one either. A change to something that isn't there is
+refused with the names it may mean, and never guesses: "miso" may not be
+the white one. Running out of something keeps its tier, which says what's
+usual.
 
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and

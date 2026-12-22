@@ -54,26 +54,28 @@ var (
 
 // Kitchen returns everything in it.
 func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
-	var k Kitchen
-	var err error
-	if k.Tastes, err = tastes(ctx, s.House.DB, ""); err != nil {
-		return k, err
-	}
-	if k.Stock, err = collect(ctx, s.House.DB, func(r *sql.Rows, i *StockItem) error {
-		return r.Scan(&i.Name, &i.Category, &i.Tier, &i.Note, &i.Out)
-	}, `SELECT name, category, tier, note, out FROM cooking_stock
+	return house.Read(ctx, s.House, func(tx *sql.Tx) (Kitchen, error) {
+		var k Kitchen
+		var err error
+		if k.Tastes, err = tastes(ctx, tx, ""); err != nil {
+			return k, err
+		}
+		if k.Stock, err = collect(ctx, tx, func(r *sql.Rows, i *StockItem) error {
+			return r.Scan(&i.Name, &i.Category, &i.Tier, &i.Note, &i.Out)
+		}, `SELECT name, category, tier, note, out FROM cooking_stock
 			ORDER BY CASE tier WHEN 'always' THEN 0 WHEN 'usually' THEN 1 ELSE 2 END, category COLLATE NOCASE, name`); err != nil {
+			return k, err
+		}
+		if k.Equipment, err = collect(ctx, tx, func(r *sql.Rows, e *Equipment) error {
+			return r.Scan(&e.Name, &e.Have, &e.Note)
+		}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, name`); err != nil {
+			return k, err
+		}
+		k.Notes, err = collect(ctx, tx, func(r *sql.Rows, n *HouseNote) error {
+			return r.Scan(&n.Topic, &n.Text)
+		}, `SELECT topic, text FROM cooking_house_notes ORDER BY topic`)
 		return k, err
-	}
-	if k.Equipment, err = collect(ctx, s.House.DB, func(r *sql.Rows, e *Equipment) error {
-		return r.Scan(&e.Name, &e.Have, &e.Note)
-	}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, name`); err != nil {
-		return k, err
-	}
-	k.Notes, err = collect(ctx, s.House.DB, func(r *sql.Rows, n *HouseNote) error {
-		return r.Scan(&n.Topic, &n.Text)
-	}, `SELECT topic, text FROM cooking_house_notes ORDER BY topic`)
-	return k, err
+	})
 }
 
 // Never returns what someone here must not be given, for saying again
@@ -199,20 +201,18 @@ func named(ctx context.Context, a *house.Act, name, query string, args ...any) (
 		name string
 	}
 	all, err := collect(ctx, a, func(r *sql.Rows, v *row) error { return r.Scan(&v.id, &v.name) }, query, args...)
+	if err != nil {
+		return 0, "", nil, err
+	}
 	for _, r := range all {
-		switch {
-		case strings.EqualFold(r.name, name):
+		if words.Key(r.name) == words.Key(name) {
 			return r.id, r.name, nil, nil
-		case id == 0 && words.Fold(r.name) != "" && words.Fold(r.name) == words.Fold(name):
-			id, is = r.id, r.name
-		case words.Named(name, words.Of(r.name)) || words.Named(r.name, words.Of(name)):
+		}
+		if words.Named(name, words.Of(r.name)) || words.Named(r.name, words.Of(name)) {
 			like = append(like, r.name)
 		}
 	}
-	if id != 0 {
-		return id, is, nil, err
-	}
-	return 0, name, like, err
+	return 0, name, like, nil
 }
 
 // to is what a field becomes: as it was, unless it's given.
@@ -230,7 +230,7 @@ func toPtr(was string, now *string) string {
 	return line(*now)
 }
 
-// taken reports whether renaming row id would give it another's name.
+// taken refuses a name that a row other than id has; a new row's id is 0.
 func taken(ctx context.Context, a *house.Act, id int64, name, query string, args ...any) error {
 	other, is, _, err := named(ctx, a, name, query, args...)
 	if err == nil && other != 0 && other != id {
@@ -265,7 +265,10 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 			return Changed{}, &UnknownError{name, like}
 		}
 		d := Changed{Kind: "taste.add", Name: to(name, c.Rename), To: c.Strength, Like: like}
-		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, strength, subject, note) VALUES (?, ?, ?, ?)`, null(c.User), c.Strength, d.Name, toPtr("", c.Note))
+		if err := taken(ctx, a, 0, d.Name, tasteNames, c.User); err != nil {
+			return Changed{}, err
+		}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, strength, subject, folded, note) VALUES (?, ?, ?, ?, ?)`, null(c.User), c.Strength, d.Name, words.Key(d.Name), toPtr("", c.Note))
 		return d, err
 	}
 	var was Taste
@@ -281,7 +284,7 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		d.From, d.To = was.Strength, now.Strength
 	}
 	return d, d.change(ctx, a, "taste.edit", now == was,
-		`UPDATE cooking_tastes SET strength = ?, subject = ?, note = ? WHERE id = ?`, now.Strength, now.Subject, now.Note, id)
+		`UPDATE cooking_tastes SET strength = ?, subject = ?, folded = ?, note = ? WHERE id = ?`, now.Strength, now.Subject, words.Key(now.Subject), now.Note, id)
 }
 
 func (c RemoveTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
@@ -316,8 +319,11 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 			return Changed{}, &UnknownError{name, like}
 		}
 		d := Changed{Kind: "stock.add", Name: to(name, c.Rename), To: c.Tier, Like: like}
-		_, err := a.ExecContext(ctx, `INSERT INTO cooking_stock (name, category, tier, note, out) VALUES (?, ?, ?, ?, ?)`,
-			d.Name, toPtr("", c.Category), c.Tier, toPtr("", c.Note), c.Out != nil && *c.Out)
+		if err := taken(ctx, a, 0, d.Name, stockNames); err != nil {
+			return Changed{}, err
+		}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_stock (name, folded, category, tier, note, out) VALUES (?, ?, ?, ?, ?, ?)`,
+			d.Name, words.Key(d.Name), toPtr("", c.Category), c.Tier, toPtr("", c.Note), c.Out != nil && *c.Out)
 		return d, err
 	}
 	var was StockItem
@@ -342,7 +348,7 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		kind = "stock.back"
 	}
 	return d, d.change(ctx, a, kind, now == was,
-		`UPDATE cooking_stock SET name = ?, category = ?, tier = ?, note = ?, out = ? WHERE id = ?`, now.Name, now.Category, now.Tier, now.Note, now.Out, id)
+		`UPDATE cooking_stock SET name = ?, folded = ?, category = ?, tier = ?, note = ?, out = ? WHERE id = ?`, now.Name, words.Key(now.Name), now.Category, now.Tier, now.Note, now.Out, id)
 }
 
 func (c RemoveStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
@@ -358,7 +364,10 @@ func (c SetEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	}
 	if id == 0 {
 		d := Changed{Kind: "equipment.add", Name: to(name, c.Rename), Like: like}
-		_, err := a.ExecContext(ctx, `INSERT INTO cooking_equipment (name, have, note) VALUES (?, ?, ?)`, d.Name, c.Have == nil || *c.Have, toPtr("", c.Note))
+		if err := taken(ctx, a, 0, d.Name, equipmentNames); err != nil {
+			return Changed{}, err
+		}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_equipment (name, folded, have, note) VALUES (?, ?, ?, ?)`, d.Name, words.Key(d.Name), c.Have == nil || *c.Have, toPtr("", c.Note))
 		return d, err
 	}
 	var was Equipment
@@ -373,7 +382,7 @@ func (c SetEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) 
 		return Changed{}, err
 	}
 	d := Changed{Name: now.Name}
-	return d, d.change(ctx, a, "equipment.edit", now == was, `UPDATE cooking_equipment SET name = ?, have = ?, note = ? WHERE id = ?`, now.Name, now.Have, now.Note, id)
+	return d, d.change(ctx, a, "equipment.edit", now == was, `UPDATE cooking_equipment SET name = ?, folded = ?, have = ?, note = ? WHERE id = ?`, now.Name, words.Key(now.Name), now.Have, now.Note, id)
 }
 
 func (c RemoveEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) {
@@ -400,16 +409,16 @@ func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	if now.Text == "" {
 		return Changed{}, invalid("text", "cooking.error.note")
 	}
-	d := Changed{Name: now.Topic}
-	if id == 0 {
-		d.Kind, d.Like = "house_note.add", like
-		_, err := a.ExecContext(ctx, `INSERT INTO cooking_house_notes (topic, text) VALUES (?, ?)`, now.Topic, now.Text)
-		return d, err
-	}
 	if err := taken(ctx, a, id, now.Topic, noteTopics); err != nil {
 		return Changed{}, err
 	}
-	return d, d.change(ctx, a, "house_note.edit", now == was, `UPDATE cooking_house_notes SET topic = ?, text = ? WHERE id = ?`, now.Topic, now.Text, id)
+	d := Changed{Name: now.Topic}
+	if id == 0 {
+		d.Kind, d.Like = "house_note.add", like
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_house_notes (topic, folded, text) VALUES (?, ?, ?)`, now.Topic, words.Key(now.Topic), now.Text)
+		return d, err
+	}
+	return d, d.change(ctx, a, "house_note.edit", now == was, `UPDATE cooking_house_notes SET topic = ?, folded = ?, text = ? WHERE id = ?`, now.Topic, words.Key(now.Topic), now.Text, id)
 }
 
 func (c RemoveHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) {
