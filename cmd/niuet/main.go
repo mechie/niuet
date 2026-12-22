@@ -62,6 +62,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 	case "export":
 		err = exportCmd(ctx, cfg, rest, stdout, stderr)
+	case "import":
+		err = importCmd(ctx, cfg, rest, stdout, stderr)
 	case "sql":
 		err = sqlCmd(ctx, cfg, rest, stdout, stderr)
 	case "restore":

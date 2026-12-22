@@ -36,6 +36,7 @@ var ca = map[string]string{
 	"act.house_note.edit":    "Nota de la casa canviada: %s",
 	"act.house_note.remove":  "Nota de la casa treta: %s",
 	"act.kitchen.update":     "Cuina al dia: %s",
+	"act.cooking.import":     "Importació: %s",
 
 	"cooking.recipes":         "Receptes",
 	"cooking.search":          "Busca receptes",

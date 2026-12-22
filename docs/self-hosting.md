@@ -139,6 +139,89 @@ docker compose exec -T niuet niuet export > niuet.zip
 It's for reading or moving elsewhere, not a backup: only a snapshot can be
 restored.
 
+## Bringing recipes in
+
+`niuet import` adds recipes you already have, with their versions and
+cooks, and what's in the kitchen, from a JSON file. Everyone it names must
+have opened the app once. See first what it would do, then do it:
+
+```
+docker compose exec -T niuet niuet import -check - < recipes.json
+docker compose exec -T niuet niuet import - < recipes.json
+```
+
+It adds everything, or nothing if any of it is wrong, and says where. The
+history undoes a whole import in one step. A recipe with the title or the
+link of one already there is refused, so the same file can't go in twice.
+
+The words are those of the assistant's tools, so an assistant connected to
+Niuet can write the file from notes in any shape:
+
+```json
+{
+  "recipes": [
+    {
+      "number": 4,
+      "title": "Lentil stew",
+      "source": "https://example.com/stew",
+      "status": "keeper",
+      "tags": [{"kind": "meal", "name": "Dinner"}],
+      "dish": {"vessel": "bowl", "food": "soup", "colour": "brown", "toppings": ["carrot"]},
+      "versions": [
+        {
+          "on": "2026-01-18", "by": "Alex",
+          "makes": "4-6 servings", "active_minutes": 20, "total_minutes": 75,
+          "ingredients": [
+            {"name": "lentils", "amount": "300 g"},
+            {"group": "Sofrito", "name": "onion", "amount": "1", "note": "chopped"},
+            {"name": "water", "amount": "1½ cups", "fixed_because": "the pot needs it"},
+            {"name": "parsley", "optional": true}
+          ],
+          "steps": ["Fry the onion.", "Add the rest and simmer for an hour."],
+          "tips": "Better the next day."
+        },
+        {"on": "2026-02-02", "by": "Sam", "reason": "Too thick", "tips": "Better the next day. Add a splash of water."}
+      ],
+      "cooks": [
+        {
+          "on": "2026-01-18", "version": 1, "by": ["Alex", "Sam"],
+          "changes": "Red lentils", "notes": "Very thick",
+          "ratings": [{"person": "Alex", "stars": 3.5}, {"stars": 4}]
+        }
+      ],
+      "notes": [{"on": "2026-01-20", "by": "Sam", "text": "Freezes well"}]
+    }
+  ],
+  "kitchen": {
+    "stock": [{"name": "Miso", "tier": "always", "category": "Fridge", "note": "white", "out": true}],
+    "tastes": [
+      {"person": "Sam", "subject": "raw onion", "strength": "avoid"},
+      {"subject": "peanuts", "strength": "never", "note": "allergy"}
+    ],
+    "equipment": [{"name": "Pressure cooker"}, {"name": "Blender", "have": false}],
+    "house_notes": [{"topic": "Batches", "text": "Double anything that freezes."}]
+  }
+}
+```
+
+Only a recipe's `title` and `versions` are needed.
+
+- `number` is the one people know it by (R4). Without it a recipe gets the
+  next.
+- A version only says what it changes from the one before; a list, such as
+  the ingredients, is given whole. The last one is the recipe as it is now.
+- `on` is the day (YYYY-MM-DD); without it, a version or a note is from the
+  day of the import. A cook's can be only a year or a month, or left out if
+  nobody knows.
+- `by` and `person` are names as the app shows them. Without one, nobody is
+  named.
+- `status` is `queued`, `keeper`, `to_retry` or `archived`. Without it, the
+  last cook decides: a keeper from four stars, else one to retry.
+- `dish` is how to draw it. Its words, and those for a tag's `kind`, a
+  stock item's `tier` and a taste's `strength`, are in
+  `internal/cooking/cooking.go` and `kitchen.go`.
+- Photos aren't in it: add them in the app.
+
 ## Health
 
 Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
