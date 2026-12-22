@@ -339,6 +339,26 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .adding .search svg { color: var(--accent); }
 .adding .search input { min-height: 54px; font-size: 1.125rem; font-weight: 600; }
 
+/* Notes: small papers side by side, and one to read. */
+.papers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: var(--s-5); }
+.papers ul { display: grid; align-content: start; gap: 12px; }
+.paper { display: grid; gap: 7px; padding: 14px; border-radius: var(--r-lg); background: var(--card); color: inherit; box-shadow: var(--shadow-1); font-size: 0.9375rem; text-decoration: none; }
+.paper.teal { background: var(--accent-soft); }
+.paper.straw { background: var(--note-straw); }
+.papers .name { display: flex; justify-content: space-between; gap: var(--s-2); font-size: 1.0625rem; font-weight: 700; line-height: 1.25; }
+.papers .name svg { width: 18px; height: 18px; }
+.papers .start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; white-space: pre-line; }
+.reading { display: block; padding: var(--s-4); font-size: 1.0625rem; line-height: 1.5; }
+.reading > * { margin: 0; }
+.reading > * + * { margin-top: var(--s-3); }
+.reading :is(ul, ol) { padding-left: 1.3em; }
+.reading ul { list-style: disc; }
+.reading ol { list-style: decimal; }
+.reading li + li { margin-top: var(--s-1); }
+.reading blockquote { padding-left: 14px; border-left: 3px solid var(--line-strong); }
+.card + .reading { margin-top: var(--s-3); }
+.written { margin: var(--s-3) 4px; }
+
 /* What someone fills in: a name over a box. */
 .field { display: grid; gap: var(--s-2); font-size: 0.9375rem; font-weight: 700; }
 .field legend { margin-bottom: var(--s-2); }

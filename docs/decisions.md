@@ -19,7 +19,7 @@ belongs to one person each, and a film's content doesn't change); copying
 everything (security fixes made twice).
 
 ### Sections that don't know each other (2026-12-22)
-Cooking and lists are sections: each has its own Go package,
+Cooking, lists and notes are sections: each has its own Go package,
 table prefix and links (`/cooking/…`). People, sign-in, language, history,
 undo, photos and export belong to the app, so another section gets them
 for free. Sections never import each other. Left out: a plugin system,
@@ -122,6 +122,14 @@ the page to keep in step; and numbering an item's versions to say which of
 two changes came first. "Ago" is off by the seconds a request takes, which
 only matters if someone changed the same item twice within them, shows at
 once and is one tap to put right.
+
+### Notes keep every version (2026-12-22)
+As recipes do, and for the same reasons; the assistant that changes one
+says which version it read. The title is part of a version, unlike a
+recipe's: a note is what it says. One written without a title takes its
+first line for it, so that jotting something down takes no more than
+typing it. Text is Markdown, the little of it `kit/markdown` reads, shown
+as written where it reads none.
 
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and
