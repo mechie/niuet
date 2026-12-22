@@ -84,6 +84,17 @@ func (a *App) explain(err error) error {
 	return err
 }
 
+// Saved is a tool's answer once its change is saved: say's, which reads
+// back what to say even if the call is cancelled by now, or the action's
+// number alone if it can't. An error would have the change made again.
+func Saved(ctx context.Context, action int64, say func(context.Context) (string, error)) string {
+	out, err := say(context.WithoutCancel(ctx))
+	if err != nil {
+		return fmt.Sprintf("Saved, but it couldn't be read back to say more. Action %d: undo_action takes it back.", action)
+	}
+	return out
+}
+
 func (a *App) undoTool(c Caller) mcp.Tool {
 	return mcp.Tool{
 		Name: "undo_action", Title: "Undo a change",
@@ -100,11 +111,10 @@ func (a *App) undoTool(c Caller) mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			act, err := a.House.Action(ctx, id)
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%s. Action %d.", a.describe(a.English(), act.Kind, act.Subject), id), nil
+			return Saved(ctx, id, func(ctx context.Context) (string, error) {
+				act, err := a.House.Action(ctx, id)
+				return fmt.Sprintf("%s. Action %d.", a.describe(a.English(), act.Kind, act.Subject), id), err
+			}), nil
 		},
 	}
 }

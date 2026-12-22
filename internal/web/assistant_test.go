@@ -114,3 +114,16 @@ func TestAssistant(t *testing.T) {
 		t.Errorf("%v: %s", err, &out)
 	}
 }
+
+// A change that's saved is never answered with an error.
+func TestSaved(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := web.Saved(ctx, 7, func(ctx context.Context) (string, error) { return "Added", ctx.Err() }); got != "Added" {
+		t.Errorf("cancelled since: %q", got)
+	}
+	if got := web.Saved(ctx, 7, func(context.Context) (string, error) { return "x", errors.New("locked") }); !strings.HasPrefix(got, "Saved, ") || !strings.HasSuffix(got, " Action 7: undo_action takes it back.") {
+		t.Errorf("unread: %q", got)
+	}
+}

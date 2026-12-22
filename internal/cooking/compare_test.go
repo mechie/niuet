@@ -17,7 +17,7 @@ func TestCompare(t *testing.T) {
 			{Name: "Lime"},
 		},
 	}
-	if c := Compare(was, was); c.Yield || c.Time || c.Tips || c.Ingredients != nil || c.Steps != nil {
+	if c := Compare(was, was); c.Yield || c.Time || c.Tips || c.Order || c.Ingredients != nil || c.Steps != nil {
 		t.Errorf("the same: %+v", c)
 	}
 	now := Content{
@@ -30,7 +30,7 @@ func TestCompare(t *testing.T) {
 		},
 	}
 	c := Compare(was, now)
-	if c.Yield || !c.Time || c.Tips {
+	if c.Yield || !c.Time || c.Tips || !c.Order {
 		t.Errorf("%+v", c)
 	}
 	var got []string
@@ -46,6 +46,17 @@ func TestCompare(t *testing.T) {
 	}
 	if want := []string{"Lemon: to ", "rice: from 1 cup to 2 cups", "Oil: from 1 tbsp to 3 tbsp", "Lime: from "}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
+	}
+	// Only what both have can be in another order.
+	now = was
+	now.Ingredients = slices.Concat([]Ingredient{{Name: "Salt"}}, was.Ingredients[1:])
+	if c := Compare(was, now); c.Order || len(c.Ingredients) != 2 {
+		t.Errorf("%+v", c)
+	}
+	// One of two that's gone is the one in the other group.
+	now.Ingredients = slices.Delete(slices.Clone(was.Ingredients), 2, 3)
+	if c := Compare(was, now); len(c.Ingredients) != 1 || c.Ingredients[0].To != nil || c.Ingredients[0].From.Section != "Sauce" {
+		t.Errorf("%+v", c)
 	}
 	for _, change := range []func(*Content){
 		func(c *Content) { c.Yield.High = 6 }, func(c *Content) { c.Active = 5 }, func(c *Content) { c.Tips = "" },

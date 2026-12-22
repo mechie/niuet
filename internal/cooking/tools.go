@@ -677,13 +677,15 @@ func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, err := t.Recipe(ctx, saved.Recipe, 0)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Saved R%d %s (%s) for %s, with %d ingredients and %d steps.\n%s\n", r.ID, r.Title, statusText(r.Status), t.c.Name,
-		len(r.Version.Ingredients), len(r.Version.Steps), t.link(r.ID, r.Title)) +
-		asWritten(r.Version.Ingredients) + t.done(saved.Action) + t.limits(ctx), nil
+	return web.Saved(ctx, saved.Action, func(ctx context.Context) (string, error) {
+		r, err := t.Recipe(ctx, saved.Recipe, 0)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Saved R%d %s (%s) for %s, with %d ingredients and %d steps.\n%s\n", r.ID, r.Title, statusText(r.Status), t.c.Name,
+			len(r.Version.Ingredients), len(r.Version.Steps), t.link(r.ID, r.Title)) +
+			asWritten(r.Version.Ingredients) + t.done(saved.Action) + t.limits(ctx), nil
+	}), nil
 }
 
 func namedText(rs []Named) string {
@@ -746,23 +748,25 @@ func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	if saved.Action == 0 {
-		return unchanged, nil
+		return unchanged + t.limits(ctx), nil
 	}
-	r, err := t.Recipe(ctx, in.Recipe, 0)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Changed R%d %s for %s", r.ID, r.Title, t.c.Name)
-	if saved.Version != was.Current {
-		fmt.Fprintf(&b, ", now version %d", saved.Version)
-	}
-	fmt.Fprintf(&b, ".\n%s\n", t.link(r.ID, r.Title))
-	b.WriteString(changesText(was, r))
-	if in.Ingredients != nil {
-		b.WriteString(asWritten(r.Version.Ingredients))
-	}
-	return b.String() + t.done(saved.Action) + t.limits(ctx), nil
+	return web.Saved(ctx, saved.Action, func(ctx context.Context) (string, error) {
+		r, err := t.Recipe(ctx, in.Recipe, 0)
+		if err != nil {
+			return "", err
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "Changed R%d %s for %s", r.ID, r.Title, t.c.Name)
+		if saved.Version != was.Current {
+			fmt.Fprintf(&b, ", now version %d", saved.Version)
+		}
+		fmt.Fprintf(&b, ".\n%s\n", t.link(r.ID, r.Title))
+		b.WriteString(changesText(was, r))
+		if in.Ingredients != nil {
+			b.WriteString(asWritten(r.Version.Ingredients))
+		}
+		return b.String() + t.done(saved.Action) + t.limits(ctx), nil
+	}), nil
 }
 
 // changesText lists what differs from was to now, a line each.
@@ -783,7 +787,7 @@ func changesText(was, now Recipe) string {
 	line("title", was.Title, now.Title)
 	line("status", statusText(was.Status), statusText(now.Status))
 	line("source", was.Source, now.Source)
-	line("tags", tagNames(was.Tags), tagNames(now.Tags))
+	line("tags", tagChange(was.Tags, now.Tags), tagChange(now.Tags, was.Tags))
 	line("dish", was.Dish.text(), now.Dish.text())
 	line("makes", yieldText(was.Version.Yield), yieldText(now.Version.Yield))
 	line("time", timeText(was.Version.Content), timeText(now.Version.Content))
@@ -794,11 +798,15 @@ func changesText(was, now Recipe) string {
 			fmt.Fprintf(&b, "- new: %s\n", ingredientText(*g.To))
 		case g.To == nil:
 			fmt.Fprintf(&b, "- gone: %s\n", ingredientText(*g.From))
-		case ingredientText(*g.From) == ingredientText(*g.To):
-			line(g.To.Name+", group", g.From.Section, g.To.Section)
 		default:
-			fmt.Fprintf(&b, "- %s → %s\n", ingredientText(*g.From), ingredientText(*g.To))
+			if from, to := ingredientText(*g.From), ingredientText(*g.To); from != to {
+				fmt.Fprintf(&b, "- %s → %s\n", from, to)
+			}
+			line(g.To.Name+", group", g.From.Section, g.To.Section)
 		}
+	}
+	if c.Order {
+		b.WriteString("- ingredients in another order\n")
 	}
 	if n := len(c.Steps); n > 0 {
 		fmt.Fprintf(&b, "- steps changed: %d\n", n)
@@ -807,6 +815,19 @@ func changesText(was, now Recipe) string {
 		b.WriteString("- tips\n")
 	}
 	return b.String()
+}
+
+// tagChange names tags, with the kind of each that other has as another
+// kind.
+func tagChange(tags, other []Tag) string {
+	names := make([]string, len(tags))
+	for i, t := range tags {
+		names[i] = t.Name
+		if slices.ContainsFunc(other, func(o Tag) bool { return o.Name == t.Name && o.Kind != t.Kind }) {
+			names[i] += " (" + t.Kind + ")"
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 func (d Dish) text() string {
@@ -876,49 +897,68 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 			l.Version = was.Current
 		}
 		if i := slices.IndexFunc(was.Cooks, func(c Cook) bool {
-			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && len(l.On) == len("2006-01-02")
+			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && len(l.On) == len("2006-01-02") &&
+				c.by(l.By)
 		}); i >= 0 {
-			return fmt.Sprintf("That cook of R%d %s is already there: %s.", was.ID, was.Title, cookText(was.Cooks[i])), nil
+			return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(was.Cooks[i])) + t.limits(ctx), nil
 		}
 	}
 	cook, action, err := t.LogCook(ctx, t.c.By, in.Recipe, l)
 	if err != nil {
 		return "", err
 	}
-	c, err := t.Cook(ctx, cook)
-	if err != nil {
-		return "", err
-	}
-	now, err := t.Recipe(ctx, in.Recipe, 0)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", now.ID, now.Title, t.c.Name, cookText(c), t.link(now.ID, now.Title)) +
-		changesText(was, now) + t.done(action) + t.limits(ctx), nil
+	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
+		c, err := t.Cook(ctx, cook)
+		if err != nil {
+			return "", err
+		}
+		now, err := t.Recipe(ctx, in.Recipe, 0)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", now.ID, now.Title, t.c.Name, cookText(c), t.link(now.ID, now.Title)) +
+			changesText(was, now) + t.done(action) + t.limits(ctx), nil
+	}), nil
 }
 
-// person finds someone by name, or by a first name that only they have.
+// by reports whether these are the ones who cooked it.
+func (c Cook) by(users []int64) bool {
+	return !slices.ContainsFunc(c.By, func(u house.User) bool { return !slices.Contains(users, u.ID) }) &&
+		!slices.ContainsFunc(users, func(id int64) bool {
+			return !slices.ContainsFunc(c.By, func(u house.User) bool { return u.ID == id })
+		})
+}
+
+// person finds the one with name, or the one with that first name. "me"
+// is who the tools act for, whatever anyone is called.
 func (t *tools) person(ctx context.Context, name string) (house.User, error) {
 	users, err := t.House.Users(ctx)
 	if err != nil {
 		return house.User{}, err
 	}
+	me := strings.EqualFold(line(name), "me")
 	var names []string
-	var first []house.User
+	var full, first []house.User
 	for _, u := range users {
-		if strings.EqualFold(line(name), "me") && u.ID == t.c.By.User || words.Fold(name) == words.Fold(u.Name) {
+		if me && u.ID == t.c.By.User {
 			return u, nil
+		}
+		if words.Fold(name) == words.Fold(u.Name) {
+			full = append(full, u)
 		}
 		if f, _, _ := strings.Cut(u.Name, " "); words.Fold(name) == words.Fold(f) {
 			first = append(first, u)
 		}
 		names = append(names, u.Name)
 	}
-	switch len(first) {
+	if len(full) == 0 {
+		full = first
+	}
+	switch len(full) {
 	case 0:
 		return house.User{}, fmt.Errorf("nobody here is called %q: there's %s", name, strings.Join(names, " and "))
 	case 1:
-		return first[0], nil
+		return full[0], nil
 	}
 	return house.User{}, fmt.Errorf("more than one person here is called %q: there's %s", name, strings.Join(names, " and "))
 }
@@ -935,11 +975,10 @@ func (t *tools) note(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name, err := title(ctx, t.House.DB, in.Recipe)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("Added %s's note to R%d %s.\n%s\n%s", t.c.Name, in.Recipe, name, t.link(in.Recipe, name), t.done(action)) + t.limits(ctx), nil
+	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
+		name, err := title(ctx, t.House.DB, in.Recipe)
+		return fmt.Sprintf("Added %s's note to R%d %s.\n%s\n%s", t.c.Name, in.Recipe, name, t.link(in.Recipe, name), t.done(action)) + t.limits(ctx), err
+	}), nil
 }
 
 func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string, error) {
