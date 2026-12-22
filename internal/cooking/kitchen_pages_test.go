@@ -1,0 +1,97 @@
+package cooking
+
+import (
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mechie/niuet/internal/web/webtest"
+)
+
+var shelved = regexp.MustCompile(`<h2>([^<]*)</h2>|<span class="says[^"]*">([^<]*)(?:<span class="meta(?: prose)?">([^<]*)</span>)?</span>\s*(?:<span class="(?:mark|out)">(?:<svg.*?</svg>)?([^<]*)</span>)?`)
+
+// shelves is what a kitchen page shows: "Always: miso (Asian) Out right
+// now, rice".
+func shelves(r *webtest.Response) string {
+	var b strings.Builder
+	for _, m := range shelved.FindAllStringSubmatch(r.Body.String(), -1) {
+		if m[1] != "" {
+			b.WriteString(" | " + m[1] + ":")
+			continue
+		}
+		b.WriteString(" " + m[2])
+		if m[3] != "" {
+			b.WriteString(" (" + m[3] + ")")
+		}
+		if m[4] != "" {
+			b.WriteString(" " + m[4])
+		}
+		b.WriteString(",")
+	}
+	return strings.TrimPrefix(b.String(), " | ")
+}
+
+func TestKitchenPages(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	b.Get("/cooking/kitchen").OK(200).Has("Nothing here yet", `href="/cooking/kitchen/stock/item"`, `href="/cooking/kitchen" aria-current="page">Stock`).Lacks("[cooking.")
+
+	// do posts a form and compares what the page it leads to shows.
+	do := func(path string, form url.Values, want string) {
+		t.Helper()
+		part := strings.TrimSuffix(strings.TrimPrefix(path, "/cooking/kitchen/"), "/remove")
+		to := kitchenURL(part)
+		b.Post(path, form).To(to)
+		if got := shelves(b.Get(to).OK(200).Lacks("[cooking.")); got != want {
+			t.Errorf("after %v on %s:\n%s\nwant\n%s", form, path, got, want)
+		}
+	}
+	const stock, tastes, tools, notes = "/cooking/kitchen/stock", "/cooking/kitchen/tastes", "/cooking/kitchen/equipment", "/cooking/kitchen/notes"
+	do(stock, url.Values{"name": {"Rice"}, "tier": {"always"}, "category": {""}, "note": {""}}, "Always: Rice,")
+	do(stock, url.Values{"name": {"Miso"}, "tier": {"usually"}, "category": {"Jars"}, "note": {"white"}}, "Always: Rice, | Usually: Miso (Jars · white),")
+	do(stock, url.Values{"was": {"Miso"}, "tier": {"always"}}, "Always: Rice, Miso (Jars · white),")
+	do(stock, url.Values{"was": {"Miso"}, "out": {"yes"}}, "Always: Rice, Miso (Jars · white) Out right now,")
+	b.Get(stock).Has(`name="out" value="no"`, `name="tier" value="always" aria-pressed="true"`, `name="tier" value="usually" aria-pressed="false"`)
+	do(stock, url.Values{"was": {"Miso"}, "out": {"no"}}, "Always: Rice, Miso (Jars · white),")
+	b.Get(stock+"/item?name=Miso").OK(200).Has(`name="was" value="Miso"`, `name="name" value="Miso"`, `value="always" checked`, `name="category" value="Jars"`, `name="note" value="white"`, `<option value="Jars">`).Lacks(`<option value="">`)
+	do(stock, url.Values{"was": {"Miso"}, "name": {"White miso"}, "tier": {"always"}, "category": {""}, "note": {"sweet"}}, "Always: Rice, White miso (sweet),")
+	// Adding what's there moves it, and keeps what's said of it.
+	do(stock, url.Values{"name": {"white miso"}, "tier": {"sometimes"}, "category": {""}, "note": {""}}, "Always: Rice, | Sometimes: White miso (sweet),")
+	b.Post(stock, url.Values{"was": {"Rice"}, "name": {"White miso"}, "tier": {"usually"}, "note": {"<x>"}}).OK(422).
+		Has("White miso is already there", `name="was" value="Rice"`, `value="usually" checked`, "&lt;x&gt;")
+	b.Post(stock, url.Values{"name": {" "}, "tier": {"usually"}}).OK(422).Has("Give it a name", "Add to the stock").Lacks(`name="was"`)
+	b.Post(stock, url.Values{"was": {"Rice"}, "tier": {"daily"}}).OK(422).Lacks(`name="category"`)
+	do(stock+"/remove", url.Values{"was": {"Rice"}}, "Sometimes: White miso (sweet),")
+	b.Post(stock+"/remove", url.Values{"was": {"Rice"}}).OK(404)
+
+	b.Get(tastes+"/item").OK(200).Has(`name="who" value="0" checked`, `name="who" value="2">sam`, `value="never" checked`)
+	do(tastes, url.Values{"name": {"Lime"}, "strength": {"loves"}, "who": {"2"}}, "sam: Lime Loves,")
+	do(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"0"}, "note": {"Tuesdays"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Lime Loves,")
+	b.Get(tastes).Has(`href="/cooking/kitchen/tastes/item?name=Lime&amp;who=2"`, `href="/cooking/kitchen/tastes/item?name=Lime"`, `name="who" value="2"`).Lacks(`name="out"`)
+	b.Get(tastes+"/item?name=Lime&who=2").OK(200).Has(`value="loves" checked`, `type="hidden" name="who" value="2"`).Lacks("Tuesdays")
+	do(tastes, url.Values{"was": {"Lime"}, "who": {"2"}, "strength": {"never"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Lime Never,")
+	do(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"2"}}, "All of us: Lime (Tuesdays) Avoid,")
+	b.Post(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"9"}}).OK(404)
+	b.Get(tastes + "/item?name=Lime&who=2").OK(404)
+
+	do(tools, url.Values{"name": {"Wok"}, "have": {"yes"}}, "We have: Wok,")
+	do(tools, url.Values{"name": {"Oven"}, "have": {"no"}, "note": {"broken"}}, "We have: Wok, | We don&#39;t: Oven (broken),")
+	do(tools, url.Values{"was": {"Oven"}, "have": {"yes"}}, "We have: Oven (broken), Wok,")
+	b.Get(tools+"/item?name=Oven").OK(200).Has(`name="have" value="yes" checked`, `value="broken"`)
+	do(tools+"/remove", url.Values{"was": {"Oven"}}, "We have: Wok,")
+
+	b.Get(notes+"/item").OK(200).Has("Add a house note", `name="text"`).Lacks(`type="radio"`)
+	do(notes, url.Values{"name": {"Batches"}, "text": {"Four portions."}}, " Batches (Four portions.),")
+	b.Get(notes).Lacks(`name="tier"`, `class="seg"`)
+	b.Get(notes + "/item?name=Batches").OK(200).Has(">Four portions.</textarea>").Lacks(`name="note"`)
+	do(notes, url.Values{"was": {"Batches"}, "name": {"Batch size"}, "text": {"Six."}}, " Batch size (Six.),")
+	b.Post(notes, url.Values{"name": {"Empty"}, "text": {""}}).OK(422).Has("Write something first")
+	do(notes+"/remove", url.Values{"was": {"Batch size"}}, "")
+
+	for _, path := range []string{"/cooking/kitchen/attic", "/cooking/kitchen/attic/item", stock + "/item?name=Gravel", tools + "/item?name=Gravel", notes + "/item?name=Gravel"} {
+		b.Get(path).OK(404)
+	}
+	b.Post("/cooking/kitchen/attic", url.Values{"name": {"x"}}).OK(404)
+	b.Post("/cooking/kitchen/attic/remove", url.Values{"was": {"x"}}).OK(404)
+}

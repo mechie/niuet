@@ -221,3 +221,35 @@ func TestWriteRecipe(t *testing.T) {
 	s.open(at)
 	s.wantText(`h1`, "Paper cranes")
 }
+
+func TestKitchen(t *testing.T) {
+	for name, opts := range map[string][]option{"": {seeded}, "without JavaScript": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/cooking")
+			s.tapToLoad(`nav.tabs a[href="/cooking/kitchen"]`)
+			cumin := func(tier string) int {
+				return s.count(`form:has([value=Cumin]) button[value=` + tier + `][aria-pressed=true]`)
+			}
+			if cumin("always") != 1 {
+				t.Fatal("Cumin isn't always there")
+			}
+			row := `details:has([value=Cumin]) `
+			s.tap(row + `summary`)
+			s.tapToLoad(row + `button[value=sometimes]`)
+			if cumin("sometimes") != 1 {
+				t.Error("Cumin didn't move")
+			}
+			s.open("/cooking/kitchen") // without the toast, which may be over it
+			s.tap(row + `summary`)
+			s.tapToLoad(row + `button.out`)
+			if n := s.count(row + `summary .out`); n != 1 {
+				t.Error("Cumin isn't out")
+			}
+			s.tapToLoad(`[data-hook=toast] button`)
+			if n := s.count(row + `summary .out`); n != 0 {
+				t.Error("Undo didn't bring it back")
+			}
+		})
+	}
+}

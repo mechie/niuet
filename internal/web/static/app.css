@@ -114,6 +114,9 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 /* A titled card of rows: Settings, a day of the history. */
 .card { overflow: hidden; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow-1); }
 .side { display: flex; }
+.heading.name { margin: 14px 0 14px 4px; }
+.heading.name h1 { margin: 0; }
+.icon-button.add { flex: none; background: var(--accent); color: var(--accent-fg); }
 /* What else can be done with a page, under a button. */
 .menu { position: relative; flex: none; }
 .menu summary, .notes summary { list-style: none; cursor: pointer; }
@@ -154,6 +157,10 @@ button.remove { padding: 0 var(--s-1); border: 0; color: var(--danger); font-wei
 /* One of a few: radio buttons drawn as a segmented control. */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-1); border-radius: 12px; background: var(--track); }
 .seg label { position: relative; }
+.seg.parts { grid-auto-columns: auto; margin-bottom: 18px; }
+.seg :is(a, button) { min-height: var(--tap); padding: 0 2px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 9px; color: var(--fg); font-size: 0.9375rem; font-weight: 600; text-decoration: none; }
+.seg a[aria-current] { background: var(--fg); color: var(--bg); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .seg span { min-height: var(--tap); padding: 0 2px; display: flex; align-items: center; justify-content: center; border-radius: 9px; font-size: 0.9375rem; font-weight: 600; text-align: center; }
 .seg input:checked + span { background: var(--fg); color: var(--bg); }
@@ -260,6 +267,25 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .foot a { flex: none; display: flex; align-items: center; min-height: var(--tap); margin: -10px 0; font-size: 0.9375rem; font-weight: 600; }
 .primary + .card { margin-top: var(--s-4); }
+
+/* The kitchen: what's on a shelf, and what tapping it offers. */
+.shelf { margin-top: 18px; padding: 12px var(--s-4) 2px; }
+.shelf h2 { margin: 0 0 var(--s-2); font-size: 1rem; color: var(--accent); }
+.shelf li + li, .shelf h2 + ul { border-top: 1px solid var(--line); }
+.shelf summary { min-height: 52px; padding: 6px 0; display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
+.shelf summary::-webkit-details-marker { display: none; }
+.shelf .says { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 600; }
+.shelf .says .meta { display: block; font-weight: 500; }
+.shelf .mark, .shelf span.out { flex: none; font-size: 0.875rem; font-weight: 700; }
+.shelf .mark { color: var(--muted); }
+.shelf span.out { display: flex; align-items: center; gap: 6px; color: var(--out); }
+.shelf .out svg.icon { width: 18px; height: 18px; }
+.shelf .does { display: grid; gap: 12px; padding: 2px 0 14px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 10px; }
+.pair > :nth-child(3) { grid-column: 1 / -1; }
+.pair :is(button, .button) { width: 100%; padding: 0 6px; }
+.pair .out { color: var(--out); }
+.pair .gone-for-good { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
 
 /* What someone fills in: a name over a box. */
 .field { display: grid; gap: var(--s-2); font-size: 0.9375rem; font-weight: 700; }

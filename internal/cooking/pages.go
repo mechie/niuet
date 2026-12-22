@@ -41,6 +41,8 @@ var pageTypes = map[string]reflect.Type{
 	"write":    reflect.TypeFor[writePage](),
 	"dish":     reflect.TypeFor[dishPage](),
 	"note":     reflect.TypeFor[notePage](),
+	"kitchen":  reflect.TypeFor[kitchenPage](),
+	"item":     reflect.TypeFor[itemPage](),
 }
 
 func funcs(p *i18n.Printer) template.FuncMap {
@@ -85,6 +87,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("POST /cooking/r/{recipe}/restore", p.restore)
 	p.cookRoutes(mux)
 	p.writeRoutes(mux)
+	p.kitchenRoutes(mux)
 }
 
 type pages struct {
