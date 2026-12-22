@@ -279,6 +279,16 @@ file.
 - **Everyone in the house can download all of it**, since they can already
   read all of it.
 
+### An import is a file in the assistant's words (2026-12-22)
+Recipes kept elsewhere come in every shape, so the app reads one, and
+whoever has the recipes, usually an assistant, writes it.
+- **The words are the assistant's tools'**, so it already knows them, and
+  one reader checks both.
+- **It's one action**, though what it adds carries the days and the people
+  the file gives: it goes in whole or not at all, and one undo takes it out.
+- **It's a command, not a page or a tool**: it's for moving in, and can
+  say who did what in the past, which nobody can in the app.
+
 ### A recipe is written as text (2026-12-22)
 The form has one box for the ingredients, a line each, and one for the
 steps, rather than a row of fields for every ingredient: it's quicker on a

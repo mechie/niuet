@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/backup"
+	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
@@ -144,6 +145,64 @@ can be running.
 		return errors.Join(err, os.Remove(*name)) // which says so if half of one stays
 	}
 	fmt.Fprintln(stdout, *name)
+	return nil
+}
+
+func importCmd(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), `usage: niuet import [-check] FILE
+
+Adds the recipes in FILE, with their versions, cooks and notes, and what it
+says of the kitchen: all of it, or nothing if any of it is wrong. FILE is
+JSON as docs/self-hosting.md describes, or - for standard input. The people
+it names must have opened the app before. The app can be running, and its
+history undoes the import in one step.
+`)
+	}
+	check := fs.Bool("check", false, "say what it would do, and change nothing")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	file := io.Reader(os.Stdin)
+	if name := fs.Arg(0); name != "-" {
+		f, err := os.Open(name) // #nosec G304 G703 -- the operator's own argument
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		file = f
+	}
+	d, err := openExisting(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	h := &house.House{DB: d}
+	app, err := web.New(web.Config{House: h, Sections: sections()})
+	if err != nil {
+		return err
+	}
+	did, err := (&cooking.Store{House: h}).Import(ctx, file, *check)
+	var in *cooking.ImportError
+	if errors.As(err, &in) {
+		return fmt.Errorf("nothing was imported: %s: %w", in.In, app.Explain(in.Err))
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(stdout, did.Text())
+	switch {
+	case *check:
+		fmt.Fprintln(stdout, "nothing was changed: without -check it will be")
+	case did.Action == 0:
+		fmt.Fprintln(stdout, "nothing to change: it was already so")
+	}
 	return nil
 }
 

@@ -24,6 +24,7 @@ func Section() web.Section {
 			"stock.add", "stock.move", "stock.out", "stock.back", "stock.edit", "stock.remove",
 			"taste.add", "taste.edit", "taste.remove", "equipment.add", "equipment.edit", "equipment.remove",
 			"house_note.add", "house_note.edit", "house_note.remove", "kitchen.update",
+			"cooking.import",
 		},
 		Export:       Export,
 		Tools:        Tools,
