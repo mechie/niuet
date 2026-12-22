@@ -10,6 +10,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 // CookLog is what someone writes down about a cook.
@@ -24,6 +25,8 @@ type CookLog struct {
 	// before is, when nobody gave the day, the one it would have been a
 	// moment ago: the same told again after midnight.
 	before fuzzy.Date
+	// Photos are ones to add to those it has.
+	Photos []photos.File
 }
 
 func (l CookLog) clean() (CookLog, error) {
@@ -89,7 +92,7 @@ func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLo
 		if err != nil {
 			return err
 		}
-		if err := saveCook(ctx, a, cook, l); err != nil {
+		if err := saveCook(ctx, a, recipe, cook, l); err != nil {
 			return err
 		}
 		if r.Status == Queued {
@@ -278,7 +281,7 @@ func (s *Store) EditCook(ctx context.Context, by house.By, cook int64, was *Cook
 				return cmpErr(err, house.ErrNotFound)
 			}
 		}
-		return saveCook(ctx, a, cook, l)
+		return saveCook(ctx, a, c.Recipe, cook, l)
 	})
 }
 
@@ -307,7 +310,7 @@ func (s *Store) Rate(ctx context.Context, by house.By, cook, user int64, score S
 	})
 }
 
-// DeleteCook removes a cook and its ratings.
+// DeleteCook removes a cook, with its ratings and its photos.
 func (s *Store) DeleteCook(ctx context.Context, by house.By, cook int64) (action int64, err error) {
 	return s.House.Do(ctx, by, "cook.delete", "", func(a *house.Act) error {
 		c, err := loadCook(ctx, a, cook)
@@ -315,6 +318,9 @@ func (s *Store) DeleteCook(ctx context.Context, by house.By, cook int64) (action
 			return err
 		}
 		if a.Subject, err = title(ctx, a, c.Recipe); err != nil {
+			return err
+		}
+		if err := removePhotos(ctx, a, `cook_id = ?`, cook); err != nil {
 			return err
 		}
 		for _, q := range []string{
@@ -331,7 +337,7 @@ func (s *Store) DeleteCook(ctx context.Context, by house.By, cook int64) (action
 }
 
 // saveCook writes l, but for its version, over what the cook has.
-func saveCook(ctx context.Context, a *house.Act, cook int64, l CookLog) error {
+func saveCook(ctx context.Context, a *house.Act, recipe, cook int64, l CookLog) error {
 	if _, err := a.ExecContext(ctx, `UPDATE cooking_cooks SET cooked_on = ?, changes = ?, notes = ? WHERE id = ?`,
 		l.On.Null(), l.Changes, l.Notes, cook); err != nil {
 		return err
@@ -341,6 +347,9 @@ func saveCook(ctx context.Context, a *house.Act, cook int64, l CookLog) error {
 		return err
 	}
 	if _, err := a.ExecContext(ctx, `INSERT INTO cooking_cook_people (cook_id, user_id) SELECT ?, value FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`, cook, by); err != nil {
+		return err
+	}
+	if err := addPhotos(ctx, a, recipe, cook, l.Photos); err != nil {
 		return err
 	}
 	return saveRatings(ctx, a, cook, l.Ratings)

@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -8,6 +9,16 @@ import (
 	"github.com/mechie/niuet/internal/cooking/amount"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
+)
+
+// The colours of what's in the photos.
+var (
+	brown = color.RGBA{150, 88, 42, 255}
+	gold  = color.RGBA{226, 172, 74, 255}
+	green = color.RGBA{96, 140, 66, 255}
+	red   = color.RGBA{184, 60, 40, 255}
+	cream = color.RGBA{243, 228, 192, 255}
 )
 
 func (sd *seeder) recipes() {
@@ -62,11 +73,13 @@ func (sd *seeder) recipes() {
 		Steps: []string{"Boil the noodles 1 min less than the packet says, and keep a cup of the water.", "Whisk the sauce with a splash of the water.", "Toss everything over a high heat for a minute."},
 	})
 	sd.cook(sd.sam, noodles, cooking.CookLog{On: sd.day(-17), By: []int64{sd.sam.ID}, Changes: "Lime instead of vinegar",
+		Photos:  []photos.File{sd.photo(1200, 900, brown, gold, green, red), sd.photo(900, 1200, brown, gold, green)},
 		Ratings: []cooking.Rating{{User: sd.alex.ID, Score: 9}, {User: sd.sam.ID, Score: 8}}})
 	sd.edit(sd.sam, noodles, "Trying it with tahini", func(c *cooking.Content) { c.Ingredients[1].Name = "tahini" })
 	sd.cook(sd.alex, noodles, cooking.CookLog{On: sd.day(-9), By: []int64{sd.alex.ID}, Notes: "Peanut was better.",
 		Ratings: []cooking.Rating{{User: sd.alex.ID, Score: 4}}})
 	sd.restore(sd.alex, noodles, 1)
+	sd.shots(sd.alex, noodles, sd.photo(1000, 1000, green, cream))
 
 	bread := sd.recipe(sd.alex, cooking.Details{
 		Title: "No-knead rosemary bread", Status: cooking.Queued, Source: "A library book",
@@ -79,6 +92,13 @@ func (sd *seeder) recipes() {
 	sd.cook(sd.alex, bread, cooking.CookLog{On: fuzzy.MonthOf(sd.now.AddDate(0, -2, 0)), By: []int64{sd.alex.ID},
 		Ratings: []cooking.Rating{{User: sd.alex.ID, Score: 10}, {User: sd.sam.ID, Score: 9}}})
 	sd.cook(sd.alex, bread, cooking.CookLog{On: sd.day(-6), By: []int64{sd.alex.ID}, Notes: "Forgot it for 16 hours. No harm done."})
+	loaf := sd.shots(sd.alex, bread, sd.photo(1200, 800, brown, gold))
+	if sd.err == nil {
+		_, sd.err = sd.cooking.Caption(sd.ctx, house.By{User: sd.alex.ID}, loaf, "The one that rose the most")
+	}
+	if sd.err == nil {
+		_, sd.err = sd.cooking.Cover(sd.ctx, house.By{User: sd.alex.ID}, loaf, false)
+	}
 
 	sd.recipe(sd.sam, cooking.Details{
 		Title: "Mushroom fried rice", Status: cooking.Queued,

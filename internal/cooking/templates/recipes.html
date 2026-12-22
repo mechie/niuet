@@ -24,7 +24,7 @@
 <ul class="card recipes">
   {{range .Rows}}
   <li><a href="{{.URL}}">
-    {{dish .Dish (printf "d%d" .ID)}}
+    {{if .Cover.Name}}<img class="dish" src="{{.Cover.Thumb}}" alt="" width="62" height="62" loading="lazy">{{else}}{{dish .Dish (printf "d%d" .ID)}}{{end}}
     <span>
       <span class="name">{{.Title}}</span>
       <span class="meta">

@@ -10,6 +10,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/words"
 )
 
@@ -42,6 +43,7 @@ type Summary struct {
 	// the recipe has changed.
 	Rating float64
 	Rated  int
+	Cover  photos.File // its Name is "" for none
 }
 
 // Find returns the recipes q picks, those last written or cooked first. A
@@ -98,7 +100,7 @@ func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 	all, err := db.Collect(ctx, tx, func(r *sql.Rows, f *found) error {
 		var toppings string
 		if err := r.Scan(&f.ID, &f.Title, &f.Status, &f.Source, &f.Dish.Vessel, &f.Dish.Food, &f.Dish.Colour, &toppings,
-			&f.Version, &f.Active, &f.Total, &f.Cooks, &f.LastCooked, &f.Rated, &f.Rating); err != nil {
+			&f.Version, &f.Active, &f.Total, &f.Cooks, &f.LastCooked, &f.Rated, &f.Rating, &f.Cover.Name); err != nil {
 			return err
 		}
 		at[f.ID] = len(at)
@@ -110,9 +112,10 @@ func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 			v.number, coalesce(v.active_minutes, 0), coalesce(v.total_minutes, 0),
 			(SELECT count(*) FROM cooks c WHERE c.recipe_id = r.id),
 			coalesce((SELECT max(cooked_on) FROM cooks c WHERE c.recipe_id = r.id), ''),
-			coalesce(s.number, 0), coalesce(s.score, 0.0)
+			coalesce(s.number, 0), coalesce(s.score, 0.0), coalesce(p.file, '')
 		FROM cooking_recipes r
 		JOIN cooking_revisions v ON v.recipe_id = r.id AND v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = r.id)
+		LEFT JOIN cooking_photos p ON p.id = r.cover_id
 		LEFT JOIN scores s ON s.recipe_id = r.id AND s.nth = 1
 		ORDER BY max(v.created_at, coalesce((SELECT max(created_at) FROM cooks c WHERE c.recipe_id = r.id), '')) DESC, r.id DESC`)
 	if err != nil {

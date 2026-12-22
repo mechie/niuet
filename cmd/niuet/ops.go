@@ -16,7 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mechie/niuet/internal/backup"
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -90,7 +92,10 @@ func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
 	for _, p := range removed {
 		fmt.Fprintln(stdout, "pruned", p)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return copyPhotos(stdout, backup.PhotosIn(cfg.BackupDir), cfg.photosDir())
 }
 
 // openExisting opens the database at path, which db.Open would create if
@@ -111,7 +116,8 @@ func restore(ctx context.Context, cfg config, args []string, stdout, stderr io.W
 Verifies SNAPSHOT (a path, or a file name in the backup folder) and makes it
 the live database. The current database and its -wal/-shm files are moved
 into a replaced-<time> folder in the data folder, not deleted. Remote MCP
-sign-in codes in SNAPSHOT expire at once. Stop the app first; -force skips
+sign-in codes in SNAPSHOT expire at once. Photos the data folder lacks come
+from the backup folder. Stop the app first; -force skips
 the check that nothing has the database open, for one too broken to ask.
 `)
 	}
@@ -135,7 +141,15 @@ the check that nothing has the database open, for one too broken to ask.
 		return err
 	}
 	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
-	return nil
+	return copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir))
+}
+
+func copyPhotos(stdout io.Writer, to, from string) error {
+	n, err := photos.Copy(to, from)
+	if n > 0 {
+		fmt.Fprintln(stdout, "copied", n, "photo files to", to)
+	}
+	return err
 }
 
 func healthcheck(ctx context.Context, cfg config) error {

@@ -90,6 +90,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   one and of each of the last 12 months, and those taken before an update
   on any of the days those are from, and deletes the others. It never
   touches files that aren't named like snapshots.
+- Photos are files in the data folder's `photos/`. With each nightly
+  snapshot, and with `niuet snapshot`, the new ones are copied to
+  `photos/` in the backup folder. Nothing is ever deleted there.
 
 ### Restoring
 
@@ -101,7 +104,8 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    ```
 
    It checks the snapshot, moves the current database into
-   `/data/replaced-<time>/` and copies the snapshot in. It refuses
+   `/data/replaced-<time>/`, copies the snapshot in, and brings back
+   any photo `/data/photos/` lacks. It refuses
    while anything has the database open; if that one is too broken to
    ask, put `-force` before the file's name.
 3. Start it again with `docker compose up -d niuet` (`start` would bring

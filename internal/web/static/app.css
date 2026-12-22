@@ -195,6 +195,20 @@ button.remove { min-width: var(--tap); padding: 0 var(--s-1); border: 0; color: 
 
 /* Recipes: a picture, a name, how it went. */
 .dish { flex: none; width: 62px; height: 62px; }
+img.dish { border-radius: 24%; object-fit: cover; }
+.shots { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.shots a { border-radius: var(--r-md); }
+.shots :is(img, canvas) { width: 104px; height: 104px; display: block; border-radius: var(--r-md); object-fit: cover; }
+.photos { display: grid; gap: var(--s-3); }
+.photos > h2 { margin: 0 4px; }
+.shots:empty { display: none; }
+.pick { position: relative; justify-self: start; border-style: dashed; cursor: pointer; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pick:has(:required:valid) { border-style: solid; border-color: var(--accent); }
+.photo { display: block; }
+.photo img { width: 100%; height: auto; max-height: 75dvh; object-fit: contain; display: block; margin-bottom: var(--s-3); border-radius: var(--r-lg); }
+.photo + .meta { margin: 0 4px var(--s-5); }
 .stars { flex: none; width: 80px; height: 16px; display: block; fill: var(--star); }
 .stars .off { fill: var(--star-empty); }
 .recipes { padding: 0 14px; }
@@ -234,7 +248,7 @@ button.remove { min-width: var(--tap); padding: 0 var(--s-1); border: 0; color: 
 .part h3 { margin: 0; padding: 10px 0 2px; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
 .part h3:first-child { padding-top: 0; }
 .ingredients li { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap); }
-.ingredients .much { flex: none; width: 5.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.ingredients .much { flex: none; width: 6.5rem; font-weight: 700; overflow-wrap: anywhere; }
 .ingredients .why { display: block; }
 /* An amount or a temperature a tap turns into the other system. */
 button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: var(--accent); font: inherit; text-align: left; }

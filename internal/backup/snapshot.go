@@ -6,9 +6,11 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 // Nightly takes a snapshot every day at a set local time and prunes old
@@ -17,6 +19,7 @@ import (
 type Nightly struct {
 	DB        *sql.DB
 	Dir       string
+	Photos    string // the folder they're in; "": none are kept
 	Hour, Min int
 	Retention db.Retention
 	Log       *slog.Logger
@@ -88,6 +91,14 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 	if err != nil {
 		n.Log.Error("snapshot prune failed", "err", err)
 	}
+	if n.Photos == "" {
+		return
+	}
+	if copied, err := photos.Copy(PhotosIn(n.Dir), n.Photos); err != nil {
+		n.Log.Error("copying photos failed", "err", err)
+	} else if copied > 0 {
+		n.Log.Info("photos copied", "files", copied)
+	}
 }
 
 func (n *Nightly) nextAfter(t time.Time) time.Time {
@@ -106,3 +117,6 @@ func (n *Nightly) now() time.Time {
 	}
 	return time.Now()
 }
+
+// PhotosIn is where a backup folder has the photos.
+func PhotosIn(dir string) string { return filepath.Join(dir, "photos") }

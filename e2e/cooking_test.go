@@ -2,6 +2,11 @@ package e2e
 
 import (
 	"context"
+	"image"
+	"image/jpeg"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +196,64 @@ func TestRateCook(t *testing.T) {
 			}
 		})
 	}
+}
+
+// bigPhoto is a file with a picture larger than the app keeps.
+func bigPhoto(t *testing.T) string {
+	img := image.NewRGBA(image.Rect(0, 0, 2400, 1800))
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(rnd.Uint32())
+	}
+	name := filepath.Join(t.TempDir(), "photo.jpg")
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := jpeg.Encode(f, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// A photo is sent as soon as it's picked, smaller than it was, and takes
+// the drawing's place.
+func TestAddPhoto(t *testing.T) {
+	for name, opts := range map[string][]option{"": {seeded}, "without JavaScript": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/cooking/r/2")
+			step(s, "pick a photo", chromedp.SetUploadFiles(chromedp.CSS(`#photos input[type=file]`), []string{bigPhoto(t)}))
+			if name != "" {
+				s.tapToLoad(`#photos button`)
+			}
+			s.eventually("the photo", s.shows(`#photos .shots img`))
+			s.eventually("it in place of the drawing", s.shows(`.hero img.dish`))
+			s.tapToLoad(`#photos .shots a`)
+			if got := step(s, "size", chromedp.Evaluate[int](`document.querySelector(".photo img").naturalWidth`)); got != 1600 {
+				t.Errorf("the photo is %d pixels wide", got)
+			}
+			s.tapToLoad(`button[name=remove]`)
+			if n := s.count(`.hero img`) + s.count(`#photos img`); n != 0 {
+				t.Errorf("removed, but %d are there", n)
+			}
+			s.tapToLoad(`[data-hook=toast] button`)
+			if n := s.count(`.hero img`) + s.count(`#photos img`); n != 2 {
+				t.Errorf("%d are back, want 2", n)
+			}
+		})
+	}
+}
+
+// One added while rating shows before it's sent, and lands on the cook.
+func TestPhotoOfCook(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/5/cook")
+	step(s, "pick a photo", chromedp.SetUploadFiles(chromedp.CSS(`input[type=file]`), []string{bigPhoto(t)}))
+	s.eventually("a small one", s.shows(`#picked canvas`))
+	s.tapToLoad(`button.primary`)
+	s.eventually("it on the cook", s.shows(`.cook .shots img`))
 }
 
 func TestWriteRecipe(t *testing.T) {

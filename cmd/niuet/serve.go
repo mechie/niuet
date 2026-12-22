@@ -22,6 +22,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
 	"github.com/mechie/niuet/internal/notes"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -61,7 +62,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		return err
 	}
 	app, err := web.New(web.Config{
-		House: h, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
 		Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
@@ -80,7 +81,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	log.Info("starting", "version", version, "addr", cfg.Addr, "allowed_logins", len(cfg.AllowedLogins))
 
-	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
+	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Photos: cfg.photosDir(), Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
 	// Background work stops when ctx does; serve waits for it before the
 	// database closes.
 	var background sync.WaitGroup

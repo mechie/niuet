@@ -246,14 +246,31 @@ func TestMigrateSnapshots(t *testing.T) {
 }
 
 func TestRestoreCmd(t *testing.T) {
-	dataDir, _ := testEnv(t)
+	dataDir, backupDir := testEnv(t)
 	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
 		t.Fatal(errOut)
 	}
+	const photo = "abcdefghijklmnopqrstuvwxyz.jpg"
+	if err := os.Mkdir(filepath.Join(dataDir, "photos"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "photos", photo), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	_, out, _ := runCmd(t, "snapshot")
-	snap := filepath.Base(strings.TrimSpace(out))
+	snap, copied, _ := strings.Cut(out, "\n")
+	snap = filepath.Base(snap)
+	if copied != "copied 1 photo files to "+filepath.Join(backupDir, "photos")+"\n" {
+		t.Errorf("snapshot: %q", out)
+	}
+	if err := os.Remove(filepath.Join(dataDir, "photos", photo)); err != nil {
+		t.Fatal(err)
+	}
 
 	code, out, errOut := runCmd(t, "restore", snap)
+	if _, err := os.Stat(filepath.Join(dataDir, "photos", photo)); err != nil {
+		t.Errorf("the photo isn't back: %v", err)
+	}
 	if code != 0 || !strings.Contains(out, "previous database moved to "+filepath.Join(dataDir, "replaced-")) {
 		t.Fatalf("restore: %d %q %q", code, out, errOut)
 	}

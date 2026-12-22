@@ -35,7 +35,7 @@ ORDER BY a.id DESC LIMIT 20;
 
 | Table | Holds |
 | --- | --- |
-| `cooking_recipes` | a recipe; its `id` is its number ("R4"). Its title, status, source, and the words its drawing is made from (`dish_*`) |
+| `cooking_recipes` | a recipe; its `id` is its number ("R4"). Its title, status, source, the words its drawing is made from (`dish_*`), and the photo shown instead (`cover_id`) |
 | `cooking_tags` | a recipe's tags, each of a kind |
 | `cooking_revisions` | every version of a recipe: what it makes, its times, steps (a JSON array) and tips, who wrote it and why. The current one has the highest `number` |
 | `cooking_ingredients` | a version's ingredients. `amount` is as written; `low`, `high` and `unit` are what it says, when it's a number |
@@ -43,6 +43,7 @@ ORDER BY a.id DESC LIMIT 20;
 | `cooking_cook_people` | who cooked it |
 | `cooking_ratings` | what each person thought of a cook, from 1 to 10: half stars, so 7 is ★3.5 |
 | `cooking_recipe_notes` | comments on a recipe that aren't about one cook |
+| `cooking_photos` | photos of a recipe, or of one cook of it (`cook_id`). `file` is its name in the data folder's `photos/`, where a small square copy ends in `-t.jpg` |
 | `cooking_tastes` | what someone, or the whole household (`user_id` NULL), never eats, avoids unless they ask for it, or loves |
 | `cooking_stock` | what the kitchen has always, usually or sometimes; `out` is 1 when there's none right now |
 | `cooking_equipment` | tools the kitchen has, or that it's worth knowing it doesn't |

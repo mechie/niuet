@@ -21,6 +21,7 @@ import (
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 //go:embed templates/*.html
@@ -37,6 +38,7 @@ func init() {
 // Config is what the shell needs from the app.
 type Config struct {
 	House         *house.House
+	Photos        *photos.Files // nil: people can add none
 	Sections      []Section
 	AllowedLogins []string
 	Log           *slog.Logger
@@ -106,6 +108,9 @@ func New(cfg Config) (*App, error) {
 	}
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", staticFiles(static))))
+	if a.Photos != nil {
+		mux.Handle("GET "+photos.Path, a.Photos)
+	}
 	mux.HandleFunc("/", a.NotFound)
 
 	// /healthz is served without identity (the container's healthcheck

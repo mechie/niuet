@@ -18,18 +18,20 @@ const usage = `usage: niuet <command> [flags]
 commands (niuet <command> -h tells more):
   serve        run the app: pages and the nightly snapshot (needs the environment below)
   migrate      apply pending migrations
-  snapshot     write a verified snapshot to the backup folder and prune old ones
+  snapshot     write a verified snapshot and the new photos to the backup folder,
+               and prune old snapshots
   sql [-json] [-db FILE] [-timeout D] QUERY
                run one read-only statement and print the rows (-timeout 30s)
   restore [-force] FILE
-               replace the database with a snapshot (app must be stopped;
-               -force if the database is too broken to tell)
+               replace the database with a snapshot, and bring back missing
+               photos (app must be stopped; -force if the database is too
+               broken to tell)
   healthcheck  ask the running app's /healthz (the container's healthcheck)
   version      print the version
 
 environment:
-  NIUET_DATA_DIR    database folder (default /data)
-  NIUET_BACKUP_DIR  snapshot folder (default /backups)
+  NIUET_DATA_DIR    folder of the database and the photos (default /data)
+  NIUET_BACKUP_DIR  folder of the snapshots, and a copy of the photos (default /backups)
   NIUET_ADDR        listen address: unix:/path or host:port (default 127.0.0.1:8080;
                     only loopback, unless NIUET_INSECURE_TCP is set)
   NIUET_INSECURE_TCP  1 to allow a NIUET_ADDR beyond loopback, which lets anyone who
@@ -68,7 +70,8 @@ type config struct {
 	MCPRedirectURIs         []string
 }
 
-func (c config) dbPath() string { return filepath.Join(c.DataDir, "niuet.db") }
+func (c config) dbPath() string    { return filepath.Join(c.DataDir, "niuet.db") }
+func (c config) photosDir() string { return filepath.Join(c.DataDir, "photos") }
 
 func loadConfig(getenv func(string) string) (config, error) {
 	get := func(key, def string) string {

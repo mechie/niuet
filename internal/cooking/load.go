@@ -24,6 +24,9 @@ func (s *Store) Recipe(ctx context.Context, id int64, version int) (Recipe, erro
 		}, `SELECT n.id, coalesce(u.display_name, ''), n.text, n.created_at FROM cooking_recipe_notes n LEFT JOIN users u ON u.id = n.user_id WHERE n.recipe_id = ? ORDER BY n.id`, id); err != nil {
 			return r, err
 		}
+		if r.Photos, err = pictures(ctx, tx, `p.recipe_id = ? AND p.cook_id IS NULL`, id); err != nil {
+			return r, err
+		}
 		r.Cooks, err = cooks(ctx, tx, `v.recipe_id = ?`, id)
 		return r, err
 	})
@@ -44,8 +47,9 @@ func load(ctx context.Context, q db.Querier, id int64, version int) (Recipe, err
 	r := Recipe{ID: id}
 	var toppings string
 	if err := one(q.QueryRowContext(ctx, `SELECT title, status, source, coalesce(dish_vessel, ''), coalesce(dish_food, ''), coalesce(dish_colour, ''), coalesce(dish_toppings, '[]'),
-			(SELECT max(number) FROM cooking_revisions WHERE recipe_id = r.id) FROM cooking_recipes r WHERE id = ?`, id),
-		&r.Title, &r.Status, &r.Source, &r.Dish.Vessel, &r.Dish.Food, &r.Dish.Colour, &toppings, &r.Current); err != nil {
+			(SELECT max(number) FROM cooking_revisions WHERE recipe_id = r.id), coalesce(p.file, ''), coalesce(p.width, 0), coalesce(p.height, 0)
+		FROM cooking_recipes r LEFT JOIN cooking_photos p ON p.id = r.cover_id WHERE r.id = ?`, id),
+		&r.Title, &r.Status, &r.Source, &r.Dish.Vessel, &r.Dish.Food, &r.Dish.Colour, &toppings, &r.Current, &r.Cover.Name, &r.Cover.W, &r.Cover.H); err != nil {
 		return r, err
 	}
 	if err := json.Unmarshal([]byte(toppings), &r.Dish.Toppings); err != nil {
@@ -149,5 +153,13 @@ func cooks(ctx context.Context, q db.Querier, where string, args ...any) ([]Cook
 		c.Ratings = append(c.Ratings, *v)
 		return nil
 	}, `SELECT c.id, coalesce(u.id, 0), coalesce(u.display_name, ''), g.score`+from+`JOIN cooking_ratings g ON g.cook_id = c.id LEFT JOIN users u ON u.id = g.user_id WHERE `+where+` ORDER BY u.id`, args...) // #nosec G202 -- as above
+	if err != nil {
+		return nil, err
+	}
+	ps, err := pictures(ctx, q, `p.cook_id IN (SELECT c.id`+from+`WHERE `+where+`)`, args...)
+	for _, p := range ps {
+		c := &out[at[p.Cook]]
+		c.Photos = append(c.Photos, p)
+	}
 	return out, err
 }

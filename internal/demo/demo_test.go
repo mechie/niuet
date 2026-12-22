@@ -8,6 +8,7 @@ import (
 	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/demo"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
@@ -45,6 +46,12 @@ var features = map[string]string{
 	"rating nobody is named for":         `SELECT count(*) > 0 FROM cooking_ratings WHERE user_id IS NULL`,
 	"note on a recipe":                   `SELECT count(*) > 0 FROM cooking_recipe_notes`,
 
+	"photo of a cook":            `SELECT count(*) > 0 FROM cooking_photos WHERE cook_id > 0`,
+	"photo of a recipe":          `SELECT count(*) > 0 FROM cooking_photos WHERE cook_id IS NULL`,
+	"photo with a caption":       `SELECT count(*) > 0 FROM cooking_photos WHERE caption <> ''`,
+	"photo as the picture":       `SELECT count(*) > 0 FROM cooking_recipes WHERE cover_id > 0`,
+	"photo, but still a drawing": `SELECT count(*) > 0 FROM cooking_recipes r JOIN cooking_photos p ON p.recipe_id = r.id WHERE r.cover_id IS NULL`,
+
 	"taste of each strength":              `SELECT count(DISTINCT strength) = 3 FROM cooking_tastes`,
 	"taste of the household's":            `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NULL`,
 	"taste with a note":                   `SELECT count(*) > 0 FROM cooking_tastes WHERE note <> ''`,
@@ -74,8 +81,8 @@ var features = map[string]string{
 
 func TestSeed(t *testing.T) {
 	t.Parallel()
-	h := &house.House{DB: dbtest.Migrated(t)}
-	if err := demo.Seed(t.Context(), h, "alex@example.com", now); err != nil {
+	h, files := &house.House{DB: dbtest.Migrated(t)}, &photos.Files{Dir: t.TempDir()}
+	if err := demo.Seed(t.Context(), h, files, "alex@example.com", now); err != nil {
 		t.Fatal(err)
 	}
 	for name, query := range features {
@@ -91,7 +98,7 @@ func TestSeed(t *testing.T) {
 		(SELECT count(*) FROM actions WHERE at > ?)`, db.Time(now)).Scan(&early, &late); err != nil || early+late > 0 {
 		t.Errorf("%d cooks logged before their day, %d actions still to come (%v)", early, late, err)
 	}
-	if err := demo.Seed(t.Context(), h, "alex@example.com", now); err == nil {
+	if err := demo.Seed(t.Context(), h, files, "alex@example.com", now); err == nil {
 		t.Error("seeded a house with people in it")
 	}
 }
@@ -102,7 +109,7 @@ func TestSeedAsPartner(t *testing.T) {
 	t.Parallel()
 	h := &house.House{DB: dbtest.Migrated(t)}
 	for _, login := range []string{"Sam@Example.com", " sam@example.com ", " "} {
-		if err := demo.Seed(t.Context(), h, login, now); err == nil {
+		if err := demo.Seed(t.Context(), h, &photos.Files{Dir: t.TempDir()}, login, now); err == nil {
 			t.Errorf("seeded a house for %q", login)
 		}
 	}
