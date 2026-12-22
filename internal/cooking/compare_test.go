@@ -1,0 +1,81 @@
+package cooking
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/mechie/niuet/internal/cooking/amount"
+)
+
+func TestCompare(t *testing.T) {
+	was := Content{
+		Yield: Yield{Low: 4}, Active: 10, Total: 30, Tips: "x",
+		Ingredients: []Ingredient{
+			{Section: "Base", Name: "Oil", Amount: amount.Parse("1 tbsp")},
+			{Name: "Rice", Amount: amount.Parse("1 cup")},
+			{Section: "Sauce", Name: "Oil", Amount: amount.Parse("2 tbsp")},
+			{Name: "Lime"},
+		},
+	}
+	if c := Compare(was, was); c.Yield || c.Time || c.Tips || c.Ingredients != nil || c.Steps != nil {
+		t.Errorf("the same: %+v", c)
+	}
+	now := Content{
+		Yield: Yield{Low: 4}, Active: 10, Total: 35, Tips: "x",
+		Ingredients: []Ingredient{
+			{Name: "Lemon"},
+			{Section: "Sauce", Name: "Oil", Amount: amount.Parse("2 tbsp")},
+			{Section: "Pot", Name: "rice", Amount: amount.Parse("2 cups")},
+			{Section: "Base", Name: "Oil", Amount: amount.Parse("3 tbsp")},
+		},
+	}
+	c := Compare(was, now)
+	if c.Yield || !c.Time || c.Tips {
+		t.Errorf("%+v", c)
+	}
+	var got []string
+	for _, g := range c.Ingredients {
+		s := g.Name() + ":"
+		if g.From != nil {
+			s += " from " + g.From.Amount.Text
+		}
+		if g.To != nil {
+			s += " to " + g.To.Amount.Text
+		}
+		got = append(got, s)
+	}
+	if want := []string{"Lemon: to ", "rice: from 1 cup to 2 cups", "Oil: from 1 tbsp to 3 tbsp", "Lime: from "}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	for _, change := range []func(*Content){
+		func(c *Content) { c.Yield.High = 6 }, func(c *Content) { c.Active = 5 }, func(c *Content) { c.Tips = "" },
+	} {
+		now := was
+		change(&now)
+		if c := Compare(was, now); !c.Yield && !c.Time && !c.Tips {
+			t.Errorf("no change seen in %+v", now)
+		}
+	}
+}
+
+func TestCompareSteps(t *testing.T) {
+	for name, tc := range map[string]struct {
+		was, now []string
+		want     []StepChange
+	}{
+		"same":     {[]string{"a", "b"}, []string{"a", "b"}, nil},
+		"changed":  {[]string{"a", "b", "c"}, []string{"a", "B", "c"}, []StepChange{{"b", "B"}}},
+		"added":    {[]string{"a", "c"}, []string{"a", "b", "c"}, []StepChange{{"", "b"}}},
+		"at ends":  {[]string{"b"}, []string{"a", "b", "c"}, []StepChange{{"", "a"}, {"", "c"}}},
+		"removed":  {[]string{"a", "b", "c"}, []string{"b"}, []StepChange{{"a", ""}, {"c", ""}}},
+		"two ways": {[]string{"a", "b", "z"}, []string{"c", "z"}, []StepChange{{"a", "c"}, {"b", ""}}},
+		"swapped":  {[]string{"a", "b"}, []string{"b", "a"}, []StepChange{{"a", ""}, {"", "a"}}},
+		"all new":  {nil, []string{"a"}, []StepChange{{"", "a"}}},
+		"none":     {[]string{"a"}, nil, []StepChange{{"a", ""}}},
+		"longest":  {[]string{"x", "a", "b", "c"}, []string{"a", "b", "c", "x"}, []StepChange{{"x", ""}, {"", "x"}}},
+	} {
+		if got := compareSteps(tc.was, tc.now); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

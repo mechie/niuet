@@ -1,0 +1,121 @@
+package cooking
+
+import (
+	"slices"
+
+	"github.com/mechie/niuet/internal/words"
+)
+
+// A Comparison is what differs from one content to another.
+type Comparison struct {
+	Yield, Time, Tips bool
+	Ingredients       []IngredientChange
+	Steps             []StepChange
+}
+
+// An IngredientChange is an ingredient that changed: From nil for a new
+// one, To nil for one that's gone.
+type IngredientChange struct{ From, To *Ingredient }
+
+// Name is the ingredient's, as it is now, or was.
+func (c IngredientChange) Name() string {
+	if c.To != nil {
+		return c.To.Name
+	}
+	return c.From.Name
+}
+
+// A StepChange is a step that changed: From "" for a new one, To "" for
+// one that's gone.
+type StepChange struct{ From, To string }
+
+// Compare says what changed from was to now, in now's order.
+func Compare(was, now Content) Comparison {
+	c := Comparison{
+		Yield: was.Yield != now.Yield,
+		Time:  was.Active != now.Active || was.Total != now.Total,
+		Tips:  was.Tips != now.Tips,
+	}
+	// An ingredient is the same one by its name, in the same group first:
+	// a recipe can have oil in two.
+	left := slices.Clone(was.Ingredients)
+	take := func(match func(Ingredient) bool) *Ingredient {
+		i := slices.IndexFunc(left, match)
+		if i < 0 {
+			return nil
+		}
+		g := left[i]
+		left = slices.Delete(left, i, i+1)
+		return &g
+	}
+	from := make([]*Ingredient, len(now.Ingredients))
+	for _, sameGroup := range []bool{true, false} {
+		for i, g := range now.Ingredients {
+			if from[i] == nil {
+				from[i] = take(func(o Ingredient) bool {
+					return words.Fold(o.Name) == words.Fold(g.Name) && (o.Section == g.Section || !sameGroup)
+				})
+			}
+		}
+	}
+	for i, g := range now.Ingredients {
+		if from[i] == nil || *from[i] != g {
+			c.Ingredients = append(c.Ingredients, IngredientChange{From: from[i], To: &g})
+		}
+	}
+	for _, g := range left {
+		c.Ingredients = append(c.Ingredients, IngredientChange{From: &g})
+	}
+	c.Steps = compareSteps(was.Steps, now.Steps)
+	return c
+}
+
+// compareSteps finds the longest run of steps both have, in order, and
+// pairs up what was changed between them.
+func compareSteps(was, now []string) []StepChange {
+	// common[i][j] is how many steps was[i:] and now[j:] share.
+	common := make([][]int, len(was)+1)
+	for i := range common {
+		common[i] = make([]int, len(now)+1)
+	}
+	for i := len(was) - 1; i >= 0; i-- {
+		for j := len(now) - 1; j >= 0; j-- {
+			if was[i] == now[j] {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	var out []StepChange
+	var gone, added []string
+	flush := func() {
+		for i := range max(len(gone), len(added)) {
+			var c StepChange
+			if i < len(gone) {
+				c.From = gone[i]
+			}
+			if i < len(added) {
+				c.To = added[i]
+			}
+			out = append(out, c)
+		}
+		gone, added = nil, nil
+	}
+	i, j := 0, 0
+	for i < len(was) || j < len(now) {
+		switch {
+		case i < len(was) && j < len(now) && was[i] == now[j]:
+			flush()
+			i, j = i+1, j+1
+		case j == len(now) || i < len(was) && common[i+1][j] >= common[i][j+1]:
+			gone = append(gone, was[i])
+			i++
+		default:
+			added = append(added, now[j])
+			j++
+		}
+	}
+	flush()
+	return out
+}

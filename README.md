@@ -22,6 +22,9 @@ Beyond Go's standard library:
   the browser tests' own module (`e2e/`): they drive Chrome without Node.
   The pages' accessibility is checked by a copy of
   [axe-core](https://github.com/dequelabs/axe-core).
+- [`mechie/butaca`](https://github.com/mechie/butaca): its `kit/`
+  packages, for assistants (the MCP protocol). See "Its own repo, sharing
+  Butaca's `kit/`" in [decisions](docs/decisions.md).
 - `golang.org/x/text`: takes the accents off words, so that searching for
   "carbasso" finds "carbassó".
 

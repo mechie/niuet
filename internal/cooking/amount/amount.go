@@ -228,3 +228,17 @@ func between(low, high float64, unit string) Amount {
 	}
 	return Amount{Low: low, High: high, Unit: unit}
 }
+
+// CutNumber is Cut for a number of things that aren't measured: "12
+// muffins" is 12 and "muffins", and so is "2 pots".
+func CutNumber(s string) (Amount, string) {
+	s = strings.Join(strings.Fields(s), " ")
+	a, rest := cut(s)
+	if a.Unit != "" {
+		// The unit's word, or what's between the number and the rest.
+		m := numberRE.FindString(s)
+		m += rangeRE.FindString(s[len(m):])
+		a.Unit, rest = "", strings.TrimSpace(s[len(m):])
+	}
+	return a, rest
+}
