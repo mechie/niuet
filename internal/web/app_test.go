@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -625,4 +627,32 @@ func TestToastShowsOnce(t *testing.T) {
 		}
 	}
 	t.Error("the toast's cookie stays")
+}
+
+func TestExport(t *testing.T) {
+	t.Parallel()
+	c := webtest.NewWith(t, func(c *web.Config) {
+		c.Sections = []web.Section{{Name: "quiet"}, {Name: "store", Export: func(_ context.Context, _ *house.House, file func(name, text string) error) error {
+			return file("store.md", "Oils")
+		}}}
+	})
+	c.Get("/settings").OK(200).Has(`href="/export" download`)
+	page := c.Get("/export").OK(200)
+	for name, want := range map[string]string{
+		"Content-Type": "application/zip", "Content-Disposition": `attachment; filename="niuet-20260301.zip"`, "Cache-Control": "no-store",
+	} {
+		if got := page.Header().Get(name); got != want {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	z, err := zip.NewReader(bytes.NewReader(page.Body.Bytes()), int64(page.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := fs.ReadFile(z, "store.md"); err != nil || string(text) != "Oils" {
+		t.Errorf("%q, %v", text, err)
+	}
+	if data, err := fs.ReadFile(z, "niuet.json"); err != nil || !strings.Contains(string(data), `"version":"1.2.3"`) {
+		t.Errorf("%s, %v", data, err)
+	}
 }

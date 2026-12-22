@@ -8,6 +8,7 @@ import (
 
 	"github.com/mechie/butaca/kit/mcp"
 
+	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 )
@@ -44,6 +45,8 @@ type Section struct {
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)
+	// Export writes its data to read without the app; nil: nothing.
+	Export export.Section
 	// Tools are what an assistant can do here, for whoever it acts for;
 	// nil: nothing. One without Annotations only reads.
 	Tools func(*house.House, Caller) []mcp.Tool

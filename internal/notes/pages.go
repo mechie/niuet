@@ -39,6 +39,7 @@ func Section() web.Section {
 		Tabs:         []web.Tab{{Path: home, Label: "notes.title", Icon: "notes"}},
 		Messages:     Messages,
 		Kinds:        []string{"note.add", "note.edit", "note.pin", "note.unpin", "note.archive", "note.unarchive", "note.restore", "note.delete"},
+		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
 	}

@@ -41,6 +41,8 @@ var en = map[string]string{
 	"settings.language":      "Language",
 	"settings.language_auto": "Auto",
 	"settings.data":          "Your data",
+	"settings.export":        "Export",
+	"settings.export_hint":   "Everything, with the photos, to read without Niuet",
 	"settings.about":         "About",
 	"locale.en":              "English",
 	"locale.ca":              "Català",

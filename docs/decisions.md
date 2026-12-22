@@ -265,6 +265,20 @@ replaces its drawing until someone picks another, or the drawing.
   and cooks and undo knows what depends on what; `internal/photos` only
   deals in files.
 
+### The export is for people first (2026-12-22)
+One zip with the photos, Markdown for each recipe and note, and one JSON
+file.
+- **Each section writes its own Markdown**, in full: every version of a
+  recipe with why it changed, and every cook. It's in English whoever asks,
+  as what programs and assistants read is.
+- **The JSON is the audited tables as they are**, so a new table is in it
+  without anyone remembering, and nothing an app understands is lost. The
+  schema doc explains them.
+- **No logins, connections or change log** in it: it may be passed on, and
+  snapshots keep those. It does say who did what, by the names shown.
+- **Everyone in the house can download all of it**, since they can already
+  read all of it.
+
 ### A recipe is written as text (2026-12-22)
 The form has one box for the ingredients, a line each, and one for the
 steps, rather than a row of fields for every ingredient: it's quicker on a

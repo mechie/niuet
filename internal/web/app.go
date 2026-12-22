@@ -145,6 +145,7 @@ func (a *App) routes(mux Router) {
 	mux.HandleFunc("GET /offline", a.offline)
 	mux.HandleFunc("GET /settings", a.settings)
 	mux.HandleFunc("POST /settings", a.settingsSave)
+	mux.HandleFunc("GET /export", a.export)
 	mux.HandleFunc("POST /settings/connections/{id}/disconnect", a.disconnect)
 	mux.HandleFunc("GET /oauth/authorize", a.authorize)
 	mux.HandleFunc("POST /oauth/authorize", a.authorize)

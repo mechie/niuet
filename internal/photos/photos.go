@@ -170,6 +170,26 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, os.DirFS(s.Dir), name) // #nosec G703 -- it matched names
 }
 
+// All are the names of the files kept, the small ones included.
+func (s *Files) All() ([]string, error) {
+	files, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var out []string
+	for _, f := range files {
+		if names.MatchString(f.Name()) {
+			out = append(out, f.Name())
+		}
+	}
+	return out, err
+}
+
+// Open opens one of All.
+func (s *Files) Open(name string) (*os.File, error) {
+	return os.Open(filepath.Join(s.Dir, name)) // #nosec G304 -- one of All
+}
+
 // Prune deletes pictures nothing ever had, such as ones shared to the app
 // and never said what of, a day after they came or were last looked at. Those that something had
 // are in the change log, where an undo finds them. It returns how many
