@@ -1,0 +1,216 @@
+package cooking
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mechie/niuet/internal/cooking/amount"
+	"github.com/mechie/niuet/internal/i18n"
+)
+
+// A written recipe is one as the form has it: each part as text, the
+// ingredients a line each and the steps a paragraph each.
+type written struct {
+	Title, Makes, Active, Total      string
+	Ingredients, Steps, Tips, Source string
+	Tags                             string // with commas between
+	Status                           Status
+}
+
+// write puts r's current version in words, in p's language.
+func write(p *i18n.Printer, r Recipe) written {
+	v := r.Version
+	var tags []string
+	for _, t := range r.Tags {
+		tags = append(tags, t.Name)
+	}
+	return written{
+		Title: r.Title, Makes: writeYield(p, v.Yield), Active: number(v.Active), Total: number(v.Total),
+		Ingredients: writeIngredients(p, v.Ingredients), Steps: strings.Join(v.Steps, "\n\n"), Tips: v.Tips,
+		Source: r.Source, Tags: strings.Join(tags, ", "), Status: r.Status,
+	}
+}
+
+// read puts what t says in r. Whatever t has as write gave it stays
+// exactly as r has it, even what the words don't tell.
+func (t written) read(p *i18n.Printer, r *Recipe) error {
+	c := &r.Version.Content
+	r.Title, r.Source, r.Status, c.Tips = t.Title, t.Source, t.Status, t.Tips
+	if t.Makes != writeYield(p, c.Yield) {
+		var ok bool
+		if c.Yield, ok = ParseYield(t.Makes); !ok {
+			return invalid("yield", "cooking.error.yield")
+		}
+	}
+	for _, f := range []struct {
+		to   *int
+		text string
+	}{{&c.Active, t.Active}, {&c.Total, t.Total}} {
+		n, err := strconv.Atoi(strings.TrimSpace(f.text))
+		if err != nil && strings.TrimSpace(f.text) != "" {
+			return invalid("time", "cooking.error.time")
+		}
+		*f.to = n
+	}
+	c.Ingredients = readIngredients(p, t.Ingredients, c.Ingredients)
+	c.Steps = readSteps(t.Steps, c.Steps)
+	had := r.Tags
+	r.Tags = nil
+	for _, name := range strings.Split(t.Tags, ",") {
+		tag := Tag{Name: line(name)}
+		if i := slices.IndexFunc(had, func(h Tag) bool { return h.Name == tag.Name }); i >= 0 {
+			tag = had[i]
+		}
+		r.Tags = append(r.Tags, tag)
+	}
+	return nil
+}
+
+func number(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+func writeYield(p *i18n.Printer, y Yield) string {
+	if y.Low == 0 {
+		return ""
+	}
+	s := amount.Number(p, y.Low)
+	if y.High > 0 {
+		s += "–" + amount.Number(p, y.High)
+	}
+	return strings.TrimSpace(s + " " + y.Unit)
+}
+
+// writeIngredients gives each ingredient a line, "300 g lentils, rinsed
+// (optional)", and each group one before it, "Sauce:". A lone ":" ends the
+// groups.
+func writeIngredients(p *i18n.Printer, in []Ingredient) string {
+	var lines []string
+	section := ""
+	for _, g := range in {
+		if g.Section != section {
+			if len(lines) > 0 {
+				lines = append(lines, "")
+			}
+			section = g.Section
+			lines = append(lines, section+":")
+		}
+		lines = append(lines, writeIngredient(p, g))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func writeIngredient(p *i18n.Printer, g Ingredient) string {
+	much := g.Amount.Text
+	if much == "" {
+		much = g.Amount.Show(p)
+	}
+	s := g.Name
+	if g.Amount.Low > 0 {
+		s = much + " " + s
+	} else if much != "" { // salt, to taste
+		s += ", " + much
+	}
+	if g.Note != "" {
+		s += ", " + g.Note
+	}
+	if g.Optional {
+		s += " (" + p.T("cooking.optional") + ")"
+	}
+	if g.WhyFixed != "" {
+		s += " (" + p.T("cooking.fixed", g.WhyFixed) + ")"
+	} else if g.Fixed {
+		s += " (" + p.T("cooking.fixed_no_why") + ")"
+	}
+	return s
+}
+
+// bullet is what a pasted list has before each line.
+var bullet = regexp.MustCompile(`^(?:[-–—*•·▢☐] ?)+`)
+
+// readIngredients is writeIngredients back. A line that was's ingredients
+// would have is that ingredient.
+func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
+	var out []Ingredient
+	left := slices.Clone(was)
+	section := ""
+	for _, l := range strings.Split(s, "\n") {
+		if l = line(l); l == "" {
+			continue
+		}
+		same := func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }
+		i := slices.IndexFunc(left, func(g Ingredient) bool { return g.Section == section && same(g) })
+		if i < 0 {
+			i = slices.IndexFunc(left, same)
+		}
+		var g Ingredient
+		if i >= 0 {
+			g = left[i]
+			left = slices.Delete(left, i, i+1)
+		} else if name, ok := strings.CutSuffix(l, ":"); ok {
+			section = line(name)
+			continue
+		} else {
+			g = readIngredient(p, l)
+		}
+		g.Section = section
+		out = append(out, g)
+	}
+	return out
+}
+
+func readIngredient(p *i18n.Printer, l string) Ingredient {
+	var g Ingredient
+	l = bullet.ReplaceAllString(l, "")
+	optional, always, why := p.T("cooking.optional"), p.T("cooking.fixed_no_why"), p.T("cooking.fixed", "")
+	for {
+		open := strings.LastIndex(l, "(")
+		if open < 0 || !strings.HasSuffix(l, ")") {
+			break
+		}
+		said := l[open+1 : len(l)-1]
+		if strings.EqualFold(said, optional) {
+			g.Optional = true
+		} else if strings.EqualFold(said, always) {
+			g.Fixed = true
+		} else if w, ok := strings.CutPrefix(said, why); ok {
+			g.Fixed, g.WhyFixed = true, line(w)
+		} else {
+			break
+		}
+		l = strings.TrimSpace(l[:open])
+	}
+	g.Amount, l = amount.Cut(l)
+	g.Name, g.Note, _ = strings.Cut(l, ",")
+	g.Name, g.Note = line(g.Name), line(g.Note)
+	return g
+}
+
+var (
+	numbered = regexp.MustCompile(`^\d{1,2}[.)]\s+`)
+	blank    = regexp.MustCompile(`\n\s*\n`)
+)
+
+// readSteps splits steps at the blank lines, or at every line when there
+// are none, and drops their numbers. Text that is was's steps is them.
+func readSteps(s string, was []string) []string {
+	if s = text(s); s == strings.Join(was, "\n\n") {
+		return was
+	}
+	steps := blank.Split(s, -1)
+	if len(steps) == 1 {
+		steps = strings.Split(s, "\n")
+	}
+	for i, step := range steps {
+		if step = strings.TrimSpace(step); !slices.Contains(was, step) {
+			step = numbered.ReplaceAllString(step, "")
+		}
+		steps[i] = step
+	}
+	return steps
+}

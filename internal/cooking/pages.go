@@ -37,6 +37,9 @@ var pageTypes = map[string]reflect.Type{
 	"cook":     reflect.TypeFor[cookPage](),
 	"recipe":   reflect.TypeFor[recipePage](),
 	"versions": reflect.TypeFor[versionsPage](),
+	"write":    reflect.TypeFor[writePage](),
+	"dish":     reflect.TypeFor[dishPage](),
+	"note":     reflect.TypeFor[notePage](),
 }
 
 func funcs(p *i18n.Printer) template.FuncMap {
@@ -44,9 +47,13 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"catFace": catFace, "dogFace": dogFace, "half": drawHalf,
 		"starLabel": func(s Score) string { return starLabel(p, s) },
 		"dish":      func(d Dish, id string) template.HTML { return d.Draw(id) },
-		"stars":     func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
-		"join":      func(v []string) string { return strings.Join(v, ", ") },
-		"minutes":   func(n int) string { return minutes(p, n) },
+		"topping":   drawTopping, "colour": drawColour,
+		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
+		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
+		"noteURL": noteURL,
+		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
+		"join":    func(v []string) string { return strings.Join(v, ", ") },
+		"minutes": func(n int) string { return minutes(p, n) },
 	}
 }
 
@@ -76,6 +83,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("GET /cooking/r/{recipe}/versions", p.versions)
 	mux.HandleFunc("POST /cooking/r/{recipe}/restore", p.restore)
 	p.cookRoutes(mux)
+	p.writeRoutes(mux)
 }
 
 type pages struct {
@@ -216,6 +224,7 @@ type recipePage struct {
 	Steps              [][]amount.Part
 	Made               string // where to say how it went
 	Times              int    // cooks of the version shown
+	Unarchived         Status // what it is out of the archive
 	Link               string
 	LinkName           string // the site it's on
 	CookRows           []cookRow
@@ -253,6 +262,11 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
 	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
+
+	d.Unarchived = Queued
+	if len(rec.Cooks) > 0 {
+		d.Unarchived = Keeper
+	}
 
 	want, _ := strconv.Atoi(v.Get("for"))
 	factor := d.scale(p, want)

@@ -1,6 +1,7 @@
 {{define "header"}}<header class="top">
   {{template "wordmark"}}
-  <a class="icon-button" href="/settings" aria-label="{{t "settings.title"}}">{{icon "settings"}}</a>
+  <span class="side"><a class="icon-button" href="/cooking/new" aria-label="{{t "cooking.add"}}">{{icon "plus"}}</a>
+  <a class="icon-button" href="/settings" aria-label="{{t "settings.title"}}">{{icon "settings"}}</a></span>
 </header>{{end}}
 {{define "heading"}}<h1 class="unseen">{{.Title}}</h1>{{end}}
 {{define "content"}}
@@ -38,7 +39,7 @@
 {{else if .Any}}
 {{template "empty" dict "Art" "not-found" "Text" .None "Head" false "URL" "/cooking" "Action" (t "cooking.clear")}}
 {{else}}
-{{template "empty" dict "Art" "nest" "Text" .None "Head" false "URL" "" "Action" ""}}
+{{template "empty" dict "Art" "nest" "Text" .None "Head" false "URL" "/cooking/new" "Action" (t "cooking.add")}}
 {{end}}
 </div>
 {{end}}

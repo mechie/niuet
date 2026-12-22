@@ -1,0 +1,8 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  <label class="field">{{t "cooking.note_text"}}<textarea name="text" rows="3" required>{{$d.Text}}</textarea></label>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+<form method="post" action="{{$d.URL}}" class="away"><button class="remove" name="remove" value="1">{{t "cooking.remove_note"}}</button></form>
+{{end}}
