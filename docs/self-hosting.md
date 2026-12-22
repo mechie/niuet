@@ -1,0 +1,80 @@
+# Self-hosting
+
+`niuet help` lists every command and environment variable. Only
+`NIUET_ALLOWED_LOGINS` has to be set: the Tailscale logins let in,
+comma-separated. Everyone on it shares one household and sees all of it.
+
+## Deploying
+
+Niuet takes who you are from Tailscale, so it must only be reachable
+through Tailscale Serve ([security](security.md)). Build the image from
+the repo (`docker build --tag niuet:<version> --build-arg
+VERSION=<version> .`), then add both services of
+[`compose.example.yml`](../compose.example.yml) to your stack:
+
+1. In the [Tailscale admin console](https://login.tailscale.com/admin),
+   turn on MagicDNS and HTTPS Certificates, add a tag such as `tag:niuet`
+   to `tagOwners`, and create a one-use auth key with that tag.
+2. Put `TS_AUTHKEY=<key>` in `niuet/tailscale.env` next to the compose
+   file, and copy
+   [`deploy/tailscale/serve.json`](../deploy/tailscale/serve.json) into
+   `niuet/serve/`.
+3. Run `docker compose up --detach niuet niuet-ts`. The sidecar registers
+   as `https://<hostname>.<tailnet>.ts.net` and fetches its certificate.
+   It keeps its state in the `niuet-ts-state` volume and uses the key only
+   once.
+
+Someone on another tailnet can come in too: share the `niuet` node with
+them and add their login to `NIUET_ALLOWED_LOGINS`.
+
+## Updating
+
+Point the compose file's `image:` at the new version and run `docker
+compose up -d niuet`. Niuet takes a snapshot before it changes the
+schema. To roll back, go back to the previous image, and if a migration
+ran, restore the snapshot it took: a version refuses to open a database
+migrated by a newer one.
+
+## Backups
+
+The live database is in a Docker named volume, where SQLite's locking is
+reliable. Snapshots go to a host folder for your backup tool to pick up:
+
+- Niuet takes one nightly at `NIUET_SNAPSHOT_TIME`, one at startup if the
+  newest is over a day old, and one before applying any migration.
+- A file named `niuet-YYYYMMDD-HHMMSS.sqlite3` is always a complete
+  snapshot that was opened and checked before it took that name.
+- Only the image's user (uid 65532) can read them. On a Linux host, give
+  it the folder (`chown 65532:65532 <backups dir>`) and run your backup
+  tool as root.
+- Niuet keeps the newest snapshot of each of the last 14 days that have
+  one and of each of the last 12 months, and deletes the others. It never
+  touches files that aren't named like snapshots.
+
+### Restoring
+
+1. Stop the app: `docker compose stop niuet`.
+2. Restore with a one-off container on the same volumes:
+
+   ```
+   docker compose run --rm --no-deps niuet restore niuet-YYYYMMDD-HHMMSS.sqlite3
+   ```
+
+   It checks the snapshot, moves the current database into
+   `/data/replaced-<time>/` and copies the snapshot in. It refuses if
+   `-wal` or `-shm` files exist, since that means the app is still
+   running; after a crash, add `-force`.
+3. Start it again with `docker compose start niuet`, check that `docker
+   ps` shows it healthy, and open the app.
+
+Niuet never removes the `replaced-*` folders; delete them once you're
+happy with the restore.
+
+## Health
+
+Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
+database doesn't answer, the newest snapshot is older than
+`NIUET_HEALTH_BACKUP_HOURS`, or the data or backup folder's disk is short
+of room (`NIUET_HEALTH_MIN_FREE_MB`). The answer names the check, and the
+app's log says why. None of these goes away with a restart, so alert on
+the state rather than restarting on it.

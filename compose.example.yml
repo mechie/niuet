@@ -1,0 +1,88 @@
+# Service blocks for an existing Compose stack. Replace the <placeholders>;
+# keep the real values for your server outside this repo.
+#
+# Niuet trusts the Tailscale-User-Login header, so nothing but Tailscale
+# Serve may reach it. Serve runs in a Tailscale sidecar that joins the
+# tailnet as its own node (https://<hostname>.<tailnet>.ts.net) and proxies
+# to Niuet over a Unix socket in a volume only these two containers mount.
+# Niuet listens on no TCP port and publishes none, so neither the host nor
+# any other container can connect to it and forge the header. The
+# containers share nothing else, not even a network, so each can restart on
+# its own.
+
+# Docker keeps logs forever unless told.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  niuet:
+    image: niuet:<version>
+    container_name: niuet
+    restart: unless-stopped
+    environment:
+      - TZ=<your time zone> # e.g. Europe/Madrid; names and schedules snapshots
+      - NIUET_ADDR=unix:/run/niuet/niuet.sock
+      - NIUET_ALLOWED_LOGINS=<tailnet login> # copy from the first refused request's log line
+    volumes:
+      - niuet-data:/data # the live database: named volume, not a host folder
+      - <backups dir>:/backups # snapshots, readable by uid 65532 only; covered by the host's backup tool
+      - niuet-sock:/run/niuet # the socket Serve connects to
+    network_mode: none # it calls no other service, and Serve reaches it by the socket
+    # It writes only to the volumes above; nothing else in the container
+    # can change, and it runs with no capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "niuet", "healthcheck"]
+      interval: 60s
+      timeout: 5s
+
+  niuet-ts:
+    image: tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387
+    container_name: niuet-ts
+    hostname: niuet
+    restart: unless-stopped
+    # Start after niuet, which creates the socket volume owned by its user.
+    depends_on:
+      - niuet
+    env_file: ./niuet/tailscale.env # TS_AUTHKEY=tskey-auth-...; only used on first login
+    environment:
+      - TS_HOSTNAME=niuet
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_AUTH_ONCE=true
+      - TS_SERVE_CONFIG=/config/serve.json
+      - TS_ENABLE_HEALTH_CHECK=true
+      - TS_LOCAL_ADDR_PORT=127.0.0.1:9002
+    volumes:
+      - niuet-ts-state:/var/lib/tailscale # node identity; lose it and the node re-registers
+      - ./niuet/serve:/config:ro # a folder holding serve.json (from deploy/tailscale/)
+      - niuet-sock:/run/niuet
+    networks:
+      - niuet-ts
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+
+volumes:
+  niuet-data:
+  niuet-ts-state:
+  niuet-sock:
+
+networks:
+  niuet-ts:
