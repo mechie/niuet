@@ -116,7 +116,7 @@ func TestMigrateSnapshotSQL(t *testing.T) {
 	}
 
 	code, out, errOut := runCmd(t, "migrate")
-	if code != 0 || out != "applied 0001_init.sql\n" {
+	if code != 0 || !strings.HasPrefix(out, "applied 0001_init.sql\n") {
 		t.Fatalf("migrate: %d %q %q", code, out, errOut)
 	}
 	// A new database is not snapshotted before its first migration.

@@ -44,9 +44,39 @@ logins. That's safe only while nothing but Serve can reach the app.
 A change to a recipe adds a version and never edits one, and a cook points
 at the version that was made, so a rating stays with what it rated.
 
+A version also points at the one before it, so one that others were
+built on can't be undone. A recipe's title, tags, status and drawing
+belong to no version: changing them isn't changing how it's made.
+
 ### Ratings are half stars (2026-12-22)
 Stored as whole numbers from 1 to 10; shown, entered and spoken as half
-stars, so "a 4" can't be read as 4 out of 10.
+stars, so "a 4" can't be read as 4 out of 10. A recipe's rating is the
+average of its newest version anyone rated, and lists say which: an older
+version's stars would flatter, or damn, the one that replaced it.
+
+### Amounts are read from what people write (2026-12-22)
+An ingredient's amount is entered as text, "1½ cups", by people and
+assistants alike, and `internal/cooking/amount` reads the number and the
+unit. What it can't read whole stays as text, which shows as written and
+neither scales nor converts, so nothing is lost by a wrong guess.
+- **Units are codes**, so they're translated, and only volumes convert to
+  volumes and weights to weights: a cup of flour in grams needs its
+  density.
+- **Scaling and converting round** to what a kitchen can measure, always
+  from the amount stored, and never change it.
+- An amount can be **fixed**, with why: the liquid a pressure cooker needs
+  isn't halved with the recipe.
+
+### A cooked recipe isn't queued (2026-12-22)
+Logging a cook of a queued recipe makes it a keeper if it was rated four
+stars or more, and one to retry otherwise, in the same action. Any other
+status is changed only by someone choosing to.
+
+### Search reads everything (2026-12-22)
+A household has hundreds of recipes, so finding some loads them all and
+matches in Go, where accents, plurals and "egg isn't eggplant" are a few
+lines. Rejected for now: SQLite's full-text index, which knows none of
+those.
 
 ### Every change is an action (2026-12-22)
 Whatever someone does (save a recipe, tick an item) is one action: who did
