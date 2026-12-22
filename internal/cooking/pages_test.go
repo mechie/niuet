@@ -129,6 +129,8 @@ func TestTyped(t *testing.T) {
 	for in, want := range map[string]Query{
 		"chicken":                    {Text: "chicken"},
 		"chicken, 15 minutes":        {Text: "chicken,  ", Within: 15},
+		"15-minute stew":             {Text: "  stew", Within: 15},
+		"1 minute":                   {Text: " ", Within: 1},
 		"20min rice":                 {Text: "  rice", Within: 20},
 		ca["cooking.search_example"]: {Text: "Pollastre,  ", Within: 15},
 		"5 mints":                    {Text: "5 mints"},
