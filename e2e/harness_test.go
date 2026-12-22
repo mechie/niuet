@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -263,8 +264,8 @@ var demoHouse = sync.OnceValues(func() (string, error) {
 })
 
 // proxy returns the URL of a proxy in front of the app that signs
-// requests in as login.
-func (a *app) proxy(t *testing.T, login string) string {
+// requests in as login, and drops them while away.
+func (a *app) proxy(t *testing.T, login string, away *atomic.Bool) string {
 	t.Helper()
 	target := &url.URL{Scheme: "http", Host: "app"}
 	rp := &httputil.ReverseProxy{Transport: a.transport, Rewrite: func(r *httputil.ProxyRequest) {
@@ -275,7 +276,12 @@ func (a *app) proxy(t *testing.T, login string) string {
 		// The tests read English text, whatever the machine's locale.
 		r.Out.Header.Set("Accept-Language", "en")
 	}}
-	proxy := httptest.NewServer(rp)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if away.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		rp.ServeHTTP(w, r)
+	}))
 	t.Cleanup(proxy.Close)
 	return proxy.URL
 }
@@ -299,13 +305,15 @@ func (b *syncBuffer) String() string {
 
 // session is one test's app and browser tab.
 type session struct {
-	t     *testing.T
-	ctx   context.Context
-	app   *app
-	c     config
-	login string
-	base  string
-	taps  int // taps and clicks so far
+	t       *testing.T
+	ctx     context.Context
+	app     *app
+	c       config
+	login   string
+	base    string
+	taps    int // taps and clicks so far
+	away    atomic.Bool
+	wasAway atomic.Bool // at some time
 
 	mu       sync.Mutex
 	problems []string // console errors, exceptions, CSP violations, error pages
@@ -361,7 +369,8 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	t.Helper()
 	ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
-	s := &session{t: t, ctx: ctx, app: a, c: c, login: login, base: a.proxy(t, login)}
+	s := &session{t: t, ctx: ctx, app: a, c: c, login: login}
+	s.base = a.proxy(t, login, &s.away)
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 		if _, err := cdp.Call(ctx, tg, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
 			Width: c.width, Height: c.height, DeviceScaleFactor: 2.625, Mobile: true,
@@ -473,10 +482,25 @@ func (s *session) mayFail(url string) bool {
 	return url == s.errorAt
 }
 
+// offline runs do with the app out of reach, as on a phone without
+// signal.
+func (s *session) offline(do func()) {
+	s.t.Helper()
+	s.wasAway.Store(true)
+	s.away.Store(true)
+	do()
+	s.away.Store(false)
+}
+
 func (s *session) problem(format string, args ...any) {
+	p := fmt.Sprintf(format, args...)
+	// The browser says so of each request that failed, sometimes later.
+	if s.wasAway.Load() && strings.Contains(p, "net::ERR_") {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.problems = append(s.problems, fmt.Sprintf(format, args...))
+	s.problems = append(s.problems, p)
 }
 
 // takeProblems returns and forgets what watch recorded.

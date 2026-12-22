@@ -26,6 +26,7 @@ func Section() web.Section {
 		},
 		Routes:   routes,
 		Tabs:     []web.Tab{{Path: home, Label: "lists.title", Icon: "lists"}},
+		Kept:     `^/lists(/[0-9]+)?$`,
 		Messages: Messages,
 		Kinds: []string{
 			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear",
@@ -132,8 +133,11 @@ func (s *pages) open(w http.ResponseWriter, r *http.Request, id int64, refused e
 		s.Fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: listCookie, Value: strconv.FormatInt(id, 10), Path: home,
-		MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	// Not when a script asks for it, to have it at hand.
+	if m := r.Header.Get("Sec-Fetch-Mode"); m == "" || m == "navigate" {
+		http.SetCookie(w, &http.Cookie{Name: listCookie, Value: strconv.FormatInt(id, 10), Path: home,
+			MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	}
 	s.show(w, r, d, refused)
 }
 

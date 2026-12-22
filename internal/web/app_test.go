@@ -500,28 +500,38 @@ func TestPWA(t *testing.T) {
 	if !strings.Contains(sw, `{ cache: "reload" }`) {
 		t.Error("the shell may keep an older version's files")
 	}
-	_, list, _ := strings.Cut(sw, "SHELL = ")
-	list, _, _ = strings.Cut(list, ";")
-	var shell []string
-	if err := json.Unmarshal([]byte(strings.ReplaceAll(strings.ReplaceAll(list, `" + "`, ""), "\n", "")), &shell); err != nil {
-		t.Fatalf("%v in %s", err, list)
+	_, sw, _ = strings.Cut(sw, "const APP = ")
+	var app struct {
+		Cache string
+		Shell []string
+	}
+	if err := json.NewDecoder(strings.NewReader(sw)).Decode(&app); err != nil {
+		t.Fatal(err)
 	}
 	if !strings.Contains(sw, "-"+c.App.Version+`"`) {
 		t.Error("a new version that changes no static file keeps the old offline page")
 	}
 	page := c.Get("/offline").OK(200).Has("Can&#39;t reach home", `<a class="button" href="">Try again</a>`)
-	if own := page.Header().Get("Niuet-Shell"); own == "" || !strings.Contains(sw, `CACHE = "`+own+`"`) {
+	if own := page.Header().Get("Niuet-Shell"); own == "" || own != app.Cache {
 		t.Errorf("the offline page is of %q, which the worker compares", own)
 	}
-	for _, p := range shell {
+	for _, p := range app.Shell {
 		c.Get(p).OK(200)
 		if strings.HasPrefix(p, "/static/app.") {
 			page.Has(`"` + p + `"`)
 		}
 	}
-	if !slices.Contains(shell, "/offline") {
-		t.Errorf("shell %q", shell)
+	if !slices.Contains(app.Shell, "/offline") {
+		t.Errorf("shell %q", app.Shell)
 	}
+}
+
+// The pages a section says are kept reach the service worker.
+func TestKeptPages(t *testing.T) {
+	t.Parallel()
+	webtest.New(t).Get("/sw.js").Has(`"kept":[]`)
+	webtest.New(t, web.Section{Name: "shelf", Tabs: []web.Tab{{Path: "/shelf"}}, Kept: "^/shelf$"}).
+		Get("/sw.js").Has(`"kept":[["/shelf","^/shelf$"]]`)
 }
 
 // The offline page is shown to whoever opens the browser later.

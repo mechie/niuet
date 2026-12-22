@@ -14,7 +14,7 @@ import (
 func TestPages(t *testing.T)    { webtest.CheckPages(t, webtest.New(t, Section()).App) }
 func TestMessages(t *testing.T) { i18ntest.Check(t, Messages) }
 
-var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*">|<a href="/lists/\d+/items/\d+">([^<]*)</a>|aria-label="Added by ([^"]*)"`)
+var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*"[^>]*>|<a href="/lists/\d+/items/\d+" data-key="item-\d+">([^<]*)</a>|aria-label="Added by ([^"]*)"`)
 
 // rows are what a list's page shows: "Eggs alex, x Milk sam", with an x
 // before what's ticked.
@@ -95,6 +95,13 @@ func TestManageLists(t *testing.T) {
 	b.Get("/lists/2")
 	b.Get("/lists").Has("<h1>Hardware store</h1>")
 	b.As(webtest.Sam).Get("/lists").Has("<h1>Market</h1>")
+	// One a script asked for isn't one that was opened.
+	b.Headers["Sec-Fetch-Mode"] = "cors"
+	b.Get("/lists/1").OK(200)
+	b.Headers["Sec-Fetch-Mode"] = "navigate"
+	b.Get("/lists").Has("<h1>Hardware store</h1>")
+	b.Get("/lists/1")
+	b.Get("/lists").Has("<h1>Market</h1>")
 
 	b.Get("/lists/1/items/1").OK(200).Has("<h1>Nails</h1>", `name="text" value="Nails"`, `value="1" checked>Market`, `value="2">Hardware store`)
 	b.Post("/lists/1/items/1", url.Values{"text": {""}, "list": {"2"}}).OK(422).Has("Say what it is.", `value="2" checked`, `value="1">Market`)

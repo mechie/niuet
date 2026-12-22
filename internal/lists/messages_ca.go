@@ -45,5 +45,6 @@ var ca = map[string]string{
 	"lists.item":        "Què",
 	"lists.on":          "A",
 	"lists.remove":      "Treu",
+	"lists.no_signal":   "No hi ha cobertura. El que marquis s'enviarà quan torni.",
 	"lists.is_archived": "Aquesta llista està arxivada.",
 }
