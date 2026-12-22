@@ -139,6 +139,24 @@ func TestCheckerHungCheck(t *testing.T) {
 	}
 }
 
+// Whoever leaves before the first run gets going hasn't seen it pass.
+func TestCheckerLeftAtOnce(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	release := make(chan struct{})
+	defer close(release)
+	for range 50 {
+		c := &Checker{Log: slog.New(slog.DiscardHandler), Checks: []Check{{Name: "disk", Run: func(context.Context, time.Time) error { <-release; return nil }}}}
+		if got := c.Failing(ctx); !slices.Equal(got, []string{"disk"}) {
+			t.Fatalf("got %q", got)
+		}
+	}
+	if got := (&Checker{}).Failing(t.Context()); len(got) != 0 {
+		t.Errorf("with nothing to check: %q", got)
+	}
+}
+
 // A check that failed last time and hangs this time is named once.
 func TestCheckerHungCheckThatFailed(t *testing.T) {
 	t.Parallel()
@@ -221,7 +239,7 @@ func TestBackups(t *testing.T) {
 	}
 }
 
-func TestBackupsReadsNamesInLocalTime(t *testing.T) {
+func TestBackupsInLocalTime(t *testing.T) {
 	t.Parallel()
 	madrid, err := time.LoadLocation("Europe/Madrid")
 	if err != nil {

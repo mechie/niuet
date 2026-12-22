@@ -284,6 +284,36 @@ func TestUndo(t *testing.T) {
 	}
 }
 
+// Undoing an undo's undo, and so on: who's undone by whom follows.
+func TestUndoLine(t *testing.T) {
+	h := newHouse(t)
+	line := []int64{do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`)}
+	for range 5 {
+		id, err := h.Undo(t.Context(), By{User: 1}, line[len(line)-1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		line = append(line, id)
+		// From the last back: it stands, so the one before is undone by
+		// it, so the one before that stands.
+		for i := range line {
+			want := int64(0)
+			if (len(line)-1-i)%2 == 1 {
+				want = line[i+1]
+			}
+			if a, err := h.Action(t.Context(), line[i]); err != nil || a.UndoneBy != want {
+				t.Errorf("of %d, number %d is undone by %d, want %d (%v)", len(line), i, a.UndoneBy, want, err)
+			}
+		}
+		if there := state(t, h) != ""; there != (len(line)%2 == 1) {
+			t.Errorf("after %d, the shelf there: %v", len(line), there)
+		}
+	}
+	if _, err := h.Undo(t.Context(), By{User: 1}, line[0]); err != ErrUndone {
+		t.Errorf("undoing the first again: %v", err)
+	}
+}
+
 func TestUndoRefusedWhenChanged(t *testing.T) {
 	for name, tc := range map[string]struct {
 		first, then string
@@ -355,8 +385,9 @@ func TestUndoAfterMigration(t *testing.T) {
 	h := newHouse(t)
 	ctx := t.Context()
 	do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`, `INSERT INTO jars VALUES (1, 1, 'Paprika', 0.5)`)
-	edit := do(t, h, `UPDATE jars SET litres = 1`)
-	remove := do(t, h, `DELETE FROM jars`)
+	added := do(t, h, `INSERT INTO shelves (name) VALUES ('Oils')`, `INSERT INTO jars VALUES (2, 1, 'Mint', 0.5)`)
+	edit := do(t, h, `UPDATE jars SET litres = 1 WHERE id = 1`)
+	remove := do(t, h, `DELETE FROM jars WHERE id = 1`)
 	reaudit := func(alter string) {
 		tx, err := h.DB.Begin()
 		if err != nil {
@@ -382,13 +413,51 @@ func TestUndoAfterMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lid string
-	if err := h.DB.QueryRow(`SELECT lid FROM jars`).Scan(&lid); err != nil || lid != "tin" {
+	if err := h.DB.QueryRow(`SELECT lid FROM jars WHERE id = 1`).Scan(&lid); err != nil || lid != "tin" {
 		t.Errorf("a column added since: %q, %v", lid, err)
 	}
+	// Taking a row out would take what someone put in the new column with
+	// it.
+	lids := do(t, h, `UPDATE jars SET lid = 'glass' WHERE id = 2`)
+	do(t, h, `UPDATE jars SET lid = 'cork' WHERE id = 1`)
+	if _, err := h.Undo(ctx, By{User: 1}, added); err != ErrChanged {
+		t.Errorf("undoing a row with a new lid: %v", err)
+	}
+	for _, id := range []int64{lids, added} {
+		if _, err := h.Undo(ctx, By{User: 1}, id); err != nil {
+			t.Errorf("undoing %d, once the lid is as it was: %v", id, err)
+		}
+	}
+	do(t, h, `UPDATE jars SET lid = 'tin' WHERE id = 1`)
 	reaudit(`ALTER TABLE jars DROP COLUMN litres`)
 	for _, id := range []int64{edit, back} {
 		if _, err := h.Undo(ctx, By{User: 1}, id); err != ErrChanged {
 			t.Errorf("undoing %d without a column it wrote: %v", id, err)
 		}
+	}
+}
+
+// A column can have any name.
+func TestUndoQuotedColumn(t *testing.T) {
+	h := newHouse(t)
+	exec(t, h.DB, `CREATE TABLE odd (id INTEGER PRIMARY KEY, "a""b'c" TEXT) STRICT`)
+	tx, err := h.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(db.Audit(t.Context(), tx, "odd"), tx.Commit()); err != nil {
+		t.Fatal(err)
+	}
+	add := do(t, h, `INSERT INTO odd VALUES (1, 'x')`)
+	remove := do(t, h, `DELETE FROM odd`)
+	if _, err := h.Undo(t.Context(), By{User: 1}, remove); err != nil {
+		t.Fatal(err)
+	}
+	var got sql.NullString
+	if err := h.DB.QueryRow(`SELECT "a""b'c" FROM odd`).Scan(&got); err != nil || got.String != "x" {
+		t.Errorf("brought back as %v, %v", got, err)
+	}
+	if _, err := h.Undo(t.Context(), By{User: 1}, add); err != nil {
+		t.Errorf("undoing the first: %v", err)
 	}
 }

@@ -91,11 +91,13 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 }
 
 func (n *Nightly) nextAfter(t time.Time) time.Time {
-	next := time.Date(t.Year(), t.Month(), t.Day(), n.Hour, n.Min, 0, 0, t.Location())
-	if !next.After(t) {
-		next = time.Date(t.Year(), t.Month(), t.Day()+1, n.Hour, n.Min, 0, 0, t.Location())
+	// Where clocks skip midnight, tomorrow at 0:30 can come out as tonight
+	// at 23:30: look on until it's later.
+	for day := t.Day(); ; day++ {
+		if next := time.Date(t.Year(), t.Month(), day, n.Hour, n.Min, 0, 0, t.Location()); next.After(t) {
+			return next
+		}
 	}
-	return next
 }
 
 func (n *Nightly) now() time.Time {

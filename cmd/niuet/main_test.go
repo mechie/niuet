@@ -74,6 +74,16 @@ func TestMigrateSnapshotSQL(t *testing.T) {
 		t.Errorf("snapshot created the database (%s)", errOut)
 	}
 
+	// Asking for help, or a mistake, runs nothing.
+	for _, args := range [][]string{{"migrate", "-h"}, {"migrate", "now"}, {"migrate", "-force"}, {"snapshot", "-h"}, {"snapshot", "x"}} {
+		if code, out, errOut := runCmd(t, args...); code != 2 || out != "" || !strings.Contains(errOut, "usage: niuet "+args[0]) {
+			t.Errorf("%v: %d %q %q", args, code, out, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(dataDir, "niuet.db")); err == nil {
+			t.Fatalf("%v created the database", args)
+		}
+	}
+
 	code, out, errOut := runCmd(t, "migrate")
 	if code != 0 || out != "applied 0001_init.sql\n" {
 		t.Fatalf("migrate: %d %q %q", code, out, errOut)
@@ -135,13 +145,13 @@ func TestRestoreCmd(t *testing.T) {
 func TestWriteTable(t *testing.T) {
 	var b bytes.Buffer
 	writeTable(&b, &db.Result{
-		Columns: []string{"id", "title", "score", "cover", "notes"},
+		Columns: []string{"id", "title", "score", "cover", "no\tt\nes"},
 		Rows: [][]any{
 			{int64(1), "Lentils", 8.5, []byte{0xca, 0xfe}, nil},
 			{int64(22), "two\nlines\tand tab", nil, nil, "x"},
 		},
 	})
-	want := "id  title                score  cover    notes\n" +
+	want := "id  title                score  cover    no\\tt\\nes\n" +
 		"1   Lentils              8.5    x'cafe'  NULL\n" +
 		`22  two\nlines\tand tab  NULL   NULL     x` + "\n" +
 		"(2 rows)\n"

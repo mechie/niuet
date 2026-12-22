@@ -63,10 +63,27 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		if _, err := a.ExecContext(ctx, `UPDATE actions SET undone_by = ? WHERE id = ?`, a.ID, id); err != nil {
 			return err
 		}
-		// Undoing an undo: what it had undone stands again.
-		_, err = a.ExecContext(ctx, `UPDATE actions SET undone_by = NULL WHERE id = ?`, old.Undoes)
-		return err
+		return stands(ctx, a, old.Undoes)
 	})
+}
+
+// stands says what holds down a line of undos once one of them is undone:
+// what that one had undone stands again, what this in turn had undone is
+// undone by it again, and so on.
+func stands(ctx context.Context, a *Act, id int64) error {
+	for by := int64(0); id != 0; {
+		var undoes int64
+		if err := a.QueryRowContext(ctx, `UPDATE actions SET undone_by = nullif(?, 0) WHERE id = ? RETURNING coalesce(undoes, 0)`, by, id).Scan(&undoes); err != nil {
+			return err
+		}
+		if by == 0 {
+			by = id
+		} else {
+			by = 0
+		}
+		id = undoes
+	}
+	return nil
 }
 
 func brokenKeys(ctx context.Context, tx *sql.Tx) error {
@@ -83,13 +100,14 @@ func brokenKeys(ctx context.Context, tx *sql.Tx) error {
 
 // A change is a change_log row.
 type change struct {
+	id            int64
 	table         string
 	row           int64
 	before, after sql.NullString // JSON objects; null before an insert and after a delete
 }
 
 func changesOf(ctx context.Context, tx *sql.Tx, action int64) ([]change, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT table_name, row_id, before, after FROM change_log WHERE action_id = ? ORDER BY id`, action)
+	rows, err := tx.QueryContext(ctx, `SELECT id, table_name, row_id, before, after FROM change_log WHERE action_id = ? ORDER BY id`, action)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +115,7 @@ func changesOf(ctx context.Context, tx *sql.Tx, action int64) ([]change, error) 
 	var out []change
 	for rows.Next() {
 		var c change
-		if err := rows.Scan(&c.table, &c.row, &c.before, &c.after); err != nil {
+		if err := rows.Scan(&c.id, &c.table, &c.row, &c.before, &c.after); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -132,6 +150,9 @@ func (c change) reverse(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	if !c.before.Valid {
+		if err := c.untouched(ctx, tx, now); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ?`, c.row) // #nosec G202 -- a name from the log, quoted
 		return refused(err)
 	}
@@ -153,9 +174,35 @@ func (c change) reverse(ctx context.Context, tx *sql.Tx) error {
 	return refused(err)
 }
 
+// untouched refuses to take out a row c added when a column added since,
+// which c can't have logged, has been changed: it must be as the first
+// change to know of the column found it.
+func (c change) untouched(ctx context.Context, tx *sql.Tx, now []string) error {
+	cols, err := logged(c.after.String, now)
+	if err != nil {
+		return err
+	}
+	for _, col := range now {
+		if slices.Contains(cols, col) {
+			continue
+		}
+		var changed bool
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT coalesce((SELECT j.value IS NOT t.%s FROM change_log l, json_each(l.before) j, %s t
+			WHERE l.table_name = ? AND l.row_id = ? AND l.id > ? AND j.key = ? AND t.id = l.row_id ORDER BY l.id LIMIT 1), 0)`, // #nosec G201 -- names from the schema, quoted
+			db.QuoteIdent(col), db.QuoteIdent(c.table)), c.table, c.row, c.id, col).Scan(&changed); err != nil {
+			return err
+		}
+		if changed {
+			return ErrChanged
+		}
+	}
+	return nil
+}
+
 // value reads col from the row logged as the statement's first argument.
+// A path into the JSON can't name a column with a double quote in it.
 func value(col string) string {
-	return `json_extract(?1, '$.` + strings.ReplaceAll(db.QuoteIdent(col), "'", "''") + `')`
+	return `(SELECT value FROM json_each(?1) WHERE key = '` + strings.ReplaceAll(col, "'", "''") + `')`
 }
 
 // logged returns the columns a logged row holds, in the table's order. One

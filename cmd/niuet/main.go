@@ -42,9 +42,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	switch cmd {
 	case "migrate":
-		err = migrate(ctx, cfg, log, stdout)
+		if err = noArgs("migrate", rest, stderr); err == nil {
+			err = migrate(ctx, cfg, log, stdout)
+		}
 	case "snapshot":
-		err = snapshot(ctx, cfg, stdout)
+		if err = noArgs("snapshot", rest, stderr); err == nil {
+			err = snapshot(ctx, cfg, stdout)
+		}
 	case "sql":
 		err = sqlCmd(ctx, cfg, rest, stdout, stderr)
 	case "restore":
@@ -61,6 +65,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// noArgs refuses anything after a command that takes nothing, so that
+// asking for its help doesn't run it.
+func noArgs(name string, args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprintf(stderr, "usage: niuet %s\n\n%s", name, usage) }
+	if err := fs.Parse(args); err != nil {
+		return flag.ErrHelp
+	}
+	if fs.NArg() > 0 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	return nil
 }
 
 // write writes text to stdout and returns the exit status, so that a

@@ -16,7 +16,8 @@ import (
 var ErrInUse = errors.New("database looks in use (it has -wal/-shm files): stop the app first, or force if it crashed")
 
 // Restore replaces the database at dbPath with a copy of snapshot. The
-// snapshot is verified first. Nothing is deleted: the current database and
+// snapshot is verified first, and the copy is ready before it takes the
+// database's place. Nothing is deleted: the current database and
 // its -wal/-shm files are moved into a replaced-<time> folder next to it,
 // whose path is returned. Unless force is set, it refuses to run while
 // -wal/-shm files exist. Remote MCP's sign-in codes in the snapshot
@@ -36,8 +37,23 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 
 	dir := filepath.Dir(dbPath)
 	tmp := dbPath + ".restore.tmp"
-	if err := copyFile(snapshot, tmp); err != nil {
-		os.Remove(tmp)
+	drop := func() {
+		for _, p := range []string{tmp, tmp + "-wal", tmp + "-shm"} {
+			os.Remove(p)
+		}
+	}
+	err := copyFile(snapshot, tmp)
+	if err == nil {
+		err = expireCodes(ctx, tmp, now)
+	}
+	if err == nil {
+		err = Verify(ctx, tmp)
+	}
+	if err == nil {
+		err = syncFile(tmp)
+	}
+	if err != nil {
+		drop()
 		return "", err
 	}
 
@@ -47,14 +63,14 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 			continue
 		}
 		if aside == "" {
-			aside = filepath.Join(dir, "replaced-"+now.Format(snapshotLayout))
+			aside = filepath.Join(dir, "replaced-"+now.UTC().Format(snapshotLayout))
 			if err := os.Mkdir(aside, 0o700); err != nil {
-				os.Remove(tmp)
+				drop()
 				return "", err
 			}
 		}
 		if err := os.Rename(p, filepath.Join(aside, filepath.Base(p))); err != nil {
-			os.Remove(tmp)
+			drop()
 			return aside, fmt.Errorf("move %s aside: %w", p, err)
 		}
 	}
@@ -62,10 +78,7 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 		return aside, err
 	}
 	_ = syncFile(dir)
-	if err := expireCodes(ctx, dbPath, now); err != nil {
-		return aside, err
-	}
-	return aside, Verify(ctx, dbPath)
+	return aside, nil
 }
 
 // expireCodes ends the unredeemed remote MCP sign-in codes in the

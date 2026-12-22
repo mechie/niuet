@@ -21,7 +21,7 @@ func TestSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(dir, "niuet-20260314-033000.sqlite3"); path != want {
+	if want := filepath.Join(dir, "niuet-20260314-033000Z.sqlite3"); path != want {
 		t.Errorf("path %s, want %s", path, want)
 	}
 	entries, _ := os.ReadDir(dir)
@@ -50,7 +50,7 @@ func TestSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(dir, "niuet-20260314-033001.sqlite3"); second != want {
+	if want := filepath.Join(dir, "niuet-20260314-033001Z.sqlite3"); second != want {
 		t.Errorf("second snapshot %s, want %s", second, want)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
@@ -178,7 +178,7 @@ func TestPrune(t *testing.T) {
 	unrelated := []string{
 		touch("notes.txt", 0),
 		touch("niuet-2026.sqlite3", 0),
-		touch("niuet-20200101-000000.sqlite3.bak", 0),
+		touch("niuet-20200101-000000Z.sqlite3.bak", 0),
 	}
 	freshTmp := touch(SnapshotName(now)+".tmp", time.Minute)
 	staleTmp := touch(SnapshotName(now.AddDate(0, 0, -3))+".tmp", 48*time.Hour)

@@ -60,6 +60,9 @@ func (c *Checker) Failing(ctx context.Context) []string {
 			return slices.Clone(c.failing)
 		}
 		c.running = make(chan struct{})
+		if len(c.Checks) > 0 { // what it's on until it gets going
+			c.current = c.Checks[0].Name
+		}
 		go c.run(now, c.running) // #nosec G118 -- the run outlives the caller on purpose: one run in flight, which later callers wait on
 	}
 	done := c.running

@@ -120,6 +120,20 @@ func TestNextAfterDST(t *testing.T) {
 	}
 }
 
+// In Santiago 2026-09-06 starts at 1:00: there's no 0:30 that day.
+func TestNextAfterMissingMidnight(t *testing.T) {
+	t.Parallel()
+	loc, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &Nightly{Hour: 0, Min: 30}
+	at := time.Date(2026, 9, 5, 23, 45, 0, 0, loc)
+	if got, want := n.nextAfter(at), time.Date(2026, 9, 7, 0, 30, 0, 0, loc); !got.Equal(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 func TestParseClock(t *testing.T) {
 	t.Parallel()
 	if h, m, err := ParseClock("03:30"); err != nil || h != 3 || m != 30 {

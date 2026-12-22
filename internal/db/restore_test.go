@@ -38,7 +38,7 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(filepath.Dir(path), "replaced-20261024-120000"); aside != want {
+	if want := filepath.Join(filepath.Dir(path), "replaced-20261024-120000Z"); aside != want {
 		t.Errorf("aside %s, want %s", aside, want)
 	}
 	old, err := OpenReadOnly(ctx, filepath.Join(aside, "niuet.db"))
