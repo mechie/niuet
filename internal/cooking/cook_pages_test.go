@@ -2,7 +2,10 @@ package cooking
 
 import (
 	"fmt"
+	"html"
+	"maps"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -73,6 +76,82 @@ func TestEditCook(t *testing.T) {
 		b.Get(path).OK(404)
 		b.Post(path, url.Values{}).OK(404)
 		b.Post(path+"/delete", nil).OK(404)
+	}
+}
+
+// Two people have the same cook open.
+func TestEditCookTogether(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Buns"}, Content{})
+	b.cook(t, id, CookLog{On: "2025-06-01", By: []int64{1}})
+	const cook = "/cooking/cooks/1"
+	was := func(page *webtest.Response) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(page.Body.String(), `name="was" value="`)
+		if !ok {
+			t.Fatal("the form doesn't say what it started from")
+		}
+		v, _, _ := strings.Cut(rest, `"`)
+		return html.UnescapeString(v)
+	}
+	sams := b.As(webtest.Sam)
+	opened := was(b.Get(cook).OK(200))
+	form := func(more url.Values) url.Values {
+		v := url.Values{"was": {opened}, "on": {"2025-06-01"}, "by": {"1"}, "notes": {""}, "changes": {""}, "rating": {"0"}}
+		maps.Copy(v, more)
+		return v
+	}
+	// They change different things: both stay.
+	b.Post(cook, form(url.Values{"notes": {"Dense.\r\nRise longer."}, "rating": {"5"}})).To(Path(id, "Buns"))
+	sams.Post(cook, form(url.Values{"on": {"2025-06-02"}, "by": {"1", "2"}, "changes": {"Rye"}, "rating": {"8"}})).To(Path(id, "Buns"))
+	c, err := b.s.Cook(t.Context(), 1)
+	if got := fmt.Sprintf("%s %d %q %q %v", c.On, len(c.By), c.Notes, c.Changes, c.Ratings); err != nil || got != `2025-06-02 2 "Dense.\nRise longer." "Rye" [{1 alex 5} {2 sam 8}]` {
+		t.Errorf("got %s, %v", got, err)
+	}
+	// And then the same one.
+	page := sams.Post(cook, form(url.Values{"notes": {"Lovely & soft."}})).OK(409)
+	page.Has("Someone has changed this since you opened it", "<p>Dense.\nRise longer.</p>", ">Lovely &amp; soft.</textarea>", ">Rye</textarea>",
+		`value="2025-06-02"`, `value="2" checked>sam`, `value="8" checked`).Lacks("<p>Rye</p>")
+	again := form(url.Values{"was": {was(page)}, "on": {"2025-06-02"}, "by": {"1", "2"}, "changes": {"Rye"}, "notes": {"Lovely & soft."}, "rating": {"8"}})
+	sams.Post(cook, again).To(Path(id, "Buns"))
+	if c, _ = b.s.Cook(t.Context(), 1); c.Notes != "Lovely & soft." || c.Changes != "Rye" || len(c.Ratings) != 2 {
+		t.Errorf("after saving over it: %+v", c)
+	}
+	// A refused one still knows what it started from.
+	if got := was(b.Post(cook, form(url.Values{"on": {"soon"}})).OK(422)); got != opened {
+		t.Errorf("started from %s, not %s", got, opened)
+	}
+}
+
+func TestCookLogOver(t *testing.T) {
+	t.Parallel()
+	was := CookLog{Version: 1, On: "2025", By: []int64{1}, Changes: "a", Notes: "b", Ratings: []Rating{{User: 1, Score: 2}, {User: 2, Score: 3}}}
+	yours := CookLog{Version: 2, On: "2026", By: []int64{2}, Changes: "c", Notes: "d", Ratings: []Rating{{User: 1, Score: 4}}}
+	for _, tc := range []struct {
+		name         string
+		l, now, want CookLog
+		ok           bool
+	}{
+		{"only you", yours, was, yours, true},
+		{"only they", was, yours, yours, true},
+		{"the same", yours, yours, yours, true},
+		{"version", CookLog{Version: 3, On: "2025", By: was.By, Changes: "a", Notes: "b", Ratings: was.Ratings}, yours,
+			CookLog{Version: 3, On: "2026", By: yours.By, Changes: "c", Notes: "d", Ratings: yours.Ratings}, false},
+		{"date", CookLog{On: "2024", By: was.By, Changes: "a", Notes: "b", Ratings: was.Ratings}, yours,
+			CookLog{Version: 2, On: "2024", By: yours.By, Changes: "c", Notes: "d", Ratings: yours.Ratings}, false},
+		{"who", CookLog{On: "2025", By: []int64{1, 2}, Changes: "a", Notes: "b", Ratings: was.Ratings}, yours,
+			CookLog{Version: 2, On: "2026", By: []int64{1, 2}, Changes: "c", Notes: "d", Ratings: yours.Ratings}, false},
+		{"changes", CookLog{On: "2025", By: was.By, Changes: "x", Notes: "b", Ratings: was.Ratings}, yours,
+			CookLog{Version: 2, On: "2026", By: yours.By, Changes: "x", Notes: "d", Ratings: yours.Ratings}, false},
+		{"notes", CookLog{On: "2025", By: was.By, Changes: "a", Notes: "x", Ratings: was.Ratings}, yours,
+			CookLog{Version: 2, On: "2026", By: yours.By, Changes: "c", Notes: "x", Ratings: yours.Ratings}, false},
+		{"rating", CookLog{On: "2025", By: was.By, Changes: "a", Notes: "b", Ratings: []Rating{{User: 1, Score: 9}, {User: 2, Score: 3}}}, yours,
+			CookLog{Version: 2, On: "2026", By: yours.By, Changes: "c", Notes: "d", Ratings: []Rating{{User: 1, Score: 9}}}, true},
+	} {
+		if got, ok := tc.l.over(was, tc.now); ok != tc.ok || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v, %v\nwant %+v, %v", tc.name, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 

@@ -113,6 +113,7 @@ var en = map[string]string{
 	"cooking.note":         "Note",
 	"cooking.did_change":   "What did you do differently?",
 	"cooking.on":           "When",
+	"cooking.cook_newer":   "Someone has changed this since you opened it. Saving now goes over that.",
 	"cooking.on_hint":      "2026, 2026-05 or 2026-05-14",
 	"cooking.which":        "Which one",
 	"cooking.who":          "Who cooked",

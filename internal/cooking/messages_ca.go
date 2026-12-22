@@ -113,6 +113,7 @@ var ca = map[string]string{
 	"cooking.note":         "Nota",
 	"cooking.did_change":   "Què has fet diferent?",
 	"cooking.on":           "Quan",
+	"cooking.cook_newer":   "Algú ho ha canviat des que ho has obert. Si deses ara, hi passes per sobre.",
 	"cooking.on_hint":      "2026, 2026-05 o 2026-05-14",
 	"cooking.which":        "Quina",
 	"cooking.who":          "Qui ha cuinat",

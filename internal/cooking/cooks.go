@@ -168,9 +168,73 @@ func loadCook(ctx context.Context, q querier, id int64) (Cook, error) {
 	return cs[0], nil
 }
 
-// EditCook replaces everything written down about a cook. A Version of 0
-// leaves it with the one it has.
-func (s *Store) EditCook(ctx context.Context, by house.By, cook int64, l CookLog) (action int64, err error) {
+// log is what is written down about c.
+func (c Cook) log() CookLog {
+	l := CookLog{Version: c.Version, On: c.On, Changes: c.Changes, Notes: c.Notes, Ratings: c.Ratings}
+	for _, u := range c.By {
+		l.By = append(l.By, u.ID)
+	}
+	return l
+}
+
+// over is l, which someone made from was, over what a cook's log says now:
+// what they didn't change stays as it is. ok is false when they and
+// someone else both changed the same thing; l then has what they said.
+func (l CookLog) over(was, now CookLog) (out CookLog, ok bool) {
+	if l.Version == 0 {
+		l.Version = was.Version
+	}
+	out, ok = l, true
+	// keep reports whether what's there now is to stay.
+	keep := func(changed, changedSince, same bool) bool {
+		ok = ok && (!changed || !changedSince || same)
+		return !changed
+	}
+	if keep(l.Version != was.Version, now.Version != was.Version, l.Version == now.Version) {
+		out.Version = now.Version
+	}
+	if keep(l.On != was.On, now.On != was.On, l.On == now.On) {
+		out.On = now.On
+	}
+	if keep(!slices.Equal(l.By, was.By), !slices.Equal(now.By, was.By), slices.Equal(l.By, now.By)) {
+		out.By = now.By
+	}
+	if keep(l.Changes != was.Changes, now.Changes != was.Changes, l.Changes == now.Changes) {
+		out.Changes = now.Changes
+	}
+	if keep(l.Notes != was.Notes, now.Notes != was.Notes, l.Notes == now.Notes) {
+		out.Notes = now.Notes
+	}
+	// The ratings are each person's own: the last word counts.
+	out.Ratings = nil
+	for _, r := range now.Ratings {
+		if l.score(r.User) == was.score(r.User) {
+			out.Ratings = append(out.Ratings, r)
+		}
+	}
+	for _, r := range l.Ratings {
+		if r.Score != was.score(r.User) {
+			out.Ratings = append(out.Ratings, r)
+		}
+	}
+	return out, ok
+}
+
+// score is what user thought of it; 0 when they haven't said.
+func (l CookLog) score(user int64) Score {
+	for _, r := range l.Ratings {
+		if r.User == user {
+			return r.Score
+		}
+	}
+	return 0
+}
+
+// EditCook changes what's written down about a cook to l. was is what l
+// started from, so that what others wrote since stays, or nil for what
+// the cook has. Something they and l both changed is refused with
+// house.ErrChanged. A Version of 0 leaves it with the one it has.
+func (s *Store) EditCook(ctx context.Context, by house.By, cook int64, was *CookLog, l CookLog) (action int64, err error) {
 	if l, err = l.clean(); err != nil {
 		return 0, err
 	}
@@ -182,7 +246,15 @@ func (s *Store) EditCook(ctx context.Context, by house.By, cook int64, l CookLog
 		if a.Subject, err = title(ctx, a, c.Recipe); err != nil {
 			return err
 		}
-		if l.Version != 0 {
+		now := c.log()
+		if was == nil {
+			was = &now
+		}
+		l, ok := l.over(*was, now)
+		if !ok {
+			return house.ErrChanged
+		}
+		if l.Version != now.Version {
 			res, err := a.ExecContext(ctx, `UPDATE cooking_cooks SET revision_id = v.id FROM cooking_revisions v WHERE cooking_cooks.id = ? AND v.recipe_id = ? AND v.number = ?`, cook, c.Recipe, l.Version)
 			if err != nil {
 				return err

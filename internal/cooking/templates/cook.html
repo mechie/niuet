@@ -2,6 +2,9 @@
 {{define "content"}}
 {{$d := .Data}}
 <form method="post" action="{{$d.URL}}" class="stack rate">
+  {{with $d.Was}}<input type="hidden" name="was" value="{{.}}">{{end}}
+  {{with $d.Newer}}<div class="error" role="alert">{{t "cooking.cook_newer"}}
+    {{- range $d.Theirs}}<p>{{.}}</p>{{end}}</div>{{end}}
   {{template "faces"}}
   <div class="asks"><h1>{{.Title}}</h1><p class="meta">{{$d.Recipe}}</p></div>
   <fieldset class="halves">
