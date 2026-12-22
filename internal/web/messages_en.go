@@ -27,6 +27,12 @@ var en = map[string]string{
 	"error.photo_many": "That's too many photos at once: %d is the most.",
 	"error.photo_none": "Pick a photo first.",
 
+	"photo.add":      "Add a photo",
+	"photo.of":       "Photo of %s",
+	"photo.caption":  "What it shows",
+	"photo.added_by": "%s, %s",
+	"photo.remove":   "Remove this photo",
+
 	"offline.title": "Can't reach home",
 	"offline.form":  "Couldn't reach Niuet. Nothing was lost: try again.",
 

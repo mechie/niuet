@@ -58,7 +58,7 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
 		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
 		"clock":   func(s int) string { return clock(p, s) },
-		"noteURL": noteURL, "photoURL": photoURL,
+		"noteURL": noteURL,
 		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
 		"join":    func(v []string) string { return strings.Join(v, ", ") },
 		"minutes": func(n int) string { return minutes(p, n) },

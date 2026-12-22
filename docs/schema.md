@@ -92,6 +92,7 @@ ORDER BY l.id, i.position;
 | --- | --- |
 | `notes_notes` | a note: its paper's colour, and whether it's pinned or archived. Its `id` is its number, never given out twice |
 | `notes_versions` | what it said each time it was changed, title included, and who wrote it. The current one has the highest `number` |
+| `notes_photos` | its photos, whatever the version, kept as those of recipes are |
 
 ```sql
 -- Every note as it is now

@@ -141,7 +141,7 @@ func TestWrite(t *testing.T) {
 			t.Errorf("%s isn't the photo (%v)", name, err)
 		}
 	}
-	for _, p := range all.Tables["cooking_photos"] {
+	for _, p := range slices.Concat(all.Tables["cooking_photos"], all.Tables["notes_photos"]) {
 		if !strings.Contains(strings.Join(texts(got), ""), "](../photos/"+p["file"].(string)+")") {
 			t.Errorf("no recipe shows %s", p["file"])
 		}

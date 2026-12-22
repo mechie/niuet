@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/words"
 )
 
 var (
@@ -50,6 +51,15 @@ type File struct {
 // URL is the picture's address, and Thumb that of a small square one.
 func (f File) URL() string   { return Path + f.Name }
 func (f File) Thumb() string { return Path + thumb(f.Name) }
+
+// Markdown shows the picture in a text of the export, from where root is
+// the way to its folder.
+func (f File) Markdown(root, caption string) string {
+	if caption == "" {
+		caption = "Photo"
+	}
+	return "![" + words.Markdown(caption) + "](" + root + Path + f.Name + ")"
+}
 
 // names are those Save gives: random, so that an address says nothing.
 var names = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg$`)

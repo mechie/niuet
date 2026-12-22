@@ -17,11 +17,19 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 		return err
 	}
 	for _, n := range every {
+		root := ".."
 		name := export.FileName(n.ID, n.Title)
 		if n.Archived {
-			name = "archived/" + name
+			root, name = "../..", "archived/"+name
 		}
-		if err := file("notes/"+name+".md", strings.TrimSpace("# "+words.Markdown(n.Title)+"\n\n"+n.Text)+"\n"); err != nil {
+		parts := []string{"# " + words.Markdown(n.Title)}
+		if n.Text != "" {
+			parts = append(parts, n.Text)
+		}
+		for _, p := range n.Photos {
+			parts = append(parts, p.Markdown(root, p.Caption))
+		}
+		if err := file("notes/"+name+".md", strings.Join(parts, "\n\n")+"\n"); err != nil {
 			return err
 		}
 	}

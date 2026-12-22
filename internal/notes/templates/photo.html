@@ -1,0 +1,13 @@
+{{define "heading"}}<h1 class="unseen">{{.Title}}</h1>{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<a class="photo" href="{{$d.File.URL}}"><img src="{{$d.File.URL}}" alt="{{with $d.Caption}}{{.}}{{else}}{{$.Title}}{{end}}" width="{{$d.W}}" height="{{$d.H}}"></a>
+<p class="meta">{{with $d.By}}{{t "photo.added_by" . $d.On}}{{else}}{{$d.On}}{{end}}</p>
+<form method="post" action="{{$d.Page}}" class="stack">
+  <label class="field">{{t "photo.caption"}}<input type="text" name="caption" value="{{$d.Caption}}" autocomplete="off"></label>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+<form method="post" action="{{$d.Page}}" class="away stack">
+  <button class="remove" name="remove" value="1">{{t "photo.remove"}}</button>
+</form>
+{{end}}

@@ -12,6 +12,7 @@
     <li><a class="paper{{with .Colour}} {{.}}{{end}}" href="{{noteURL .ID}}">
       <span class="name">{{.Title}}{{if .Pinned}}<span role="img" aria-label="{{t "notes.pinned"}}">{{icon "pin"}}</span>{{end}}</span>
       {{with excerpt .Text}}<span class="start">{{.}}</span>{{end}}
+      {{with .Photos}}<img src="{{(index . 0).Thumb}}" alt="" width="400" height="400" loading="lazy">{{end}}
     </a></li>{{end}}
 </ul>
 {{else if $d.Any}}{{template "empty" dict "Art" "not-found" "Text" (t "notes.none_found") "Head" false "URL" $d.URL "Action" (t "notes.show_all")}}

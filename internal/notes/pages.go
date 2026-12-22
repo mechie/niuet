@@ -31,14 +31,18 @@ func Section() web.Section {
 			"note":     reflect.TypeFor[notePage](),
 			"write":    reflect.TypeFor[writePage](),
 			"versions": reflect.TypeFor[versionsPage](),
+			"photo":    reflect.TypeFor[photoPage](),
 		},
 		Funcs: func(*i18n.Printer) template.FuncMap {
-			return template.FuncMap{"markdown": markdown.Render, "excerpt": func(s string) string { return excerpt(s, 280) }, "noteURL": noteURL}
+			return template.FuncMap{
+				"markdown": markdown.Render, "excerpt": func(s string) string { return excerpt(s, 280) }, "noteURL": noteURL,
+			}
 		},
-		Routes:       routes,
-		Tabs:         []web.Tab{{Path: home, Label: "notes.title", Icon: "notes"}},
-		Messages:     Messages,
-		Kinds:        []string{"note.add", "note.edit", "note.pin", "note.unpin", "note.archive", "note.unarchive", "note.restore", "note.delete"},
+		Routes:   routes,
+		Tabs:     []web.Tab{{Path: home, Label: "notes.title", Icon: "notes"}},
+		Messages: Messages,
+		Kinds: []string{"note.add", "note.edit", "note.pin", "note.unpin", "note.archive", "note.unarchive", "note.restore", "note.delete",
+			"note.photo.add", "note.photo.edit", "note.photo.remove"},
 		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
@@ -121,6 +125,9 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("GET /notes/{note}/versions", p.versions)
 	mux.HandleFunc("POST /notes/{note}/restore", p.restore)
 	mux.HandleFunc("POST /notes/{note}/delete", p.remove)
+	mux.HandleFunc("POST /notes/{note}/photos", p.photoAdd)
+	mux.HandleFunc("GET /notes/{note}/photos/{photo}", p.photoOpen)
+	mux.HandleFunc("POST /notes/{note}/photos/{photo}", p.photoSave)
 }
 
 // noteID is the note an address names; 0, which is nobody's, for what

@@ -182,10 +182,6 @@ func indent(s string, by int) string {
 
 func shots(b *strings.Builder, margin string, ps []Photo) {
 	for _, p := range ps {
-		what := p.Caption
-		if what == "" {
-			what = "Photo"
-		}
-		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, md(what), p.Name)
+		fmt.Fprintf(b, "\n%s%s\n", margin, p.Markdown("..", p.Caption))
 	}
 }

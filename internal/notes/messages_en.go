@@ -1,14 +1,17 @@
 package notes
 
 var en = map[string]string{
-	"act.note.add":       "Wrote the note %s",
-	"act.note.edit":      "Changed the note %s",
-	"act.note.pin":       "Pinned %s",
-	"act.note.unpin":     "Unpinned %s",
-	"act.note.archive":   "Archived the note %s",
-	"act.note.unarchive": "Took the note %s out of the archive",
-	"act.note.restore":   "Went back to an earlier version of %s",
-	"act.note.delete":    "Deleted the note %s",
+	"act.note.add":          "Wrote the note %s",
+	"act.note.edit":         "Changed the note %s",
+	"act.note.pin":          "Pinned %s",
+	"act.note.unpin":        "Unpinned %s",
+	"act.note.archive":      "Archived the note %s",
+	"act.note.unarchive":    "Took the note %s out of the archive",
+	"act.note.restore":      "Went back to an earlier version of %s",
+	"act.note.delete":       "Deleted the note %s",
+	"act.note.photo.add":    "Added photos to %s",
+	"act.note.photo.edit":   "Changed a photo of %s",
+	"act.note.photo.remove": "Removed a photo of %s",
 
 	"notes.error.empty": "Write something first.",
 
