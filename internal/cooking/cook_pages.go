@@ -1,0 +1,232 @@
+package cooking
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+
+	"github.com/mechie/niuet/internal/fuzzy"
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
+)
+
+func (s *pages) cookRoutes(mux web.Router) {
+	mux.HandleFunc("GET /cooking/r/{recipe}/cook", s.cookNew)
+	mux.HandleFunc("POST /cooking/r/{recipe}/cook", s.cookLog)
+	mux.HandleFunc("GET /cooking/cooks/{cook}", s.cookOpen)
+	mux.HandleFunc("POST /cooking/cooks/{cook}", s.cookSave)
+	mux.HandleFunc("POST /cooking/cooks/{cook}/delete", s.cookDelete)
+}
+
+// cookPage is the form about a cook: one just made, or an old one.
+type cookPage struct {
+	Recipe   string
+	Cook     int64 // 0: a new one
+	URL      string
+	Log      CookLog
+	Mine     Score
+	Others   []Rating // with their names
+	Scores   []Score
+	Versions []int // newest first
+	People   []house.User
+	Fuzzy    bool // the date isn't a whole one, which a date field can't show
+}
+
+// Cooked says whether someone is among who cooked.
+func (d cookPage) Cooked(user int64) bool { return slices.Contains(d.Log.By, user) }
+
+// faces is what the cat and the dog make of a score.
+func faces(s Score) (cat, dog string) {
+	switch {
+	case s == 0:
+		return "fine", "fine"
+	case s == 1:
+		return "yuck", "yuck"
+	case s == 2:
+		return "yuck", "sad"
+	case s == 3:
+		return "sad", "sad"
+	case s == 4:
+		return "sad", "fine"
+	case s <= 6:
+		return "fine", "fine"
+	case s <= 8:
+		return "happy", "fine"
+	}
+	return "happy", "happy"
+}
+
+func catFace(s Score) string { cat, _ := faces(s); return cat }
+func dogFace(s Score) string { _, dog := faces(s); return dog }
+
+// cookForm shows the form for l, which is about cook c, or a new one of
+// rec; refused is why it wasn't saved.
+func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c Cook, l CookLog, refused error) {
+	p, me := s.Printer(r), s.User(r).ID
+	people, err := s.House.Users(r.Context())
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	d := cookPage{Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people}
+	d.Fuzzy = l.On != "" && l.On.Precision() != fuzzy.Day
+	if c.ID == 0 {
+		d.URL = fmt.Sprintf("/cooking/r/%d/cook", rec.ID)
+	}
+	for n := rec.Current; n > 0; n-- {
+		d.Versions = append(d.Versions, n)
+	}
+	for n := range Score(10) {
+		d.Scores = append(d.Scores, n+1)
+	}
+	for _, g := range l.Ratings {
+		if g.User == me {
+			d.Mine = g.Score
+		} else {
+			d.Others = append(d.Others, g)
+		}
+	}
+	page := &web.Page{
+		Title: p.T("cooking.how_was_it"), Tab: home, Data: d,
+		Back: &web.Link{URL: Path(rec.ID, rec.Title), Label: rec.Title},
+	}
+	if refused != nil {
+		s.FormError(w, r, refused, "cooking/cook", page)
+		return
+	}
+	s.Render(w, r, http.StatusOK, "cooking/cook", page)
+}
+
+func cookURL(cook int64) string { return fmt.Sprintf("/cooking/cooks/%d", cook) }
+
+// cookSent reads the form over what others thought of the cook, which
+// it doesn't change.
+func (s *pages) cookSent(r *http.Request, others []Rating) (CookLog, error) {
+	f, me := r.PostForm, s.User(r).ID
+	l := CookLog{On: fuzzy.Date(f.Get("on")), Notes: f.Get("notes"), Changes: f.Get("changes")}
+	l.Version, _ = strconv.Atoi(f.Get("version"))
+	for _, g := range others {
+		if g.User != me {
+			l.Ratings = append(l.Ratings, g)
+		}
+	}
+	if score, _ := strconv.Atoi(f.Get("rating")); score != 0 {
+		l.Ratings = append(l.Ratings, Rating{User: me, Score: Score(score)})
+	}
+	people, err := s.House.Users(r.Context())
+	for _, u := range people {
+		if slices.Contains(f["by"], strconv.FormatInt(u.ID, 10)) {
+			l.By = append(l.By, u.ID)
+		}
+	}
+	return l, err
+}
+
+func (s *pages) cookNew(w http.ResponseWriter, r *http.Request) {
+	rec, err := s.Recipe(r.Context(), recipeID(r), 0)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	version, _ := strconv.Atoi(r.URL.Query().Get("version"))
+	s.cookForm(w, r, rec, Cook{}, CookLog{Version: version, On: fuzzy.DayOf(s.Today(r)), By: []int64{s.User(r).ID}}, nil)
+}
+
+func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
+	rec, err := s.Recipe(r.Context(), recipeID(r), 0)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	l, err := s.cookSent(r, nil)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	_, action, err := s.LogCook(r.Context(), s.By(r), rec.ID, l)
+	if err != nil {
+		s.cookRefused(w, r, rec, Cook{}, l, err)
+		return
+	}
+	s.toast(w, r, action)
+	web.Redirect(w, r, Path(rec.ID, rec.Title))
+}
+
+// cookRefused shows the form again if what it says is why it wasn't saved.
+func (s *pages) cookRefused(w http.ResponseWriter, r *http.Request, rec Recipe, c Cook, l CookLog, err error) {
+	if v := (*house.ValidationError)(nil); !errors.As(err, &v) {
+		s.Fail(w, r, err)
+		return
+	}
+	s.cookForm(w, r, rec, c, l, err)
+}
+
+// cookOf is the cook an address names, and its recipe as it is now.
+func (s *pages) cookOf(r *http.Request) (c Cook, rec Recipe, err error) {
+	id, _ := web.PathID(r, "cook")
+	if c, err = s.Cook(r.Context(), id); err != nil {
+		return c, rec, err
+	}
+	rec, err = s.Recipe(r.Context(), c.Recipe, 0)
+	return c, rec, err
+}
+
+func (s *pages) cookOpen(w http.ResponseWriter, r *http.Request) {
+	c, rec, err := s.cookOf(r)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	l := CookLog{Version: c.Version, On: c.On, Changes: c.Changes, Notes: c.Notes, Ratings: c.Ratings}
+	for _, u := range c.By {
+		l.By = append(l.By, u.ID)
+	}
+	s.cookForm(w, r, rec, c, l, nil)
+}
+
+func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
+	c, rec, err := s.cookOf(r)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	l, err := s.cookSent(r, c.Ratings)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	action, err := s.EditCook(r.Context(), s.By(r), c.ID, l)
+	if err != nil {
+		s.cookRefused(w, r, rec, c, l, err)
+		return
+	}
+	s.toast(w, r, action)
+	web.Redirect(w, r, Path(rec.ID, rec.Title))
+}
+
+func (s *pages) cookDelete(w http.ResponseWriter, r *http.Request) {
+	c, rec, err := s.cookOf(r)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	action, err := s.DeleteCook(r.Context(), s.By(r), c.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	s.toast(w, r, action)
+	web.SeeOther(w, r, Path(rec.ID, rec.Title))
+}
+
+// madeURL is where to say how a version of a recipe went; 0 is the newest.
+func madeURL(recipe string, version int) string {
+	u := recipe + "/cook"
+	if version > 0 {
+		u += "?" + url.Values{"version": {strconv.Itoa(version)}}.Encode()
+	}
+	return u
+}

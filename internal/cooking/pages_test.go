@@ -368,6 +368,9 @@ func TestDrawings(t *testing.T) {
 	for s := range Score(11) {
 		b.WriteString(string(drawStars(s, fmt.Sprintf(`"%d"`, s))) + "\n")
 	}
+	for s := Score(1); s <= 2; s++ {
+		b.WriteString(string(drawHalf(s)) + "\n")
+	}
 	if *redraw {
 		if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
 			t.Fatal(err)
