@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -107,7 +108,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 		if err := checkAddr("NIUET_MCP_ADDR", c.MCPAddr); err != nil {
 			return c, err
 		}
-		if c.MCPAddr == c.Addr {
+		if sameAddr(c.MCPAddr, c.Addr) {
 			return c, fmt.Errorf("NIUET_MCP_ADDR: must not be NIUET_ADDR: the internet reaches one, and must never reach the other")
 		}
 		if c.MCPURL == "" || c.AppURL == "" {
@@ -135,6 +136,24 @@ func checkAddr(name, addr string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
+}
+
+// sameAddr reports whether two addresses that passed checkAddr are the
+// same one, however each is written.
+func sameAddr(a, b string) bool { return plainAddr(a) == plainAddr(b) }
+
+func plainAddr(addr string) string {
+	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
+		return "unix:" + filepath.Clean(path)
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func list(v string) []string {

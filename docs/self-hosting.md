@@ -49,8 +49,12 @@ Tailscale sidecar, with Funnel:
    `niuet/tailscale-mcp.env`, and copy
    [`deploy/tailscale/serve-mcp.json`](../deploy/tailscale/serve-mcp.json)
    to `niuet/serve-mcp/serve.json`.
-3. Add [`compose.mcp.example.yml`](../compose.mcp.example.yml) to your
-   stack (`docker compose -f compose.yml -f compose.mcp.yml`) and run
+3. Copy [`compose.mcp.example.yml`](../compose.mcp.example.yml) next to
+   your compose file as `compose.mcp.yml`, and put
+   `COMPOSE_FILE=compose.yml:compose.mcp.yml` in the `.env` beside them
+   (`;` instead of `:` on Windows). Every later `docker compose` command
+   then reads both; one that reads only the first, as an update might,
+   would start Niuet without its public address. Run
    `docker compose up --detach niuet niuet-mcp-ts`.
 4. From outside the tailnet, check that `curl
    https://<mcp node>.<tailnet>.ts.net/.well-known/oauth-protected-resource`

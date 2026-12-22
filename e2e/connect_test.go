@@ -31,3 +31,34 @@ func TestDisconnect(t *testing.T) {
 		t.Errorf("the history doesn't say who did it: %s", got)
 	}
 }
+
+// The copy button says when it copied, and when the browser refuses
+// leaves the address selected to copy by hand.
+func TestCopyAddress(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/settings")
+	const button, failed = `button[data-copy]`, `[data-copy-failed]`
+	clipboard := func(write string) {
+		step(s, "stand in for the clipboard", chromedp.Evaluate[bool](`Object.defineProperty(navigator, "clipboard",
+			{configurable: true, value: {writeText: function (t) { `+write+` }}}), true`))
+	}
+	clipboard(`return Promise.reject(new DOMException("no", "NotAllowedError"));`)
+	s.reach(button)
+	s.tap(button)
+	s.eventually("the address is ready to copy by hand", s.shows(failed))
+	if got := step(s, "what is selected", chromedp.Evaluate[string](`(function () {
+		var f = document.activeElement;
+		return f.id === "connect-url" ? f.value.slice(f.selectionStart, f.selectionEnd) : "";
+	})()`)); !strings.HasPrefix(got, "https://") {
+		t.Errorf("selected %q, want the address", got)
+	}
+	clipboard(`window.copied = t; return Promise.resolve();`)
+	s.tap(button)
+	s.eventually("it says it copied", s.shows(button+`.copied`))
+	if !step(s, "copied the address", chromedp.Evaluate[bool](`window.copied === document.getElementById("connect-url").value`)) {
+		t.Error("copied something else")
+	}
+	if step(s, "the old warning", chromedp.Evaluate[bool](`!document.querySelector("[data-copy-failed]").hidden`)) {
+		t.Error("still says it couldn't copy")
+	}
+}

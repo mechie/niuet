@@ -56,6 +56,7 @@ var ca = map[string]string{
 	"connect.settings":        "Claude",
 	"connect.address":         "Adreça del connector",
 	"connect.copy":            "Copia l'adreça",
+	"connect.copy_failed":     "El navegador no ha deixat que Niuet la copiés. L'adreça està seleccionada: copia-la a mà.",
 	"connect.how":             "Afegeix aquesta adreça a Claude com a connector personalitzat, des d'un dispositiu que pugui obrir Niuet.",
 	"connect.since":           "Connectat: %s",
 	"connect.used":            "últim ús: %s",

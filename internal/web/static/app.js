@@ -7,7 +7,8 @@
 //
 //   data-toast     a toast to float
 //   data-copy="id" hidden button shown here: copies that field, then
-//                  says data-copied for a moment
+//                  says data-copied for a moment; if the browser won't
+//                  copy, selects it and shows its data-copy-failed="id"
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
 //
@@ -89,9 +90,11 @@
     var field = document.getElementById(b.dataset.copy);
     if (!field || !navigator.clipboard) return;
     var label = b.getAttribute("aria-label"), timer;
+    var failed = document.querySelector('[data-copy-failed="' + field.id + '"]');
     b.hidden = false;
     b.addEventListener("click", function () {
       navigator.clipboard.writeText(field.value).then(function () {
+        failed.hidden = true;
         b.classList.add("copied");
         b.setAttribute("aria-label", b.dataset.copied);
         clearTimeout(timer);
@@ -99,6 +102,10 @@
           b.classList.remove("copied");
           b.setAttribute("aria-label", label);
         }, 2000);
+      }, function () {
+        failed.hidden = false;
+        field.focus();
+        field.select();
       });
     });
   });

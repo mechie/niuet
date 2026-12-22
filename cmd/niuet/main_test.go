@@ -106,10 +106,17 @@ func TestLoadConfigMCP(t *testing.T) {
 	for _, bad := range [][]string{
 		{"NIUET_MCP_URL", ""}, {"NIUET_APP_URL", ""}, {"NIUET_MCP_ADDR", "unix:mcp.sock"}, {"NIUET_MCP_ADDR", "8081"},
 		{"NIUET_ADDR", "unix:/run/niuet-mcp/mcp.sock"},
+		// One address, written two ways.
+		{"NIUET_ADDR", "unix:/run//niuet-mcp/mcp.sock"},
+		{"NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", "[0:0:0:0:0:0:0:1]:8080"},
+		{"NIUET_ADDR", "127.0.0.1:8080", "NIUET_MCP_ADDR", "[::ffff:127.0.0.1]:8080"},
 	} {
 		if _, err := load(bad...); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+	if _, err := load("NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", "[::1]:8081"); err != nil {
+		t.Errorf("another port refused: %v", err)
 	}
 	// Off, the rest doesn't matter.
 	if c, err := load("NIUET_MCP_ADDR", "", "NIUET_MCP_URL", ""); err != nil || c.MCPAddr != "" {
