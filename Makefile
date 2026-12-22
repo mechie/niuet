@@ -136,9 +136,10 @@ qa: chrome
 	cd e2e && NIUET_QA_SHOTS="$(QA_SHOTS)" go test -count=1 -run '^TestTour' ./...
 
 # Try the app on the demo house (internal/demo) at http://127.0.0.1:8080.
-# Ctrl-C stops it and forgets the house.
+# Ctrl-C stops it and forgets the house. `make demo LONG=1` makes every
+# name, title and text in it long.
 demo:
-	go run ./cmd/niuet-demo -serve 127.0.0.1:8080
+	go run ./cmd/niuet-demo -serve 127.0.0.1:8080 $(if $(LONG),-long)
 
 # Coverage of the unit tests and the browser tests together, and each
 # package's share: writes COVER/index.html (open it) and

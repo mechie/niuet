@@ -68,12 +68,16 @@ body {
   margin: 0 auto; max-width: 40rem; min-height: 100dvh;
   padding: env(safe-area-inset-top, 0px) var(--s-4) calc(var(--bar) + var(--s-6));
   font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.42;
-  overflow-wrap: break-word; color: var(--fg); background: var(--bg);
+  /* What people write can hold a word wider than its box: with anywhere,
+     a box beside another can be narrower than the word. */
+  overflow-wrap: anywhere; color: var(--fg); background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
 body:not(:has(nav.tabs)) { --bar: env(safe-area-inset-bottom, 0px); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
+/* Our own short words, which squeezing would break in the middle. */
+button, .button, .icon-button, nav, h2, summary { overflow-wrap: break-word; }
 a { color: var(--accent); text-underline-offset: 3px; }
 h1 { margin: 6px 4px var(--s-5); font-size: 1.875rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
@@ -133,6 +137,8 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 .setting legend + * { clear: both; }
 .setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
 .setting-row > :first-child { flex: 1; min-width: 0; }
+.setting-row.wraps { flex-wrap: wrap; }
+.setting-row.wraps > :first-child { flex-basis: 8rem; }
 .setting-row > svg { width: 18px; height: 18px; color: var(--muted); }
 .setting-row .meta { display: block; font-weight: 500; }
 .setting-row.copy label { min-width: 0; }
