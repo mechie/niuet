@@ -33,7 +33,7 @@ GOSEC = $(TOOL) gosec -quiet \
 # slower. Our code and the driver's Go wrapper stay instrumented.
 RACE = -race -gcflags='github.com/ncruces/go-sqlite3-wasm/...=-race=false'
 
-.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo mutate mutate-targets
+.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo fuzz fuzz-targets mutate mutate-targets
 
 check: lint test vuln
 
@@ -66,6 +66,25 @@ secrets:
 	$(if $(SINCE),git rev-parse --verify "$(SINCE)^{commit}" >/dev/null)
 	$(GITLEAKS) git --redact --no-banner --verbose --log-opts="-m $(if $(SINCE),$(SINCE)..HEAD,--full-history --all)"
 
+# Fuzzing: every Fuzz* test in turn, for FUZZTIME each, or the one
+# FUZZ names as its folder/name (internal/fuzzy/FuzzFromParts). Nightly,
+# .github/workflows/fuzz.yml runs each target of fuzz-targets in its own
+# job. make test already runs their seeds and every failing input saved
+# under a package's testdata/fuzz/; commit those.
+FUZZTIME ?= 1m
+FUZZ ?=
+export FUZZTIME FUZZ
+fuzz-targets:
+	@for dir in $$(grep -rl --include='*_test.go' '^func Fuzz' internal cmd | xargs -n1 dirname | sort -u); do \
+		grep -ho '^func Fuzz[A-Za-z0-9_]*' $$dir/*_test.go | cut -c6- | sed "s|^|$$dir/|"; \
+	done
+
+fuzz:
+	@$(MAKE) -s fuzz-targets | grep -x -- "$${FUZZ:-.*}" | while read -r target; do \
+		echo "$$target"; \
+		go test ./$$(dirname $$target) -run '^$$' -fuzz "^$$(basename $$target)$$" -fuzztime "$$FUZZTIME" -fuzzminimizetime 10s || exit 1; \
+	done
+
 # Mutation testing (gremlins): small changes (mutants) to the code of
 # the packages MUTATE lists, each run against their tests. One the tests
 # still pass with is a change no test notices: LIVED, with its line. Weekly,
@@ -74,7 +93,7 @@ secrets:
 # the machine, and MUTATE_WORKERS is how many run at once.
 MUTATE_MEMORY ?= 1G
 MUTATE_WORKERS ?= 2
-MUTATE ?= cmd/niuet internal/backup internal/db internal/fuzzy internal/health internal/house internal/i18n internal/web
+MUTATE ?= cmd/niuet internal/backup internal/cooking internal/db internal/export internal/fuzzy internal/health internal/house internal/i18n internal/lists internal/notes internal/photos internal/web internal/words
 mutate-targets:
 	@for pkg in $(MUTATE); do echo $$pkg; done
 

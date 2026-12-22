@@ -18,6 +18,7 @@ make qa      # screenshots of every page in each setup, and what's wrong with th
 make demo    # the app on an invented house, at http://127.0.0.1:8080
 make cover   # coverage of the unit and browser tests, into coverage/; CI sends it to Codecov
 make secrets # secrets in the git history, or in the commits after SINCE=<commit>
+make fuzz    # each fuzz target for FUZZTIME (default 1m), or the one FUZZ=<folder>/<name> names
 make mutate  # mutation testing: the changes to each MUTATE package's code its tests don't notice
 ```
 
@@ -39,7 +40,12 @@ history for secrets and runs govulncheck). Also the Markdown files'
 links when one changes (`links.yml`, and weekly), and CodeQL and zizmor
 (`codeql.yml`, `zizmor.yml`), which report to the Security tab with
 OpenSSF Scorecard (`scorecard.yml`). A workflow's checkout keeps no
-credentials. `make mutate` runs weekly and only reports (`mutation.yml`).
+credentials. Each fuzz target runs for ten minutes a night, from what
+earlier nights found (`fuzz.yml`): the readers of what people type and of
+their photos, and `FuzzForms` and `FuzzTools`, which send anything to the
+whole app and check that what's refused changes nothing and what isn't
+leaves every page and the export working. A failing input lands in its
+package's `testdata/fuzz/`, to commit with the fix. `make mutate` runs weekly and only reports (`mutation.yml`).
 Dependabot proposes updates a week after each release.
 
 Codecov's numbers are informational: read them to find what no test runs.
