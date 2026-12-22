@@ -1,35 +1,178 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/mechie/niuet/internal/db"
 )
 
-func TestRun(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		args           []string
-		status         int
-		stdout, stderr string
-	}{
-		{"version", []string{"version"}, 0, "dev\n", ""},
-		{"help", []string{"help"}, 0, usage, ""},
-		{"no command", nil, 2, "", usage},
-		{"unknown", []string{"cook"}, 2, "", "niuet: unknown command \"cook\"\n\n" + usage},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var stdout, stderr strings.Builder
-			if got := run(tc.args, &stdout, &stderr); got != tc.status {
-				t.Errorf("status = %d, want %d", got, tc.status)
-			}
-			if stdout.String() != tc.stdout {
-				t.Errorf("stdout = %q, want %q", stdout.String(), tc.stdout)
-			}
-			if stderr.String() != tc.stderr {
-				t.Errorf("stderr = %q, want %q", stderr.String(), tc.stderr)
-			}
-		})
+// testEnv points the config at temp folders and returns them.
+func testEnv(t *testing.T) (dataDir, backupDir string) {
+	t.Helper()
+	dataDir, backupDir = t.TempDir(), t.TempDir()
+	t.Setenv("NIUET_DATA_DIR", dataDir)
+	t.Setenv("NIUET_BACKUP_DIR", backupDir)
+	return dataDir, backupDir
+}
+
+func runCmd(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code = run(context.Background(), args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestLoadConfig(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	c, err := loadConfig(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config{DataDir: "/data", BackupDir: "/backups", LogLevel: slog.LevelInfo}); c != want {
+		t.Errorf("defaults: %+v", c)
+	}
+	env["NIUET_LOG_LEVEL"] = " debug "
+	if c, err := loadConfig(getenv); err != nil || c.LogLevel != slog.LevelDebug {
+		t.Errorf("debug: %v %v", c.LogLevel, err)
+	}
+	env["NIUET_LOG_LEVEL"] = "loud"
+	if _, err := loadConfig(getenv); err == nil {
+		t.Error("NIUET_LOG_LEVEL=loud accepted")
+	}
+}
+
+// Help and version don't need a config, so a bad one doesn't hide them.
+func TestHelpWithBadConfig(t *testing.T) {
+	t.Setenv("NIUET_LOG_LEVEL", "loud")
+	if code, _, _ := runCmd(t, "migrate"); code != 2 {
+		t.Fatalf("bad config accepted: exit %d", code)
+	}
+	if code, out, _ := runCmd(t, "version"); code != 0 || strings.TrimSpace(out) != version {
+		t.Errorf("version: exit %d, %q", code, out)
+	}
+	if code, out, _ := runCmd(t, "help"); code != 0 || out != usage {
+		t.Errorf("help: exit %d, %q", code, out)
+	}
+}
+
+func TestMigrateSnapshotSQL(t *testing.T) {
+	dataDir, backupDir := testEnv(t)
+
+	if code, _, errOut := runCmd(t, "snapshot"); code == 0 {
+		t.Error("snapshot of a missing database succeeded")
+	} else if _, err := os.Stat(filepath.Join(dataDir, "niuet.db")); err == nil {
+		t.Errorf("snapshot created the database (%s)", errOut)
+	}
+
+	code, out, errOut := runCmd(t, "migrate")
+	if code != 0 || out != "applied 0001_init.sql\n" {
+		t.Fatalf("migrate: %d %q %q", code, out, errOut)
+	}
+	// A new database is not snapshotted before its first migration.
+	if snaps, _ := db.ListSnapshots(backupDir, time.Local); len(snaps) != 0 {
+		t.Errorf("%d snapshots after first migrate", len(snaps))
+	}
+	if _, out, _ := runCmd(t, "migrate"); !strings.Contains(out, "up to date") {
+		t.Errorf("second migrate: %q", out)
+	}
+
+	code, out, errOut = runCmd(t, "snapshot")
+	if code != 0 {
+		t.Fatalf("snapshot: %d %q", code, errOut)
+	}
+	snap := strings.TrimSpace(out)
+	if filepath.Dir(snap) != backupDir {
+		t.Errorf("snapshot at %q", snap)
+	}
+
+	code, out, errOut = runCmd(t, "sql", "SELECT version, name FROM schema_migrations WHERE version = 1")
+	if code != 0 || !strings.Contains(out, "0001_init.sql") || !strings.Contains(out, "(1 rows)") {
+		t.Errorf("sql: %d %q %q", code, out, errOut)
+	}
+	code, out, _ = runCmd(t, "sql", "-json", "-db", snap, "SELECT version FROM schema_migrations WHERE version = 1")
+	var rows []map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &rows) != nil || len(rows) != 1 || rows[0]["version"] != 1.0 {
+		t.Errorf("sql -json on snapshot: %d %q", code, out)
+	}
+	if code, _, errOut := runCmd(t, "sql", "DELETE FROM schema_migrations"); code != 1 || !strings.Contains(errOut, "niuet:") {
+		t.Errorf("write allowed: %d %q", code, errOut)
+	}
+	if code, _, _ := runCmd(t, "sql"); code != 2 {
+		t.Errorf("sql without a query: %d", code)
+	}
+}
+
+func TestRestoreCmd(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	_, out, _ := runCmd(t, "snapshot")
+	snap := filepath.Base(strings.TrimSpace(out))
+
+	code, out, errOut := runCmd(t, "restore", snap)
+	if code != 0 || !strings.Contains(out, "previous database moved to "+filepath.Join(dataDir, "replaced-")) {
+		t.Fatalf("restore: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := runCmd(t, "sql", "SELECT count(*) AS n FROM schema_migrations"); code != 0 || !strings.Contains(out, "1") {
+		t.Errorf("restored database: %d %q", code, out)
+	}
+	if code, _, _ := runCmd(t, "restore", "niuet-19990101-000000.sqlite3"); code != 1 {
+		t.Errorf("missing snapshot: %d", code)
+	}
+}
+
+func TestWriteTable(t *testing.T) {
+	var b bytes.Buffer
+	writeTable(&b, &db.Result{
+		Columns: []string{"id", "title", "score", "cover", "notes"},
+		Rows: [][]any{
+			{int64(1), "Lentils", 8.5, []byte{0xca, 0xfe}, nil},
+			{int64(22), "two\nlines\tand tab", nil, nil, "x"},
+		},
+	})
+	want := "id  title                score  cover    notes\n" +
+		"1   Lentils              8.5    x'cafe'  NULL\n" +
+		`22  two\nlines\tand tab  NULL   NULL     x` + "\n" +
+		"(2 rows)\n"
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+func TestWriteJSON(t *testing.T) {
+	var b bytes.Buffer
+	writeJSON(&b, &db.Result{
+		Columns: []string{"z", "a"},
+		Rows:    [][]any{{int64(1), "x"}, {nil, []byte("hi")}},
+	})
+	want := "[\n  {\"z\": 1, \"a\": \"x\"},\n  {\"z\": null, \"a\": \"aGk=\"}\n]\n"
+	if b.String() != want {
+		t.Errorf("got %q", b.String())
+	}
+	b.Reset()
+	writeJSON(&b, &db.Result{Columns: []string{"a"}})
+	if b.String() != "[]\n" {
+		t.Errorf("empty: %q", b.String())
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	if code, _, _ := runCmd(t, "frobnicate"); code != 2 {
+		t.Errorf("got %d", code)
+	}
+	if code, _, _ := runCmd(t); code != 2 {
+		t.Errorf("no args: %d", code)
 	}
 }
 
@@ -40,7 +183,7 @@ func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left
 func TestRunFailedWrite(t *testing.T) {
 	for _, cmd := range []string{"version", "help"} {
 		var stderr strings.Builder
-		if got := run([]string{cmd}, fullDisk{}, &stderr); got != 1 {
+		if got := run(context.Background(), []string{cmd}, fullDisk{}, &stderr); got != 1 {
 			t.Errorf("%s: status = %d, want 1", cmd, got)
 		}
 		if want := "niuet: no space left\n"; stderr.String() != want {
