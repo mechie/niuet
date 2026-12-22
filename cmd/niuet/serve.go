@@ -51,8 +51,13 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	if len(cfg.AllowedLogins) == 0 {
 		log.Warn("NIUET_ALLOWED_LOGINS is empty: every request will be refused; copy the login from a refused request's log line")
 	}
+	h := &house.House{DB: d}
+	auth, err := signIn(cfg, h, log)
+	if err != nil {
+		return err
+	}
 	app, err := web.New(web.Config{
-		House: &house.House{DB: d}, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		House: h, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
 		Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
@@ -62,6 +67,13 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	var public net.Listener
+	if auth != nil {
+		if public, err = listen(cfg.MCPAddr); err != nil {
+			ln.Close()
+			return err
+		}
+	}
 	log.Info("starting", "version", version, "addr", cfg.Addr, "allowed_logins", len(cfg.AllowedLogins))
 
 	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
@@ -69,30 +81,24 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	// database closes.
 	var background sync.WaitGroup
 	background.Go(func() { nightly.Run(ctx) })
-	background.Go(func() { optimize(ctx, d, log) })
+	background.Go(func() { chores(ctx, d, app, log) })
 
-	srv := &http.Server{
+	servers := []listening{{ln: ln, Server: &http.Server{
 		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}}}
+	if public != nil {
+		servers = append(servers, listening{ln: public, Server: publicServer(app, cfg, log)})
+		log.Info("assistants can connect", "addr", cfg.MCPAddr, "url", auth.Resource())
 	}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	var serveErr error
-	select {
-	case serveErr = <-errc:
-		stop()
-	case <-ctx.Done():
-		log.Info("shutting down")
-	}
-	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	err = srv.Shutdown(shutCtx)
+	errs := serveAll(ctx, log, servers...)
+	stop()
 	background.Wait()
-	return errors.Join(serveErr, err)
+	return errors.Join(errs...)
 }
 
 // healthChecks are what /healthz looks at beyond the database: the

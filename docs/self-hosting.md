@@ -28,6 +28,39 @@ logging, volumes and network they name:
 Someone on another tailnet can come in too: share the `niuet` node with
 them and add their login to `NIUET_ALLOWED_LOGINS`.
 
+## Connecting Claude
+
+Assistants reach Niuet at a public address of its own, which answers
+nothing else ([security](security.md#assistants)). It takes a second
+Tailscale sidecar, with Funnel:
+
+1. In the tailnet policy, add `tag:niuet-mcp` to `tagOwners` and give
+   that tag alone the `funnel` attribute:
+
+   ```json
+   "tagOwners": {"tag:niuet-mcp": ["autogroup:admin"]},
+   "nodeAttrs": [{"target": ["tag:niuet-mcp"], "attr": ["funnel"]}]
+   ```
+
+   Give it access to nothing: it only receives. If the policy still has
+   the default rule that allows everything (`src: ["*"]`), narrow it so
+   the tag is in no rule's `src`.
+2. Create a one-use auth key with that tag, put `TS_AUTHKEY=<key>` in
+   `niuet/tailscale-mcp.env`, and copy
+   [`deploy/tailscale/serve-mcp.json`](../deploy/tailscale/serve-mcp.json)
+   to `niuet/serve-mcp/serve.json`.
+3. Add [`compose.mcp.example.yml`](../compose.mcp.example.yml) to your
+   stack (`docker compose -f compose.yml -f compose.mcp.yml`) and run
+   `docker compose up --detach niuet niuet-mcp-ts`.
+4. From outside the tailnet, check that `curl
+   https://<mcp node>.<tailnet>.ts.net/.well-known/oauth-protected-resource`
+   answers JSON, and `curl https://<mcp node>.<tailnet>.ts.net/` a 404.
+
+Then each person adds the address in Niuet's Settings to their own Claude,
+as a custom connector, on a device that can open Niuet: that's where they
+allow it. Once connected it works from anywhere, Claude's phone app
+included.
+
 ## Updating
 
 Point the compose file's `image:` at the new version and run `docker
@@ -70,6 +103,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 3. Start it again with `docker compose up -d niuet` (`start` would bring
    back the image it had), check that `docker
    ps` shows it healthy, and open the app.
+
+A snapshot brings back the connections it had: if one was disconnected
+since, disconnect it again in Settings.
 
 Niuet never removes the `replaced-*` folders; delete them once you're
 happy with the restore.

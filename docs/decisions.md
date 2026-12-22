@@ -138,6 +138,26 @@ when to use them; the shell joins them into one MCP server and adds
 `undo_action`. A tool without annotations only reads, and those are all a
 read-only connection gets.
 
+### Assistants connect at an address of their own (2026-12-22)
+Claude calls from its maker's servers, so its address has to be public,
+and nothing else of the app may be. The app listens on a second socket
+that answers `/mcp` and the sign-in routes only, published by a second
+sidecar that never sees the first socket. Allowing a connection happens
+in the app, on the tailnet, so only someone already let in can. Rejected:
+a public path on the app's own node, where one mistake in a proxy rule
+publishes the house.
+
+Claude's connectors accept only port 443, so the second address is a
+node of its own rather than a port.
+
+### A connection is one yes (2026-12-22)
+The page that allows one asks a single thing, whether it may change
+things, and starts at yes: that's what connecting is for, and every change
+is named in the history and can be undone. It lasts until it's
+disconnected in Settings, or its person is no longer let in. Butaca also
+asks for how long, and makes tokens to paste; neither is needed for
+Claude, and a connection that lapses on its own fails in the shop.
+
 ## The interface
 
 ### A shell the sections plug into (2026-12-22)

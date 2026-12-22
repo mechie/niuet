@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
@@ -78,6 +80,39 @@ func TestLoadConfig(t *testing.T) {
 	c, err = loadConfig(getenv)
 	if err != nil || !slices.Equal(c.AllowedLogins, []string{"alex@example.com", "sam@github"}) || c.HealthBackupAge != 2*time.Hour || c.HealthMinFree != 3<<20 ||
 		c.SnapshotHour != 4 || c.SnapshotMin != 15 {
+		t.Errorf("%+v %v", c, err)
+	}
+}
+
+func TestLoadConfigMCP(t *testing.T) {
+	good := map[string]string{
+		"NIUET_MCP_ADDR": "unix:/run/niuet-mcp/mcp.sock", "NIUET_MCP_URL": "https://niuet-mcp.example.ts.net", "NIUET_APP_URL": "https://niuet.example.ts.net/",
+	}
+	load := func(set ...string) (config, error) {
+		env := maps.Clone(good)
+		for i := 0; i < len(set); i += 2 {
+			env[set[i]] = set[i+1]
+		}
+		return loadConfig(func(k string) string { return env[k] })
+	}
+	c, err := load()
+	if err != nil || c.MCPAddr != good["NIUET_MCP_ADDR"] || c.MCPURL != good["NIUET_MCP_URL"] || c.AppURL != "https://niuet.example.ts.net" ||
+		!slices.Equal(c.MCPRedirectURIs, []string{"https://claude.ai/api/mcp/auth_callback"}) {
+		t.Errorf("%+v %v", c, err)
+	}
+	if c, err := load("NIUET_MCP_REDIRECT_URIS", "https://a.example/x, https://b.example/y"); err != nil || len(c.MCPRedirectURIs) != 2 {
+		t.Errorf("%v %v", c.MCPRedirectURIs, err)
+	}
+	for _, bad := range [][]string{
+		{"NIUET_MCP_URL", ""}, {"NIUET_APP_URL", ""}, {"NIUET_MCP_ADDR", "unix:mcp.sock"}, {"NIUET_MCP_ADDR", "8081"},
+		{"NIUET_ADDR", "unix:/run/niuet-mcp/mcp.sock"},
+	} {
+		if _, err := load(bad...); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	// Off, the rest doesn't matter.
+	if c, err := load("NIUET_MCP_ADDR", "", "NIUET_MCP_URL", ""); err != nil || c.MCPAddr != "" {
 		t.Errorf("%+v %v", c, err)
 	}
 }
@@ -541,6 +576,10 @@ func TestServe(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "niuet.sock")
 	t.Setenv("NIUET_ADDR", "unix:"+path)
 	t.Setenv("NIUET_ALLOWED_LOGINS", "sam@example.com, alex@example.com")
+	public := filepath.Join(filepath.Dir(path), "mcp.sock")
+	t.Setenv("NIUET_MCP_ADDR", "unix:"+public)
+	t.Setenv("NIUET_MCP_URL", "https://niuet-mcp.example.ts.net")
+	t.Setenv("NIUET_APP_URL", "https://niuet.example.ts.net/")
 	ctx, stop := context.WithCancel(t.Context())
 	var logs bytes.Buffer
 	done := make(chan int)
@@ -559,9 +598,12 @@ func TestServe(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, "unix", path)
-	}}}
+	on := func(sock string) *http.Client {
+		return &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "unix", sock)
+		}}}
+	}
+	client := on(path)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://niuet/settings", nil)
 	req.Header.Set("Tailscale-User-Login", "alex@example.com")
 	resp, err := client.Do(req)
@@ -573,7 +615,15 @@ func TestServe(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "Settings") {
 		t.Errorf("settings: %d %s", resp.StatusCode, b)
 	}
-	client.CloseIdleConnections()
+	resp, err = on(public).Get("http://niuet/.well-known/oauth-protected-resource")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "https://niuet-mcp.example.ts.net/mcp") {
+		t.Errorf("the public side: %d %s", resp.StatusCode, b)
+	}
 
 	// The first start takes the first snapshot, beside serving.
 	for {
@@ -591,6 +641,10 @@ func TestServe(t *testing.T) {
 	if code := <-done; code != 0 {
 		t.Errorf("stopped with %d: %s", code, &logs)
 	}
+	// The daily chores ran, and worked.
+	if strings.Contains(logs.String(), "forgetting expired sign-ins") {
+		t.Errorf("%s", &logs)
+	}
 	if _, err := os.Stat(filepath.Join(dataDir, "niuet.db")); err != nil {
 		t.Error(err)
 	}
@@ -598,7 +652,7 @@ func TestServe(t *testing.T) {
 
 // Everything the binary's sections bring fits together.
 func TestSections(t *testing.T) {
-	app, err := web.New(web.Config{Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

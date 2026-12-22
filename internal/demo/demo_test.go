@@ -53,7 +53,11 @@ var features = map[string]string{
 	"stock that ran out":                  `SELECT count(*) > 0 FROM cooking_stock WHERE out`,
 	"stock with a note":                   `SELECT count(*) > 0 FROM cooking_stock WHERE note <> ''`,
 	"equipment there is, and there isn't": `SELECT count(DISTINCT have) = 2 FROM cooking_equipment`,
-	"house note":                          `SELECT count(*) > 0 FROM cooking_house_notes`,
+	"assistant that changes things":       `SELECT count(*) > 0 FROM oauth_grants WHERE scope LIKE '%:write' AND used_at IS NOT NULL`,
+	"assistant that only reads":           `SELECT count(*) > 0 FROM oauth_grants WHERE scope NOT LIKE '%:write' AND used_at IS NULL`,
+	"change through an assistant":         `SELECT count(*) > 0 FROM actions WHERE grant_id IS NOT NULL`,
+
+	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
 }
 
 func TestSeed(t *testing.T) {

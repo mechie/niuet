@@ -39,6 +39,12 @@ environment:
                     0: don't check)
   NIUET_HEALTH_MIN_FREE_MB  report unhealthy when the data or backup folder's disk has less
                     free, or no room for a snapshot (default 256; 0: don't check)
+  NIUET_MCP_ADDR    listen address of the public side, for assistants, as NIUET_ADDR
+                    (default: none can connect)
+  NIUET_MCP_URL     the public side's address, https://<host>
+  NIUET_APP_URL     the app's own address on the tailnet, https://<host>
+  NIUET_MCP_REDIRECT_URIS  comma-separated addresses a sign-in may answer to
+                    (default Claude's, https://claude.ai/api/mcp/auth_callback)
   NIUET_LOG_LEVEL   debug, info, warn or error (default info)
   TZ                time zone for snapshots, whose names are in UTC, and for devices
                     that report none (default UTC)
@@ -55,6 +61,10 @@ type config struct {
 	// disk space. 0: not checked.
 	HealthBackupAge time.Duration
 	HealthMinFree   uint64
+	// Assistants connect to MCPAddr, which the internet knows as MCPURL,
+	// after someone allows them at AppURL. "": none can.
+	MCPAddr, MCPURL, AppURL string
+	MCPRedirectURIs         []string
 }
 
 func (c config) dbPath() string { return filepath.Join(c.DataDir, "niuet.db") }
@@ -88,12 +98,21 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if err := c.LogLevel.UnmarshalText([]byte(get("NIUET_LOG_LEVEL", "info"))); err != nil {
 		return c, fmt.Errorf("NIUET_LOG_LEVEL: %w", err)
 	}
-	if path, ok := strings.CutPrefix(c.Addr, "unix:"); ok {
-		if !filepath.IsAbs(path) {
-			return c, fmt.Errorf("NIUET_ADDR: socket path %q must be absolute", path)
+	if err := checkAddr("NIUET_ADDR", c.Addr); err != nil {
+		return c, err
+	}
+	if c.MCPAddr = get("NIUET_MCP_ADDR", ""); c.MCPAddr != "" {
+		c.MCPURL, c.AppURL = get("NIUET_MCP_URL", ""), strings.TrimSuffix(get("NIUET_APP_URL", ""), "/")
+		c.MCPRedirectURIs = list(get("NIUET_MCP_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback"))
+		if err := checkAddr("NIUET_MCP_ADDR", c.MCPAddr); err != nil {
+			return c, err
 		}
-	} else if _, _, err := net.SplitHostPort(c.Addr); err != nil {
-		return c, fmt.Errorf("NIUET_ADDR: %w", err)
+		if c.MCPAddr == c.Addr {
+			return c, fmt.Errorf("NIUET_MCP_ADDR: must not be NIUET_ADDR: the internet reaches one, and must never reach the other")
+		}
+		if c.MCPURL == "" || c.AppURL == "" {
+			return c, fmt.Errorf("NIUET_MCP_ADDR needs NIUET_MCP_URL and NIUET_APP_URL")
+		}
 	}
 	insecure, err := strconv.ParseBool(get("NIUET_INSECURE_TCP", "false"))
 	if err != nil {
@@ -104,6 +123,18 @@ func loadConfig(getenv func(string) string) (config, error) {
 			"use unix:/path (the socket Serve proxies to) or a loopback address, or set NIUET_INSECURE_TCP=1", c.Addr)
 	}
 	return c, nil
+}
+
+// checkAddr checks an address to listen on, which name sets.
+func checkAddr(name, addr string) error {
+	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
+		if !filepath.IsAbs(path) {
+			return fmt.Errorf("%s: socket path %q must be absolute", name, path)
+		}
+	} else if _, _, err := net.SplitHostPort(addr); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }
 
 func list(v string) []string {

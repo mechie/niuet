@@ -72,13 +72,18 @@ func decodeHeader(v string) string {
 	return d
 }
 
-// contentSecurityPolicy allows only same-origin resources: no inline
-// scripts or styles, no framing either way, forms post back to the app
-// only. Trusted Types keep HTML text out of the DOM: the scripts build
-// elements, and the one policy, "niuet" (app.js), passes on the pages
-// the server sends.
-const contentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; " +
-	"require-trusted-types-for 'script'; trusted-types niuet"
+// policy is the Content-Security-Policy: only same-origin resources, no
+// inline scripts or styles, no framing either way, and forms post back to
+// the app only, or end at formsTo (" https://claude.ai"), where the consent
+// page's answer goes. Trusted Types keep HTML text out of the DOM: the
+// scripts build elements, and the one policy, "niuet" (app.js), passes on
+// the pages the server sends.
+func policy(formsTo string) string {
+	return "default-src 'self'; base-uri 'none'; form-action 'self'" + formsTo + "; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; " +
+		"require-trusted-types-for 'script'; trusted-types niuet"
+}
+
+var contentSecurityPolicy = policy("")
 
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
