@@ -238,6 +238,29 @@ food, its colour, up to three toppings), as SVG written into the page by
 saved, an assistant can pick it, and it follows the design in light and
 dark. Left out: artwork from an assistant, and drawings picked at random.
 
+### Photos are made small, and lose where they were taken (2026-12-22)
+A photo is of a recipe or of one cook of it, and the first a recipe gets
+replaces its drawing until someone picks another, or the drawing.
+- **Two JPEGs are kept**, 1600 pixels on the long side and a square of
+  400, encoded again whatever came in. That drops the location a phone
+  writes in them, and years of photos stay a small backup. The original
+  isn't kept: it's on the phone.
+- **The browser makes them small first**, so one goes up quickly on poor
+  signal and a phone's 48 megapixels don't have to fit in the server's
+  memory. The server doesn't rely on it.
+- **No HEIC decoder.** An iPhone turns its own format into JPEG for a page
+  that only asks for JPEG, PNG and WebP, as the field does. The decoders
+  there are for Go need cgo or a large Wasm module. A HEIC file sent some
+  other way is refused with a sentence that says what works.
+- **Files beside the database**, not in it: every nightly snapshot would
+  hold them all again. A file never changes, so a backup only copies the
+  new ones, and browsers keep them.
+- **Files are never deleted.** Removing a photo can be undone at any time,
+  like everything else, and a forgotten one takes less than a megabyte.
+- **The table is the section's**, so that its photos point at its recipes
+  and cooks and undo knows what depends on what; `internal/photos` only
+  deals in files.
+
 ### A recipe is written as text (2026-12-22)
 The form has one box for the ingredients, a line each, and one for the
 steps, rather than a row of fields for every ingredient: it's quicker on a

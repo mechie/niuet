@@ -35,6 +35,7 @@ type cookPage struct {
 	Newer    bool     // someone wrote something meanwhile, that saving again goes over
 	Theirs   []string // that
 	Mine     Score
+	Photos   []Photo  // it has
 	Others   []Rating // with their names
 	Scores   []Score
 	Versions []int // newest first
@@ -110,7 +111,7 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 		s.Fail(w, r, err)
 		return
 	}
-	d := cookPage{Key: rand.Text(), Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people}
+	d := cookPage{Key: rand.Text(), Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people, Photos: c.Photos}
 	on, err := fuzzy.Parse(string(l.On))
 	d.Fuzzy = err != nil || on != "" && on.Precision() != fuzzy.Day
 	if c.ID != 0 {
@@ -212,6 +213,10 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	if l.Photos, err = s.SavePhotos(r, "photos"); err != nil {
+		s.cookRefused(w, r, rec, Cook{}, CookLog{}, l, err)
+		return
+	}
 	_, action, err := s.LogCook(r.Context(), s.By(r), rec.ID, l)
 	if err != nil {
 		s.cookRefused(w, r, rec, Cook{}, CookLog{}, l, err)
@@ -224,6 +229,7 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 
 // cookRefused shows the form again if what it says is why it wasn't saved.
 func (s *pages) cookRefused(w http.ResponseWriter, r *http.Request, rec Recipe, c Cook, was, l CookLog, err error) {
+	s.Photos.Drop(l.Photos...)
 	if v := (*house.ValidationError)(nil); !errors.As(err, &v) {
 		s.Fail(w, r, err)
 		return
@@ -274,8 +280,13 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	if l.Photos, err = s.SavePhotos(r, "photos"); err != nil {
+		s.cookRefused(w, r, rec, c, was, l, err)
+		return
+	}
 	action, err := s.EditCook(r.Context(), s.By(r), c.ID, &was, l)
 	if errors.Is(err, house.ErrChanged) {
+		s.Photos.Drop(l.Photos...)
 		// Someone wrote something else there. The form comes back with both,
 		// and saving again is over theirs.
 		if c, rec, err = s.cookOf(r); err != nil {

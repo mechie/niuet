@@ -3,7 +3,10 @@
 package webtest
 
 import (
+	"bytes"
+	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -48,7 +52,7 @@ func NewWith(t testing.TB, change func(*web.Config)) *Client {
 	now := func() time.Time { return Now }
 	h := &house.House{DB: dbtest.Migrated(t), Now: now}
 	cfg := web.Config{
-		House: h, AllowedLogins: []string{Alex, Sam},
+		House: h, Photos: &photos.Files{Dir: t.TempDir()}, AllowedLogins: []string{Alex, Sam},
 		Log: slog.New(slog.DiscardHandler), Version: "1.2.3", Now: now,
 	}
 	change(&cfg)
@@ -74,11 +78,38 @@ func (c *Client) Post(path string, form url.Values) *Response {
 	return c.do(http.MethodPost, path, form)
 }
 
+// Send sends a form with files, all in one field.
+func (c *Client) Send(path string, form url.Values, field string, files ...[]byte) *Response {
+	c.t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	for k, vs := range form {
+		for _, v := range vs {
+			m.WriteField(k, v)
+		}
+	}
+	for _, f := range files {
+		w, _ := m.CreateFormFile(field, "photo")
+		w.Write(f)
+	}
+	m.Close()
+	return c.request(http.MethodPost, path, m.FormDataContentType(), &b)
+}
+
 func (c *Client) do(method, path string, form url.Values) *Response {
 	c.t.Helper()
-	r := httptest.NewRequest(method, "https://niuet.example.ts.net"+path, strings.NewReader(form.Encode()))
+	ctype := ""
 	if method == http.MethodPost {
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctype = "application/x-www-form-urlencoded"
+	}
+	return c.request(method, path, ctype, strings.NewReader(form.Encode()))
+}
+
+func (c *Client) request(method, path, ctype string, body io.Reader) *Response {
+	c.t.Helper()
+	r := httptest.NewRequest(method, "https://niuet.example.ts.net"+path, body)
+	if ctype != "" {
+		r.Header.Set("Content-Type", ctype)
 	}
 	if c.Login != "" {
 		r.Header.Set("Tailscale-User-Login", c.Login)

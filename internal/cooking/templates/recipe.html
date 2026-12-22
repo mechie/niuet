@@ -14,7 +14,7 @@
     </details>{{end}}
   </div>
   <div class="what">
-    {{dish .Data.Dish "dish"}}
+    {{if .Data.Cover.Name}}<img class="dish" src="{{.Data.Cover.Thumb}}" alt="" width="112" height="112">{{else}}{{dish .Data.Dish "dish"}}{{end}}
     <div>
       <h1>{{.Title}}</h1>
       <p class="meta">{{if .Data.Rating}}{{stars .Data.Rating}}{{if ne .Data.Rated .Data.Version.Number}}<span>{{t "cooking.version_short" .Data.Rated}}</span>{{end}}{{end}}<span>{{if or .Data.Cooks (ne .Data.Status "queued")}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
@@ -81,6 +81,15 @@
 </section>
 {{end}}
 
+<section class="part photos" id="photos">
+  {{with $d.Photos}}<h2>{{t "cooking.photos"}}</h2>
+  {{template "photos" dict "Photos" . "Of" $d.Title}}{{end}}
+  <form method="post" action="{{$d.URL}}/photos" enctype="multipart/form-data" class="stack" data-autosave data-hook="add-photo">
+    {{template "pick" true}}
+    <button class="primary" data-save>{{t "action.save"}}</button>
+  </form>
+</section>
+
 {{with $d.CookRows}}
 <section class="part">
   <h2>{{tn "cooking.cooks" (len .)}}</h2>
@@ -91,6 +100,7 @@
       {{range .Ratings}}<p class="score">{{stars .Score}}{{with .Who}}<span>{{.}}</span>{{end}}</p>{{end}}
       {{with .Changes}}<p>{{t "cooking.changed_then" .}}</p>{{end}}
       {{with .Notes}}<p class="prose">{{.}}</p>{{end}}
+      {{with .Photos}}{{template "photos" dict "Photos" . "Of" $d.Title}}{{end}}
       <p class="foot"><span class="meta">{{t "cooking.version" .Version}}{{with .Who}} · {{.}}{{end}}</span><a href="{{.URL}}">{{if .Rated}}{{t "cooking.edit"}}{{else}}{{t "cooking.rate_it"}}{{end}}</a></p>
     </li>
     {{end}}

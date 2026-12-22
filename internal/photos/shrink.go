@@ -1,0 +1,273 @@
+package photos
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	_ "image/png" // a decoder for image.Decode
+	"iter"
+	"runtime/debug"
+	"sync"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp" // as above
+)
+
+// What a photo is kept as (decision "Photos are made small, and lose
+// where they were taken"): one to look at, as wide as a phone's screen
+// has pixels with some to zoom into, and a square one for lists.
+const (
+	side        = 1600
+	thumbSide   = 400
+	jpegQuality = 82
+	// maxPixels bounds the time an image can take, and maxDecoded the
+	// memory, in a container that has 128 MB.
+	maxPixels  = 40_000_000
+	maxDecoded = 48 << 20
+	maxSide    = 1 << 15
+)
+
+// decodeMu lets one photo be decoded at a time, so that several sent
+// together don't take several times the memory.
+var decodeMu sync.Mutex
+
+// shrink turns an image (JPEG, PNG or WebP) into the two that are kept,
+// both JPEG and with nothing in them but the picture.
+func shrink(body []byte) (photo, thumb []byte, size image.Point, err error) {
+	decodeMu.Lock()
+	defer decodeMu.Unlock()
+	defer debug.FreeOSMemory()
+	img, err := load(body)
+	if err != nil {
+		return nil, nil, size, err
+	}
+	if photo, err = encode(img); err != nil {
+		return nil, nil, size, err
+	}
+	thumb, err = encode(square(img, thumbSide))
+	return photo, thumb, img.Rect.Size(), err
+}
+
+// load reads an image that's within the limits, upright and no larger
+// than side.
+func load(body []byte) (*image.RGBA, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return nil, fmt.Errorf("%w: %d×%d pixels", ErrImage, cfg.Width, cfg.Height)
+	}
+	if max(cfg.Width, cfg.Height) > maxSide || cfg.Width*cfg.Height > maxPixels ||
+		float64(cfg.Width*cfg.Height)*bytesPerPixel(cfg, format, body) > maxDecoded {
+		return nil, fmt.Errorf("%w: %d×%d %s", ErrTooBig, cfg.Width, cfg.Height, format)
+	}
+	img, _, err := image.Decode(bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	small := fit(img, img.Bounds(), side, side)
+	if format == "jpeg" {
+		small = turn(small, orientation(body))
+	}
+	return small, nil
+}
+
+// bytesPerPixel is the most a decoder holds for each pixel.
+func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
+	switch {
+	case format == "jpeg":
+		return jpegBytesPerPixel(body)
+	case cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model:
+		return 8
+	}
+	return 4 // or 8, for an interlaced PNG, which no phone makes
+}
+
+// jpegBytesPerPixel works out from its header what image/jpeg needs for a
+// JPEG: a byte for each sample a pixel has after subsampling, 4 more for
+// each of a progressive file's, and a 4-byte copy for one that turns out
+// to be in RGB, which only one without subsampling can be.
+func jpegBytesPerPixel(jpg []byte) float64 {
+	const worst = 24
+	for marker, seg := range segments(jpg) {
+		if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
+			continue
+		}
+		if len(seg) < 6 || len(seg) < 6+3*int(seg[5]) {
+			return worst
+		}
+		var sum, h, v int
+		for i := range int(seg[5]) {
+			ch, cv := int(seg[7+3*i]>>4), int(seg[7+3*i]&15)
+			sum, h, v = sum+ch*cv, max(h, ch), max(v, cv)
+		}
+		if h*v == 0 {
+			return worst
+		}
+		samples := float64(sum) / float64(h*v)
+		need := samples
+		if marker == 0xc2 {
+			need += 4 * samples
+		}
+		if samples >= 3 {
+			need += 4
+		}
+		return need
+	}
+	return worst
+}
+
+// segments yields a JPEG's marker segments up to the image data. It stops
+// at anything but a plain one, where a decoder could read the bytes
+// differently.
+func segments(jpg []byte) iter.Seq2[byte, []byte] {
+	return func(yield func(byte, []byte) bool) {
+		if len(jpg) < 4 || jpg[0] != 0xff || jpg[1] != 0xd8 {
+			return
+		}
+		for i := 2; i+4 <= len(jpg) && jpg[i] == 0xff; {
+			marker := jpg[i+1]
+			if marker == 0x00 || marker == 0xff || (marker >= 0xd0 && marker <= 0xda) {
+				return
+			}
+			n := int(binary.BigEndian.Uint16(jpg[i+2:]))
+			if n < 2 || i+2+n > len(jpg) || !yield(marker, jpg[i+4:i+2+n]) {
+				return
+			}
+			i += 2 + n
+		}
+	}
+}
+
+func encode(img image.Image) ([]byte, error) {
+	var buf bytes.Buffer
+	err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality})
+	return buf.Bytes(), err
+}
+
+// square crops img around its centre to a square, at most n on a side.
+func square(img image.Image, n int) *image.RGBA {
+	b := img.Bounds()
+	s := min(b.Dx(), b.Dy())
+	r := image.Rect(0, 0, s, s).Add(b.Min).Add(image.Pt((b.Dx()-s)/2, (b.Dy()-s)/2))
+	return fit(img, r, n, n)
+}
+
+// fit is the r part of img over white, which flattens any transparency,
+// scaled down to fit w×h. It averages whole blocks of pixels, a row at a
+// time, and only then scales, by less than two: a better scaler alone
+// needs 32 bytes for each row of img and column of the result.
+func fit(img image.Image, r image.Rectangle, w, h int) *image.RGBA {
+	dw, dh := r.Dx(), r.Dy()
+	if dw > w {
+		dw, dh = w, max(1, dh*w/dw)
+	}
+	if dh > h {
+		dw, dh = max(1, dw*h/dh), h
+	}
+	small := reduce(img, r, max(1, min(r.Dx()/dw, r.Dy()/dh)))
+	if small.Rect.Dx() == dw && small.Rect.Dy() == dh {
+		return small
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	draw.ApproxBiLinear.Scale(dst, dst.Rect, small, small.Rect, draw.Src, nil)
+	return dst
+}
+
+// reduce averages each f×f block of the r part of img, over white, into
+// one pixel.
+func reduce(img image.Image, r image.Rectangle, f int) *image.RGBA {
+	w, h := r.Dx(), r.Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, (w+f-1)/f, (h+f-1)/f))
+	row := image.NewRGBA(image.Rect(0, 0, w, 1))
+	sums := make([]int, dst.Stride)
+	for dy := range dst.Rect.Dy() {
+		clear(sums)
+		rows := min(f, h-dy*f)
+		for sy := range rows {
+			draw.Draw(row, row.Rect, image.White, image.Point{}, draw.Src)
+			draw.Draw(row, row.Rect, img, image.Pt(r.Min.X, r.Min.Y+dy*f+sy), draw.Over)
+			for x := range w {
+				for c := range 4 {
+					sums[x/f*4+c] += int(row.Pix[x*4+c])
+				}
+			}
+		}
+		out := dst.Pix[dy*dst.Stride:]
+		for i, sum := range sums {
+			out[i] = uint8(sum / (rows * min(f, w-i/4*f))) // #nosec G115 -- the mean of bytes fits in a byte
+		}
+	}
+	return dst
+}
+
+// turn turns img the way an EXIF orientation (1 to 8) says it should be
+// shown.
+func turn(img *image.RGBA, o int) *image.RGBA {
+	if o < 2 || o > 8 {
+		return img
+	}
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	if o >= 5 {
+		dst = image.NewRGBA(image.Rect(0, 0, h, w))
+	}
+	for y := range h {
+		for x := range w {
+			dx, dy := x, y
+			if o >= 5 { // across the top-left diagonal
+				dx, dy = y, x
+			}
+			switch o {
+			case 2, 6:
+				dx = dst.Rect.Dx() - 1 - dx
+			case 3, 7:
+				dx, dy = dst.Rect.Dx()-1-dx, dst.Rect.Dy()-1-dy
+			case 4, 8:
+				dy = dst.Rect.Dy() - 1 - dy
+			}
+			copy(dst.Pix[dst.PixOffset(dx, dy):], img.Pix[img.PixOffset(x, y):][:4])
+		}
+	}
+	return dst
+}
+
+// orientation reads a JPEG's EXIF orientation; 1 (as it is) when it says
+// none.
+func orientation(jpg []byte) int {
+	for marker, seg := range segments(jpg) {
+		if t, ok := bytes.CutPrefix(seg, []byte("Exif\x00\x00")); marker == 0xe1 && ok {
+			return tiffOrientation(t)
+		}
+	}
+	return 1
+}
+
+// tiffOrientation finds tag 0x0112 in a TIFF header's first directory.
+func tiffOrientation(t []byte) int {
+	if len(t) < 8 {
+		return 1
+	}
+	var order binary.ByteOrder = binary.BigEndian
+	if string(t[:2]) == "II" {
+		order = binary.LittleEndian
+	}
+	at := int(order.Uint32(t[4:]))
+	if at < 8 || at+2 > len(t) {
+		return 1
+	}
+	for i := range int(order.Uint16(t[at:])) {
+		e := at + 2 + 12*i
+		if e+12 > len(t) {
+			break
+		}
+		if order.Uint16(t[e:]) == 0x0112 {
+			return int(order.Uint16(t[e+8:]))
+		}
+	}
+	return 1
+}

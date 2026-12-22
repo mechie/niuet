@@ -42,6 +42,7 @@ var pageTypes = map[string]reflect.Type{
 	"write":    reflect.TypeFor[writePage](),
 	"dish":     reflect.TypeFor[dishPage](),
 	"note":     reflect.TypeFor[notePage](),
+	"photo":    reflect.TypeFor[photoPage](),
 	"steps":    reflect.TypeFor[stepsPage](),
 	"kitchen":  reflect.TypeFor[kitchenPage](),
 	"item":     reflect.TypeFor[itemPage](),
@@ -56,7 +57,7 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
 		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
 		"clock":   func(s int) string { return clock(p, s) },
-		"noteURL": noteURL,
+		"noteURL": noteURL, "photoURL": photoURL,
 		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
 		"join":    func(v []string) string { return strings.Join(v, ", ") },
 		"minutes": func(n int) string { return minutes(p, n) },
@@ -102,6 +103,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("POST /cooking/r/{recipe}/restore", p.restore)
 	p.cookRoutes(mux)
 	p.writeRoutes(mux)
+	p.photoRoutes(mux)
 	p.kitchenRoutes(mux)
 	mux.HandleFunc("GET /cooking/r/{recipe}/steps", p.steps)
 }

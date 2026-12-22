@@ -25,6 +25,7 @@ Beyond Go's standard library:
 - [`mechie/butaca`](https://github.com/mechie/butaca): its `kit/`
   packages, for assistants (the MCP protocol and signing in to it). See "Its own repo, sharing
   Butaca's `kit/`" in [decisions](docs/decisions.md).
+- `golang.org/x/image`: opens WebP photos and scales every photo down.
 - `golang.org/x/text`: takes the accents off words, so that searching for
   "carbasso" finds "carbassó".
 

@@ -64,12 +64,13 @@ in `internal/db/audit.go` (a test checks).
 | `internal/cooking/amount` | reads, scales, converts and shows amounts: "1½ cups" |
 | `internal/lists` | the lists section, with its tools |
 | `internal/notes` | the notes section, with its tools |
+| `internal/photos` | the photos people add, for any section: made small, saved, served, copied for backups |
 | `internal/words` | matches what someone types: accents, capitals, plurals |
 | `internal/web` | the shell: identity, headers, layout, components, Settings, history, the installable app |
 | `internal/web/webtest` | runs the app for tests, and checks every page's templates against their data (`CheckPages`) |
 | `internal/i18n` | the message engine, dates and numbers; `i18ntest` checks a catalog |
 | `internal/fuzzy` | dates that may be only a year or a month |
-| `internal/backup` | the nightly snapshot |
+| `internal/backup` | the nightly snapshot, and the copy of the photos |
 | `internal/demo`, `cmd/niuet-demo` | the invented house `make demo` and the browser tests run on |
 | `e2e` | drives the app in Chrome: flows, and a tour of every page that checks its layout and accessibility |
 | `internal/health` | what `/healthz` checks beyond the database: backups' age, free disk |

@@ -486,8 +486,20 @@ func (t *tools) text(r Recipe) string {
 	if len(r.Cooks) > 0 {
 		b.WriteString("\nCooks\n")
 	}
+	shots := r.Photos
 	for _, c := range r.Cooks {
 		b.WriteString("- " + cookText(c) + "\n")
+		shots = append(shots, c.Photos...)
+	}
+	if len(shots) > 0 {
+		b.WriteString("\nPhotos, for the user to open\n")
+	}
+	for _, p := range shots {
+		b.WriteString("- " + t.c.URL + photoURL(p.ID))
+		if p.Caption != "" {
+			b.WriteString(": " + p.Caption)
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }

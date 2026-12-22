@@ -368,7 +368,7 @@ func (g *gone) WriteHeader(code int)        { g.code = code }
 func TestBadForm(t *testing.T) {
 	t.Parallel()
 	c := webtest.New(t)
-	c.Post("/settings", url.Values{"x": {strings.Repeat("x", 1<<20)}}).OK(400)
+	c.Post("/settings", url.Values{"x": {strings.Repeat("x", 1<<20)}}).OK(413).Has("too much to send")
 }
 
 func TestHistory(t *testing.T) {
