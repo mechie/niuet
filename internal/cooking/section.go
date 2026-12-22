@@ -10,8 +10,11 @@ func Section() web.Section {
 		Pages:     pageTypes,
 		Funcs:     funcs,
 		Routes:    routes,
-		Tabs:      []web.Tab{{Path: home, Label: "cooking.recipes", Icon: "recipes"}},
-		Messages:  Messages,
+		Tabs: []web.Tab{
+			{Path: home, Label: "cooking.recipes", Icon: "recipes"},
+			{Path: kitchenTab, Label: "cooking.kitchen", Icon: "kitchen"},
+		},
+		Messages: Messages,
 		Kinds: []string{
 			"recipe.add", "recipe.edit", "recipe.details", "recipe.archive", "recipe.unarchive", "recipe.restore", "recipe.delete",
 			"recipe.note", "recipe.note.edit", "recipe.note.delete",

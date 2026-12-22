@@ -1,0 +1,350 @@
+package cooking
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
+	"github.com/mechie/niuet/internal/web"
+)
+
+const kitchenTab = "/cooking/kitchen"
+
+// The kitchen's pages, by the last part of their address. The first is at
+// kitchenTab too.
+var kitchenParts = []string{"stock", "tastes", "equipment", "notes"}
+
+func (s *pages) kitchenRoutes(mux web.Router) {
+	mux.HandleFunc("GET /cooking/kitchen", s.kitchen)
+	mux.HandleFunc("GET /cooking/kitchen/{part}", s.kitchen)
+	mux.HandleFunc("POST /cooking/kitchen/{part}", s.kitchenSave)
+	mux.HandleFunc("GET /cooking/kitchen/{part}/item", s.kitchenItem)
+	mux.HandleFunc("POST /cooking/kitchen/{part}/remove", s.kitchenRemove)
+}
+
+// kitchenPart is the part an address names, "" for none there is.
+func kitchenPart(r *http.Request) string {
+	part := r.PathValue("part")
+	if part == "" {
+		return kitchenParts[0]
+	}
+	if !slices.Contains(kitchenParts, part) {
+		return ""
+	}
+	return part
+}
+
+func kitchenURL(part string) string {
+	if part == kitchenParts[0] {
+		return kitchenTab
+	}
+	return kitchenTab + "/" + part
+}
+
+type kitchenPage struct {
+	Parts  []filter
+	Add    string
+	Groups []kitchenGroup
+}
+
+type kitchenGroup struct {
+	Name string
+	Rows []kitchenRow
+}
+
+// A kitchenRow is one thing: what it says, and what tapping it offers.
+type kitchenRow struct {
+	Name, Note string
+	Text       string // of a house note
+	Mark       string // beside the name
+	Out        bool
+	Who        int64  // whose taste
+	URL        string // where its forms go
+	Edit       string
+	Field      string // what Choices are of; "": there are none
+	Choices    []choice
+	Stock      bool // it can run out
+}
+
+type choice struct {
+	Value, Label string
+	On           bool
+}
+
+// choices are the values a field of part can have: a tier, a strength,
+// whether it's there.
+func choices(p *i18n.Printer, part, now string) (field string, out []choice) {
+	var values []string
+	switch part {
+	case "stock":
+		field, values = "tier", Tiers
+	case "tastes":
+		field, values = "strength", Strengths
+	case "equipment":
+		field, values = "have", []string{"yes", "no"}
+	}
+	for _, v := range values {
+		out = append(out, choice{Value: v, Label: p.T("cooking." + field + "." + v), On: v == now})
+	}
+	return field, out
+}
+
+func yesNo(yes bool) string {
+	if yes {
+		return "yes"
+	}
+	return "no"
+}
+
+func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
+	p, part := s.Printer(r), kitchenPart(r)
+	if part == "" {
+		s.NotFound(w, r)
+		return
+	}
+	k, err := s.Kitchen(r.Context())
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	d := kitchenPage{Add: kitchenTab + "/" + part + "/item"}
+	for _, other := range kitchenParts {
+		d.Parts = append(d.Parts, filter{Label: p.T("cooking.kitchen." + other), URL: kitchenURL(other), On: other == part})
+	}
+	// add puts a row in the group it goes in, the last or a new one.
+	add := func(group, now string, row kitchenRow) {
+		if n := len(d.Groups); n == 0 || d.Groups[n-1].Name != group {
+			d.Groups = append(d.Groups, kitchenGroup{Name: group})
+		}
+		row.URL, row.Edit = kitchenTab+"/"+part, itemURL(part, row.Name, row.Who)
+		row.Field, row.Choices = choices(p, part, now)
+		rows := &d.Groups[len(d.Groups)-1].Rows
+		*rows = append(*rows, row)
+	}
+	switch part {
+	case "stock":
+		for _, i := range k.Stock {
+			note := i.Category
+			if note != "" && i.Note != "" {
+				note += " · "
+			}
+			add(p.T("cooking.tier."+i.Tier), i.Tier, kitchenRow{Name: i.Name, Note: note + i.Note, Out: i.Out, Stock: true})
+		}
+	case "tastes":
+		for _, t := range k.Tastes {
+			who := t.Who
+			if t.User == 0 {
+				who = p.T("cooking.household")
+			}
+			add(who, t.Strength, kitchenRow{Name: t.Subject, Note: t.Note, Who: t.User, Mark: p.T("cooking.strength." + t.Strength)})
+		}
+	case "equipment":
+		for _, e := range k.Equipment {
+			add(p.T("cooking.have."+yesNo(e.Have)), yesNo(e.Have), kitchenRow{Name: e.Name, Note: e.Note})
+		}
+	case "notes":
+		for _, n := range k.Notes {
+			add("", "", kitchenRow{Name: n.Topic, Text: n.Text})
+		}
+	}
+	s.Render(w, r, http.StatusOK, "cooking/kitchen", &web.Page{Title: p.T("cooking.kitchen"), Tab: kitchenTab, Data: d})
+}
+
+func itemURL(part, name string, who int64) string {
+	u := url.Values{"name": {name}}
+	if who != 0 {
+		u.Set("who", strconv.FormatInt(who, 10))
+	}
+	return kitchenTab + "/" + part + "/item?" + u.Encode()
+}
+
+// itemPage is the form for one thing in the kitchen.
+type itemPage struct {
+	Part, URL string
+	// Was is what it's called, "" for a new one: its place in the kitchen,
+	// along with Who.
+	Was                        string
+	Who                        int64
+	Name, Category, Note, Text string
+	Field                      string
+	Choices                    []choice
+	Categories                 []string // there already
+	People                     []house.User
+}
+
+func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now string, refused error) {
+	p := s.Printer(r)
+	k, err := s.Kitchen(r.Context())
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	for _, i := range k.Stock {
+		if i.Category != "" && !slices.Contains(d.Categories, i.Category) {
+			d.Categories = append(d.Categories, i.Category)
+		}
+	}
+	slices.Sort(d.Categories)
+	if d.People, err = s.House.Users(r.Context()); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	d.URL = kitchenTab + "/" + d.Part
+	d.Field, d.Choices = choices(p, d.Part, now)
+	title := d.Was
+	if title == "" {
+		title = p.T("cooking.item.add." + d.Part)
+	}
+	page := &web.Page{Title: title, Tab: kitchenTab, Data: d, Back: &web.Link{URL: kitchenURL(d.Part), Label: p.T("cooking.kitchen")}}
+	if refused != nil {
+		s.FormError(w, r, refused, "cooking/item", page)
+		return
+	}
+	s.Render(w, r, http.StatusOK, "cooking/item", page)
+}
+
+// kitchenItem is the form for a new thing, or with ?name= the one there is.
+func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
+	d := itemPage{Part: kitchenPart(r), Was: r.URL.Query().Get("name")}
+	d.Who, _ = strconv.ParseInt(r.URL.Query().Get("who"), 10, 64)
+	d.Name = d.Was
+	if d.Part == "" {
+		s.NotFound(w, r)
+		return
+	}
+	if d.Was == "" {
+		_, all := choices(s.Printer(r), d.Part, "")
+		now := ""
+		if len(all) > 0 {
+			now = all[0].Value
+		}
+		s.itemForm(w, r, d, now, nil)
+		return
+	}
+	k, err := s.Kitchen(r.Context())
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	now, found := "", false
+	switch d.Part {
+	case "stock":
+		for _, i := range k.Stock {
+			if i.Name == d.Was {
+				now, found, d.Category, d.Note = i.Tier, true, i.Category, i.Note
+			}
+		}
+	case "tastes":
+		for _, t := range k.Tastes {
+			if t.Subject == d.Was && t.User == d.Who {
+				now, found, d.Note = t.Strength, true, t.Note
+			}
+		}
+	case "equipment":
+		for _, e := range k.Equipment {
+			if e.Name == d.Was {
+				now, found, d.Note = yesNo(e.Have), true, e.Note
+			}
+		}
+	case "notes":
+		for _, n := range k.Notes {
+			if n.Topic == d.Was {
+				found, d.Text = true, n.Text
+			}
+		}
+	}
+	if !found {
+		s.NotFound(w, r)
+		return
+	}
+	s.itemForm(w, r, d, now, nil)
+}
+
+// kitchenSent is the change a form asks for: was names what it changes,
+// and what the form doesn't have stays as it is.
+func kitchenSent(part string, f url.Values) KitchenChange {
+	who, _ := strconv.ParseInt(f.Get("who"), 10, 64)
+	name, rename := f.Get("was"), f.Get("name")
+	isNew := name == ""
+	if isNew {
+		name, rename = rename, ""
+	}
+	// Left empty for a new one, it may be of one that's there after all,
+	// and says nothing about it.
+	field := func(k string) *string {
+		if v := f.Get(k); f.Has(k) && (v != "" || !isNew) {
+			return &v
+		}
+		return nil
+	}
+	yes := func(k string) *bool {
+		if !f.Has(k) {
+			return nil
+		}
+		v := f.Get(k) == "yes"
+		return &v
+	}
+	switch part {
+	case "stock":
+		return SetStock{Name: name, Rename: rename, Tier: f.Get("tier"), Category: field("category"), Note: field("note"), Out: yes("out")}
+	case "tastes":
+		return SetTaste{User: who, Subject: name, Rename: rename, Strength: f.Get("strength"), Note: field("note")}
+	case "equipment":
+		return SetEquipment{Name: name, Rename: rename, Have: yes("have"), Note: field("note")}
+	}
+	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text")}
+}
+
+// knows reports whether a form's person is one of the house's, or the
+// whole household.
+func (s *pages) knows(r *http.Request, who string) bool {
+	if who == "" || who == "0" {
+		return true
+	}
+	people, err := s.House.Users(r.Context())
+	return err == nil && slices.ContainsFunc(people, func(u house.User) bool { return strconv.FormatInt(u.ID, 10) == who })
+}
+
+func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
+	f, part := r.PostForm, kitchenPart(r)
+	if part == "" || !s.knows(r, f.Get("who")) {
+		s.NotFound(w, r)
+		return
+	}
+	_, action, err := s.UpdateKitchen(r.Context(), s.By(r), kitchenSent(part, f))
+	if v := (*house.ValidationError)(nil); errors.As(err, &v) && f.Has("name") {
+		d := itemPage{Part: part, Was: f.Get("was"), Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
+		d.Who, _ = strconv.ParseInt(f.Get("who"), 10, 64)
+		field, _ := choices(s.Printer(r), part, "")
+		s.itemForm(w, r, d, f.Get(field), err)
+		return
+	}
+	s.kitchenDone(w, r, part, action, err)
+}
+
+func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {
+	part, name := kitchenPart(r), r.PostForm.Get("was")
+	who, _ := strconv.ParseInt(r.PostForm.Get("who"), 10, 64)
+	c := map[string]KitchenChange{
+		"stock": RemoveStock{name}, "tastes": RemoveTaste{who, name}, "equipment": RemoveEquipment{name}, "notes": RemoveHouseNote{name},
+	}[part]
+	if c == nil {
+		s.NotFound(w, r)
+		return
+	}
+	_, action, err := s.UpdateKitchen(r.Context(), s.By(r), c)
+	s.kitchenDone(w, r, part, action, err)
+}
+
+func (s *pages) kitchenDone(w http.ResponseWriter, r *http.Request, part string, action int64, err error) {
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	s.toast(w, r, action)
+	web.SeeOther(w, r, kitchenURL(part))
+}
