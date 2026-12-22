@@ -33,7 +33,7 @@ GOSEC = $(TOOL) gosec -quiet \
 # slower. Our code and the driver's Go wrapper stay instrumented.
 RACE = -race -gcflags='github.com/ncruces/go-sqlite3-wasm/...=-race=false'
 
-.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo fuzz fuzz-targets mutate mutate-targets
+.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo fuzz fuzz-targets mutate mutate-targets dist release
 
 check: lint test vuln
 
@@ -155,3 +155,23 @@ cover: chrome
 	go tool cover -html="$(COVER)/profile.txt" -o "$(COVER)/index.html"
 	@awk -f e2e/coverpkgs.awk "$(COVER)/profile.txt" | sort -n
 	@go tool cover -func="$(COVER)/profile.txt" | tail -1
+
+# Release binaries for the image's platforms, archived with their
+# checksums into dist/: what CI attaches to a v* tag's release.
+VERSION ?= dev
+dist:
+	rm -rf dist && mkdir dist
+	for p in linux/amd64 linux/arm64; do \
+		dir=niuet_$(VERSION)_$$(echo $$p | tr / _); \
+		CGO_ENABLED=0 GOOS=$${p%/*} GOARCH=$${p#*/} go build -trimpath \
+			-ldflags='-s -w -X main.version=$(VERSION)' -o dist/$$dir/niuet ./cmd/niuet || exit 1; \
+		cp LICENSE README.md dist/$$dir/; \
+		tar -C dist -czf dist/$$dir.tar.gz $$dir || exit 1; \
+	done
+	cd dist && sha256sum *.tar.gz > SHA256SUMS
+
+# Cuts release V=<x.y.z> from a green branch: bumps the examples in a PR,
+# merges it and pushes the tag CI publishes (tools/release.sh;
+# docs/development.md, "Releasing"). FROM=, DRY_RUN=1 and YES=1 pass through.
+release:
+	sh tools/release.sh '$(V)'
