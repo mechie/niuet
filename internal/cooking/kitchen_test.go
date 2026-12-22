@@ -2,6 +2,7 @@ package cooking
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -111,6 +112,11 @@ func TestKitchenRefuses(t *testing.T) {
 		{SetHouseNote{Topic: "Dinner", Text: " "}, "text", "cooking.error.note"},
 		{SetHouseNote{Topic: "Lunch", Rename: "batches"}, "name", "cooking.error.taken"},
 		{RemoveStock{}, "name", "cooking.error.name"},
+		{SetStock{Name: "Basmati", Rename: "rice", Tier: "always"}, "name", "cooking.error.taken"},
+		{SetStock{Name: "Basmati", Rename: "Ricé", Tier: "always"}, "name", "cooking.error.taken"},
+		{SetTaste{Subject: "Green ones", Rename: "Ólives", Strength: "avoid"}, "name", "cooking.error.taken"},
+		{SetEquipment{Name: "Big pan", Rename: "Wók"}, "name", "cooking.error.taken"},
+		{SetHouseNote{Topic: "Midday", Rename: "Lúnch", Text: "Three boxes"}, "name", "cooking.error.taken"},
 	} {
 		// What came before it goes too.
 		did, action, err := s.UpdateKitchen(t.Context(), alex, SetStock{Name: "Tea", Tier: "always"}, tc.c)
@@ -140,6 +146,71 @@ func TestKitchenRefuses(t *testing.T) {
 	}
 	if got := kitchen(t, s); !reflect.DeepEqual(got, was) {
 		t.Errorf("changed: %+v", got)
+	}
+}
+
+// Undoing a rename can't give back a name that something else has now,
+// accents and capitals aside.
+func TestKitchenNamesStayUnique(t *testing.T) {
+	for _, tc := range []struct{ add, rename, other KitchenChange }{
+		{SetStock{Name: "Creme", Tier: "always"}, SetStock{Name: "Creme", Rename: "Cream"}, SetStock{Name: "Crème", Tier: "always"}},
+		{SetStock{Name: "🍋", Tier: "always"}, SetStock{Name: "🍋", Rename: "Lemons"}, SetStock{Name: "🍋", Tier: "always"}},
+		{SetTaste{Subject: "Creme", Strength: "never"}, SetTaste{Subject: "Creme", Rename: "Cream"}, SetTaste{Subject: "Crème", Strength: "loves"}},
+		{SetTaste{User: 1, Subject: "Creme", Strength: "never"}, SetTaste{User: 1, Subject: "Creme", Rename: "Cream"}, SetTaste{User: 1, Subject: "Crème", Strength: "loves"}},
+		{SetEquipment{Name: "Rapé"}, SetEquipment{Name: "Rapé", Rename: "Grater"}, SetEquipment{Name: "RAPE"}},
+		{SetHouseNote{Topic: "Cafe", Text: "Black"}, SetHouseNote{Topic: "Cafe", Rename: "Coffee"}, SetHouseNote{Topic: "Café", Text: "White"}},
+	} {
+		s := newStore(t)
+		update(t, s, tc.add)
+		_, renamed := update(t, s, tc.rename)
+		_, added := update(t, s, tc.other)
+		was := kitchen(t, s)
+		if _, err := s.House.Undo(t.Context(), alex, renamed); !errors.Is(err, house.ErrChanged) || !reflect.DeepEqual(kitchen(t, s), was) {
+			t.Errorf("%+v: %v, %+v", tc.rename, err, kitchen(t, s))
+		}
+		// With the other gone, the name is free.
+		undo(t, s, added)
+		undo(t, s, renamed)
+	}
+
+	// One's taste and the household's can be of the same.
+	s := newStore(t)
+	update(t, s, SetTaste{Subject: "Creme", Strength: "loves"}, SetTaste{User: 1, Subject: "Crème", Strength: "never"}, SetTaste{User: 2, Subject: "creme", Strength: "avoid"})
+}
+
+// The kitchen is read as it was at one moment.
+func TestKitchenReadsOneMoment(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	done := make(chan error, 1)
+	go func() {
+		for i := range 200 {
+			n := fmt.Sprint(i)
+			if _, _, err := s.UpdateKitchen(ctx, alex, SetTaste{Subject: "x", Strength: "loves", Note: &n}, SetStock{Name: "x", Tier: "always", Note: &n},
+				SetEquipment{Name: "x", Note: &n}, SetHouseNote{Topic: "x", Text: n}); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+			return
+		default:
+		}
+		k := kitchen(t, s)
+		if len(k.Tastes) == 0 && len(k.Stock) == 0 && len(k.Equipment) == 0 && len(k.Notes) == 0 {
+			continue
+		}
+		if len(k.Tastes) != 1 || len(k.Stock) != 1 || len(k.Equipment) != 1 || len(k.Notes) != 1 ||
+			k.Stock[0].Note != k.Tastes[0].Note || k.Equipment[0].Note != k.Tastes[0].Note || k.Notes[0].Text != k.Tastes[0].Note {
+			t.Fatalf("a kitchen that never was: %+v", k)
+		}
 	}
 }
 

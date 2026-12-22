@@ -72,3 +72,14 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestKey(t *testing.T) {
+	for _, tc := range []struct{ a, b string }{{"Crème", "CREME"}, {"white-miso", "White miso"}, {"🍋", "🍋"}, {"★ A", "a"}} {
+		if Key(tc.a) != Key(tc.b) || Key(tc.a) == "" {
+			t.Errorf("%q: %q, %q: %q", tc.a, Key(tc.a), tc.b, Key(tc.b))
+		}
+	}
+	if Key("🍋") == Key("🍊") {
+		t.Error("two names without words are the same")
+	}
+}
