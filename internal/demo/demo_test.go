@@ -32,3 +32,15 @@ func TestSeed(t *testing.T) {
 		t.Error("seeded a house with people in it")
 	}
 }
+
+// Someone with the partner's login, in any case, would be both people.
+func TestSeedAsPartner(t *testing.T) {
+	t.Parallel()
+	h := &house.House{DB: dbtest.Migrated(t)}
+	if err := demo.Seed(t.Context(), h, "Sam@Example.com", now); err == nil {
+		t.Error("seeded a house where one login is both people")
+	}
+	if users, err := h.Users(t.Context()); err != nil || len(users) != 0 {
+		t.Errorf("people after a refused seed: %v (%v), want none", users, err)
+	}
+}
