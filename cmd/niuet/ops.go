@@ -25,6 +25,7 @@ import (
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/sections"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -127,7 +128,7 @@ can be running.
 	}
 	defer d.Close()
 	write := func(w io.Writer) error {
-		return export.Write(ctx, w, &house.House{DB: d}, &photos.Files{Dir: cfg.photosDir()}, web.Exports(sections()), version)
+		return export.Write(ctx, w, &house.House{DB: d}, &photos.Files{Dir: cfg.photosDir()}, web.Exports(sections.All()), version)
 	}
 	if *name == "" {
 		return write(stdout)
@@ -184,7 +185,7 @@ history undoes the import in one step.
 	}
 	defer d.Close()
 	h := &house.House{DB: d}
-	app, err := web.New(web.Config{House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, Sections: sections()})
+	app, err := web.New(web.Config{House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, Sections: sections.All()})
 	if err != nil {
 		return err
 	}

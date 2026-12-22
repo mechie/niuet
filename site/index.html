@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "site.title"}}</title>
+<meta name="description" content="{{t "site.lead"}}">
+<meta name="theme-color" content="#17646a">
+<link rel="icon" href="/static/favicon.svg">
+<link rel="alternate" hreflang="{{.Other.Lang}}" href="{{.Other.Page}}">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/landing/landing.css">
+{{if .Default}}<script src="/landing/language.js"></script>{{end}}
+</head>
+<body>
+<header class="top">
+  <span class="wordmark"><img src="/static/favicon.svg" width="36" height="36" alt="">Niuet</span>
+  <nav>
+    <a href="https://github.com/mechie/niuet" target="_blank" rel="noreferrer">GitHub</a>
+    <a href="{{.Other.Page}}" rel="noreferrer" lang="{{.Other.Lang}}" hreflang="{{.Other.Lang}}" data-lang="{{.Other.Lang}}">{{t "site.switch"}}</a>
+  </nav>
+</header>
+<main>
+  <section class="intro">
+    <h1>{{t "site.heading"}}</h1>
+    <p>{{t "site.lead"}}</p>
+    <p>{{t "site.where"}}</p>
+    <button type="button" class="primary" data-open data-downloading="{{t "site.downloading"}}" data-starting="{{t "site.starting"}}"><span>{{t "site.open"}}</span></button>
+    <p class="meta">{{t "site.limits" .Megabytes}}</p>
+    <p class="unseen" role="status" data-status></p>
+    <p class="error" role="alert" data-failed hidden>{{t "site.failed"}}</p>
+    <noscript><p class="error">{{t "site.noscript"}}</p></noscript>
+  </section>
+  <div class="pictures">
+    {{- range .Shots}}
+    <figure>
+      <picture>
+        {{if ne . "cooking"}}<source media="(prefers-color-scheme: dark)" srcset="/landing/{{.}}-{{$.Lang}}-dark.webp">{{end}}
+        <img src="/landing/{{.}}-{{$.Lang}}.webp" width="390" height="720" alt="{{t (printf "site.%s.alt" .)}}">
+      </picture>
+      <figcaption>{{t (printf "site.%s" .)}}</figcaption>
+    </figure>
+    {{- end}}
+  </div>
+</main>
+<script src="/landing/landing.js"></script>
+</body>
+</html>

@@ -8,3 +8,4 @@ coverage/
 /cmd/niuet-demo/niuet-demo
 *.exe
 /dist/
+/_site/

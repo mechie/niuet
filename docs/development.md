@@ -16,6 +16,7 @@ make check   # no tracked file over 1 MB, gofmt, go mod tidy, vet, staticcheck, 
 make e2e     # the browser tests (e2e/, a module of its own), in a pinned Chrome it downloads
 make qa      # screenshots of every page in each setup, and what's wrong with them, into qa-shots/
 make demo    # the app on an invented house, at http://127.0.0.1:8080
+make site    # the demo site, the app built for the browser, into _site/; make site-test drives it in Chrome
 make cover   # coverage of the unit and browser tests, into coverage/; CI sends it to Codecov
 make secrets # secrets in the git history, or in the commits after SINCE=<commit>
 make fuzz    # each fuzz target for FUZZTIME (default 1m), or the one FUZZ=<folder>/<name> names
@@ -111,11 +112,13 @@ owner makes it public in the package's settings on GitHub.
 | `internal/backup` | the nightly snapshot, and the copy of the photos |
 | `internal/demo`, `cmd/niuet-demo` | the invented house `make demo` and the browser tests run on |
 | `e2e` | drives the app in Chrome: flows, and a tour of every page that checks its layout and accessibility |
+| `internal/sections` | the list of sections, for each command that runs the app |
+| `internal/demosite`, `cmd/niuet-wasm`, `site` | the demo site: the app on the demo house, inside a browser |
 | `internal/health` | what `/healthz` checks beyond the database: backups' age, photos not backed up, free disk |
 
 ## Pages
 
-A section is a `web.Section`, listed in `cmd/niuet/serve.go`. Each page is
+A section is a `web.Section`, listed in `internal/sections`. Each page is
 a file in its `templates/` that defines `content`, may replace the
 layout's other blocks (`_layout.html`), and has its data's type in
 `Pages`. Handlers answer through the `*web.App` they're given: `Render`,
@@ -138,6 +141,35 @@ has a `data-hook`. In a container without user namespaces, set
 
 The app's icons (`internal/web/static/icon-*.png`) are renders of the
 design system's SVGs.
+
+## The demo site
+
+`make site` writes a site of plain files to `_site/`, on which the app
+runs in the visitor's browser: `cmd/niuet-wasm` built for WebAssembly, the
+demo house and its photos, the app's static files, a service worker
+(`site/sw.js`) and the landing page (`site/index.html`, with
+`site/landing/`), which is the 404 page too, so a deep link offers to open
+the demo and goes on there. `cmd/niuet-demo/site.go` puts it together, and
+its catalog has the landing page's texts.
+
+The worker answers what the static host can't with the app, through
+`demosite.Server`, which keeps the app's cookies and passes on what a
+worker hides from it. After each change it keeps the house and its photos
+in IndexedDB, under the schema's version, so a new schema starts from the
+shipped house. The app sees the photos as files because `site/fs.js` is
+the filesystem Go asks for in a browser; a call it lacks fails as "not
+implemented on js". `make lint` vets the browser build. `make site-test`
+(`e2e/site`) drives the whole site, and CI only runs it before publishing:
+run it when changing any of this.
+
+The landing page's pictures (`site/landing/*.webp`) are screenshots of the
+demo house at 390×720, twice as dense, in each language and theme (cooking
+mode is always dark), taken by hand.
+
+`site.yml` publishes it on GitHub Pages on each release's tag, or by hand,
+and does nothing until the repository has Pages on: Settings, Pages, with
+GitHub Actions as the source and a domain of its own, since the app's links
+start at the root.
 
 ## Assistants
 
