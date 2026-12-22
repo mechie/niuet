@@ -1,0 +1,5 @@
+# typos (.github/workflows/typos.yml): misspellings in code, comments and docs.
+[default]
+extend-ignore-re = [
+  "(?Rm)^.*//.*typos:ignore-line.*$", # a line misspelt on purpose
+]
