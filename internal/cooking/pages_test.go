@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,8 +270,8 @@ func TestVersionsPage(t *testing.T) {
 		t.Errorf("%d versions to go back to, want 1", n)
 	}
 
-	b.edit(t, id, 2, "", func(_ *Details, c *Content) { c.Tips = "" })
-	b.Get(at + "/versions").OK(200).Has("Also changed: The tips<").Lacks("0 steps")
+	b.edit(t, id, 2, "", func(_ *Details, c *Content) { c.Tips = ""; slices.Reverse(c.Ingredients) })
+	b.Get(at + "/versions").OK(200).Has("Also changed: The order of the ingredients, The tips<").Lacks("0 steps")
 
 	b.Post(at+"/restore", url.Values{"version": {"1"}}).To(Path(id, ""))
 	b.Get(at).OK(200).Has("Version 4", "Goes back to version 1", "500 g", `data-hook="toast"`)
