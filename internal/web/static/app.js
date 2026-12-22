@@ -1,0 +1,188 @@
+"use strict";
+// Niuet works without JavaScript. This script installs the service
+// worker, tells the server the device's time zone (the "tz" cookie, so
+// "today" is where the person is), shows that a form is working and sends
+// it once, and floats toasts with their Undo. The rest templates ask for
+// with these attributes:
+//
+//   data-toast     a toast to float
+//   data-autosave  form sent on each change; its data-save parts hide
+//
+// Translated text the script shows comes in data-* too (body);
+// <html data-tz> is the zone a page was drawn in.
+(function () {
+  var root = document.documentElement;
+  var tz;
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch (e) {}
+  if (tz) {
+    var m = document.cookie.match(/(?:^|; )tz=([^;]*)/);
+    if (!m || decodeURIComponent(m[1]) !== tz) {
+      document.cookie = "tz=" + encodeURIComponent(tz) + "; Path=/; Max-Age=31536000; SameSite=Strict" +
+        (location.protocol === "https:" ? "; Secure" : "");
+      // The zone just changed (first visit, or after a flight): a page
+      // drawn with the old one may show the wrong "today", so draw it
+      // again, once. Only GET pages carry data-tz.
+      var drawnIn = root.dataset.tz;
+      if (drawnIn !== undefined && drawnIn !== tz && /(?:^|; )tz=/.test(document.cookie)) {
+        location.reload();
+      }
+    }
+  }
+
+  // The scripts build what they add to a page from elements, never from
+  // HTML text: the CSP requires Trusted Types (middleware.go), so the one
+  // place HTML is parsed, a page the server sent, goes through this
+  // policy. A page written in place (post) runs this script again in the
+  // same window, which keeps the policy it made: a second one by that
+  // name would be refused. Without Trusted Types (an older browser) it
+  // hands back strings.
+  var pages = window.niuetPages;
+  if (!pages) {
+    var rules = {
+      createHTML: function (s) { return s; },
+      createScriptURL: function (s) {
+        if (s !== "/sw.js") throw new TypeError("not a script of this app: " + s);
+        return s;
+      },
+    };
+    pages = window.trustedTypes ? trustedTypes.createPolicy("niuet", rules) : rules;
+    Object.defineProperty(window, "niuetPages", { value: pages });
+  }
+
+  var each = function (list, f) {
+    Array.prototype.slice.call(list).forEach(f);
+  };
+  var busy = function (b, on) {
+    if (!b) return;
+    b.classList.toggle("busy", on);
+    if (on) b.setAttribute("aria-disabled", "true");
+    else b.removeAttribute("aria-disabled");
+  };
+
+  // What the last tap did floats above the bottom bar for a few seconds,
+  // longer while a finger or the focus is on it (its Undo).
+  var float = function (t) {
+    var timer;
+    var stay = function () { clearTimeout(timer); };
+    var later = function () {
+      stay();
+      timer = setTimeout(function () {
+        t.classList.add("gone");
+        setTimeout(function () { t.remove(); }, 300);
+      }, 4500);
+    };
+    t.classList.add("float");
+    t.addEventListener("pointerenter", stay);
+    t.addEventListener("focusin", stay);
+    t.addEventListener("pointerleave", later);
+    t.addEventListener("focusout", later);
+    later();
+  };
+  each(document.querySelectorAll("[data-toast]"), float);
+
+  // A form shows it's working at once, and a second tap doesn't send it
+  // again.
+  document.addEventListener("submit", function (ev) {
+    var form = ev.target;
+    if (ev.defaultPrevented) return;
+    if (form.dataset.sent) {
+      ev.preventDefault();
+      return;
+    }
+    form.dataset.sent = "1";
+    busy(ev.submitter, true);
+    root.classList.add("loading");
+    if (form.method === "post" && window.fetch) {
+      ev.preventDefault();
+      post(form, ev.submitter);
+    }
+  });
+
+  // post sends a form and goes where the server says, as posting it would,
+  // except that the browser's history doesn't grow: a page that posts to
+  // itself is drawn again where it was. Any other answer (a field to fix,
+  // an error) is a page, shown in place.
+  function post(form, button) {
+    var data = new FormData(form);
+    if (button && button.name) data.append(button.name, button.value);
+    fetch(form.getAttribute("action"), {
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" },
+      body: form.enctype === "multipart/form-data" ? data : new URLSearchParams(data),
+    }).then(function (r) {
+      try {
+        sessionStorage.setItem("changed", String(Date.now()));
+      } catch (e) {}
+      var to = r.headers.get("Niuet-Go");
+      if (to) {
+        go(new URL(to, location.href));
+        return;
+      }
+      return r.text().then(function (page) {
+        document.open();
+        document.write(pages.createHTML(page));
+        document.close();
+      });
+    }).catch(function () {
+      delete form.dataset.sent;
+      busy(button, false);
+      root.classList.remove("loading");
+      var t = document.createElement("div");
+      t.className = "toast";
+      t.dataset.hook = "toast";
+      t.setAttribute("role", "alert");
+      var s = document.createElement("span");
+      s.textContent = document.body.dataset.offline;
+      t.append(s);
+      document.querySelector("main").prepend(t);
+      float(t);
+    });
+  }
+
+  function go(to) {
+    if (to.pathname !== location.pathname || to.search !== location.search) {
+      location.assign(to.href);
+      return;
+    }
+    if (to.hash) history.replaceState(history.state, "", to.href);
+    location.reload();
+  }
+
+  // Back to a page the browser kept as it was left: nothing is loading,
+  // and if something was saved since, it's drawn again.
+  var drawn = Date.now();
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted) return;
+    var changed = 0;
+    try {
+      changed = Number(sessionStorage.getItem("changed"));
+    } catch (e) {}
+    if (changed > drawn) {
+      location.reload();
+      return;
+    }
+    root.classList.remove("loading");
+    each(document.querySelectorAll("form[data-sent]"), function (f) {
+      delete f.dataset.sent;
+    });
+    each(document.querySelectorAll(".busy"), function (b) {
+      busy(b, false);
+    });
+  });
+
+  // Settings save as they change; their Save button is for pages without
+  // JavaScript.
+  each(document.querySelectorAll("form[data-autosave]"), function (form) {
+    each(form.querySelectorAll("[data-save]"), function (b) {
+      b.hidden = true;
+    });
+    form.addEventListener("change", function () {
+      if (form.reportValidity()) form.requestSubmit();
+    });
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register(pages.createScriptURL("/sw.js"), { updateViaCache: "none" }).catch(function () {});
+  }
+})();

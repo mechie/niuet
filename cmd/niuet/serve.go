@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/mechie/niuet/internal/backup"
+	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/health"
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
+)
+
+// sections are the parts of the app, in the order of their tabs.
+func sections() []web.Section { return nil }
+
+func serve(ctx context.Context, cfg config, log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return err
+	}
+	d, err := db.Open(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if _, err := migrateWithSnapshot(ctx, cfg, d, log); err != nil {
+		return err
+	}
+
+	if exposedTCP(cfg.Addr) {
+		log.Warn("NIUET_INSECURE_TCP is set: anyone who can connect to NIUET_ADDR can come in as any login by sending Tailscale-User-Login",
+			"addr", cfg.Addr)
+	}
+	if len(cfg.AllowedLogins) == 0 {
+		log.Warn("NIUET_ALLOWED_LOGINS is empty: every request will be refused; copy the login from a refused request's log line")
+	}
+	app, err := web.New(web.Config{
+		House: &house.House{DB: d}, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		Health: healthChecks(cfg, log).Failing,
+	})
+	if err != nil {
+		return err
+	}
+	ln, err := listen(cfg.Addr)
+	if err != nil {
+		return err
+	}
+	log.Info("starting", "version", version, "addr", cfg.Addr, "allowed_logins", len(cfg.AllowedLogins))
+
+	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
+	// Background work stops when ctx does; serve waits for it before the
+	// database closes.
+	var background sync.WaitGroup
+	background.Go(func() { nightly.Run(ctx) })
+	background.Go(func() { optimize(ctx, d, log) })
+
+	srv := &http.Server{
+		Handler:           app,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	var serveErr error
+	select {
+	case serveErr = <-errc:
+		stop()
+	case <-ctx.Done():
+		log.Info("shutting down")
+	}
+	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err = srv.Shutdown(shutCtx)
+	background.Wait()
+	return errors.Join(serveErr, err)
+}
+
+// healthChecks are what /healthz looks at beyond the database: the
+// snapshot job only logs its failures, and a full disk fails it too.
+func healthChecks(cfg config, log *slog.Logger) *health.Checker {
+	c := &health.Checker{Log: log}
+	if cfg.HealthBackupAge > 0 {
+		c.Checks = append(c.Checks, health.Backups(cfg.BackupDir, cfg.HealthBackupAge, time.Now()))
+	}
+	if cfg.HealthMinFree > 0 {
+		c.Checks = append(c.Checks, health.Disk(cfg.dbPath(), cfg.HealthMinFree, cfg.DataDir, cfg.BackupDir))
+	}
+	return c
+}
+
+// listen opens addr, a TCP host:port or unix:/path. A socket file left
+// behind by a crash is replaced. The socket is group-writable so a proxy in
+// another container sharing its folder can connect.
+func listen(addr string) (net.Listener, error) {
+	path, ok := strings.CutPrefix(addr, "unix:")
+	if !ok {
+		return net.Listen("tcp", addr)
+	}
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSocket != 0 {
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o660); err != nil { // #nosec G302 -- group-writable so a proxy in another container can connect
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}

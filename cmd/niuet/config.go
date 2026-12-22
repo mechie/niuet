@@ -3,13 +3,19 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/mechie/niuet/internal/backup"
 )
 
 const usage = `usage: niuet <command> [flags]
 
 commands (niuet <command> -h tells more):
+  serve        run the app: pages and the nightly snapshot (needs the environment below)
   migrate      apply pending migrations
   snapshot     write a verified snapshot to the backup folder and prune old ones
   sql [-json] [-db FILE] [-timeout D] QUERY
@@ -17,19 +23,38 @@ commands (niuet <command> -h tells more):
   restore [-force] FILE
                replace the database with a snapshot (app must be stopped;
                -force if the database is too broken to tell)
+  healthcheck  ask the running app's /healthz (the container's healthcheck)
   version      print the version
 
 environment:
   NIUET_DATA_DIR    database folder (default /data)
   NIUET_BACKUP_DIR  snapshot folder (default /backups)
+  NIUET_ADDR        listen address: unix:/path or host:port (default 127.0.0.1:8080;
+                    only loopback, unless NIUET_INSECURE_TCP is set)
+  NIUET_INSECURE_TCP  1 to allow a NIUET_ADDR beyond loopback, which lets anyone who
+                    can connect come in as any login
+  NIUET_ALLOWED_LOGINS  comma-separated Tailscale logins allowed in (default: none)
+  NIUET_SNAPSHOT_TIME  local time of the nightly snapshot (default 03:30)
+  NIUET_HEALTH_BACKUP_HOURS  report unhealthy when the newest snapshot is older (default 36;
+                    0: don't check)
+  NIUET_HEALTH_MIN_FREE_MB  report unhealthy when the data or backup folder's disk has less
+                    free, or no room for a snapshot (default 256; 0: don't check)
   NIUET_LOG_LEVEL   debug, info, warn or error (default info)
-  TZ                time zone snapshots' days are counted in (default UTC;
-                    their names are always in UTC)
+  TZ                time zone for snapshots, whose names are in UTC, and for devices
+                    that report none (default UTC)
 `
 
 type config struct {
 	DataDir, BackupDir string
+	Addr               string
+	AllowedLogins      []string
+	SnapshotHour       int
+	SnapshotMin        int
 	LogLevel           slog.Level
+	// What /healthz holds against: the newest snapshot's age and free
+	// disk space. 0: not checked.
+	HealthBackupAge time.Duration
+	HealthMinFree   uint64
 }
 
 func (c config) dbPath() string { return filepath.Join(c.DataDir, "niuet.db") }
@@ -44,9 +69,68 @@ func loadConfig(getenv func(string) string) (config, error) {
 	c := config{
 		DataDir:   get("NIUET_DATA_DIR", "/data"),
 		BackupDir: get("NIUET_BACKUP_DIR", "/backups"),
+		Addr:      get("NIUET_ADDR", "127.0.0.1:8080"),
+	}
+	hours, err := strconv.Atoi(get("NIUET_HEALTH_BACKUP_HOURS", "36"))
+	if err != nil || hours < 0 || hours > 8760 {
+		return c, fmt.Errorf("NIUET_HEALTH_BACKUP_HOURS: want a number of hours up to 8760 (a year), 0 to not check")
+	}
+	c.HealthBackupAge = time.Duration(hours) * time.Hour
+	mb, err := strconv.ParseUint(get("NIUET_HEALTH_MIN_FREE_MB", "256"), 10, 32)
+	if err != nil {
+		return c, fmt.Errorf("NIUET_HEALTH_MIN_FREE_MB: want a number of megabytes, 0 to not check")
+	}
+	c.HealthMinFree = mb << 20
+	c.AllowedLogins = list(getenv("NIUET_ALLOWED_LOGINS"))
+	if c.SnapshotHour, c.SnapshotMin, err = backup.ParseClock(get("NIUET_SNAPSHOT_TIME", "03:30")); err != nil {
+		return c, fmt.Errorf("NIUET_SNAPSHOT_TIME: %w", err)
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(get("NIUET_LOG_LEVEL", "info"))); err != nil {
 		return c, fmt.Errorf("NIUET_LOG_LEVEL: %w", err)
 	}
+	if path, ok := strings.CutPrefix(c.Addr, "unix:"); ok {
+		if !filepath.IsAbs(path) {
+			return c, fmt.Errorf("NIUET_ADDR: socket path %q must be absolute", path)
+		}
+	} else if _, _, err := net.SplitHostPort(c.Addr); err != nil {
+		return c, fmt.Errorf("NIUET_ADDR: %w", err)
+	}
+	insecure, err := strconv.ParseBool(get("NIUET_INSECURE_TCP", "false"))
+	if err != nil {
+		return c, fmt.Errorf("NIUET_INSECURE_TCP: want 1 or 0")
+	}
+	if exposedTCP(c.Addr) && !insecure {
+		return c, fmt.Errorf("NIUET_ADDR %s: other machines or containers could connect and sign in as any login; "+
+			"use unix:/path (the socket Serve proxies to) or a loopback address, or set NIUET_INSECURE_TCP=1", c.Addr)
+	}
 	return c, nil
+}
+
+func list(v string) []string {
+	var out []string
+	for l := range strings.SplitSeq(v, ",") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// exposedTCP reports whether addr is a TCP address other machines or
+// containers may reach: any host but a loopback one (an empty host is
+// every interface). The app trusts Tailscale-User-Login, so only Serve
+// may connect to it.
+func exposedTCP(addr string) bool {
+	if strings.HasPrefix(addr, "unix:") {
+		return false
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return true
+	}
+	if host == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
 }

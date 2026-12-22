@@ -1,0 +1,170 @@
+// Package web is the app's shell: who is asking, the layout and shared
+// components, the installable app, Settings and the history. Each section
+// (cooking, notes) plugs its pages into it as a Section and never needs
+// to know about another.
+package web
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+func init() {
+	// Go's own table lacks it, and a distroless image has no mime.types.
+	mime.AddExtensionType(".woff2", "font/woff2")
+}
+
+// Config is what the shell needs from the app.
+type Config struct {
+	House         *house.House
+	Sections      []Section
+	AllowedLogins []string
+	Log           *slog.Logger
+	Version       string
+	Now           func() time.Time // nil: time.Now
+	// Health returns the names of failing checks beyond the database's
+	// (backups, disk), for /healthz; nil: none.
+	Health func(context.Context) []string
+}
+
+// An App is the shell with its sections. Sections' handlers use it to
+// answer: Render, Fail, Toast, SeeOther and the rest.
+type App struct {
+	Config
+	messages *i18n.Bundle
+	pages    map[string]map[string]*template.Template // by locale, then page name
+	types    map[string]reflect.Type
+	tabs     []Tab
+	kinds    map[string]bool
+	handler  http.Handler
+}
+
+// New builds the app. It fails when two sections clash, or one's
+// templates don't parse.
+func New(cfg Config) (*App, error) {
+	a := &App{Config: cfg, kinds: map[string]bool{}, types: pageTypes(cfg.Sections)}
+	catalogs := []i18n.Catalog{Messages}
+	for _, s := range cfg.Sections {
+		catalogs = append(catalogs, s.Messages)
+		a.tabs = append(a.tabs, s.Tabs...)
+		for _, k := range s.Kinds {
+			a.kinds[k] = true
+		}
+	}
+	var err error
+	if a.messages, err = i18n.Merge(catalogs...); err != nil {
+		return nil, err
+	}
+	en := a.English()
+	for k := range a.kinds {
+		if !en.Has("act." + k) {
+			return nil, fmt.Errorf("web: no message act.%s for the history", k)
+		}
+	}
+	if a.pages, err = parsePages(a.messages, cfg.Sections); err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	a.routes(mux)
+	for _, s := range cfg.Sections {
+		if s.Routes != nil {
+			s.Routes(a, mux)
+		}
+	}
+	static, _ := fs.Sub(staticFS, "static")
+	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", staticFiles(static))))
+	mux.HandleFunc("/", a.NotFound)
+
+	// /healthz is served without identity (the container's healthcheck
+	// calls it directly); everything else requires an allowed Tailscale
+	// login and passes cross-origin protection.
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", a.healthz)
+	root.Handle("/", requireIdentity(cfg.Log, cfg.AllowedLogins,
+		http.NewCrossOriginProtection().Handler(compress(a.withUser(mux)))))
+	a.handler = logRequests(cfg.Log, securityHeaders(root))
+	return a, nil
+}
+
+// English writes in the default locale.
+func (a *App) English() *i18n.Printer { return a.messages.For(i18n.Default) }
+
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
+
+func (a *App) routes(mux Router) {
+	mux.HandleFunc("GET /{$}", a.home)
+	mux.HandleFunc("GET /manifest.webmanifest", a.manifest)
+	mux.HandleFunc("GET /sw.js", a.serviceWorker)
+	mux.HandleFunc("GET /offline", a.offline)
+	mux.HandleFunc("GET /settings", a.settings)
+	mux.HandleFunc("POST /settings", a.settingsSave)
+	mux.HandleFunc("GET /history", a.history)
+	mux.HandleFunc("POST /history/{id}/undo", a.undo)
+}
+
+// home is the first tab, once there is one.
+func (a *App) home(w http.ResponseWriter, r *http.Request) {
+	if len(a.tabs) > 0 {
+		SeeOther(w, r, a.tabs[0].Path)
+		return
+	}
+	a.Render(w, r, http.StatusOK, "home", &Page{})
+}
+
+// healthz answers "ok", or 503 and the names of the failing checks.
+// Anyone on the tailnet can call it, so why a check fails goes only to
+// the log.
+func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	var failing []string
+	var one int
+	if err := a.House.DB.QueryRowContext(ctx, `SELECT 1`).Scan(&one); err != nil {
+		a.Log.Error("healthz: database", "err", err)
+		failing = append(failing, "database")
+	}
+	if a.Health != nil {
+		failing = append(failing, a.Health(ctx)...)
+	}
+	if len(failing) > 0 {
+		http.Error(w, "unhealthy: "+strings.Join(failing, ", "), http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte("ok\n"))
+}
+
+// cacheStatic lets browsers keep static files for a day; they change only
+// with a new version.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *App) now() time.Time {
+	if a.Now != nil {
+		return a.Now()
+	}
+	return time.Now()
+}

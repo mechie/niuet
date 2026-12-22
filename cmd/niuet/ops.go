@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,4 +133,55 @@ the check that nothing has the database open, for one too broken to ask.
 	}
 	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
 	return nil
+}
+
+func healthcheck(ctx context.Context, cfg config) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	client := http.DefaultClient
+	host := "127.0.0.1"
+	if path, ok := strings.CutPrefix(cfg.Addr, "unix:"); ok {
+		client = &http.Client{Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return new(net.Dialer).DialContext(ctx, "unix", path)
+			},
+		}}
+		host = "niuet"
+	} else {
+		_, port, _ := net.SplitHostPort(cfg.Addr)
+		host = net.JoinHostPort(host, port)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		// The body names the failing checks; Docker keeps it in the
+		// container's health log. Why they fail is in the app's log.
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("healthz: %s: %s (the app's log says why)", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// optimize keeps the query planner's statistics fresh, at startup and
+// every day after.
+func optimize(ctx context.Context, d *sql.DB, log *slog.Logger) {
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		if err := db.Optimize(ctx, d); err != nil && ctx.Err() == nil {
+			log.Warn("refreshing the query planner's statistics", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -1,0 +1,46 @@
+package web
+
+import (
+	"html/template"
+	"io/fs"
+	"net/http"
+	"reflect"
+
+	"github.com/mechie/niuet/internal/i18n"
+)
+
+// A Section is a part of the app with its own data and pages.
+type Section struct {
+	// Name goes before its pages' names: Render finds its recipe.html as
+	// "cooking/recipe".
+	Name string
+	// Templates holds a *.html file per page, defining "content" and any
+	// block of the layout it changes. One whose name starts with _ holds
+	// what several of the section's pages share.
+	Templates fs.FS
+	// Pages is the type of each page's Data, nil for none. Render refuses
+	// another, and webtest.CheckPages holds the templates to it.
+	Pages    map[string]reflect.Type
+	Messages i18n.Catalog
+	Tabs     []Tab
+	// Kinds are the kinds of action it does. Each has a message act.KIND
+	// taking the action's subject ("Added %s"), which the toast and the
+	// history show.
+	Kinds []string
+	// Funcs are the section's own template functions; nil: none.
+	Funcs  func(*i18n.Printer) template.FuncMap
+	Routes func(*App, Router)
+}
+
+// A Tab is one of the places in the bottom bar.
+type Tab struct {
+	Path  string // where it goes, and what Page.Tab says when it's the current one
+	Label string // a message ID
+	Icon  string
+}
+
+// Router is what routes register on: an *http.ServeMux, or the list a
+// test reads.
+type Router interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}

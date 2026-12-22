@@ -43,6 +43,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	out := &output{Writer: stdout}
 	stdout = out
 	switch cmd {
+	case "serve":
+		err = serve(ctx, cfg, log)
+	case "healthcheck":
+		err = healthcheck(ctx, cfg)
 	case "migrate":
 		if err = noArgs("migrate", rest, stderr); err == nil {
 			err = migrate(ctx, cfg, log, stdout)

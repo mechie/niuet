@@ -2,4 +2,11 @@
 [default]
 extend-ignore-re = [
   "(?Rm)^.*//.*typos:ignore-line.*$", # a line misspelt on purpose
+  "U\\+[0-9A-F]+(-[0-9A-F]+)?", # unicode ranges
+]
+
+[files]
+extend-exclude = [
+  "messages_ca.go", # the Catalan catalogs
+  "*.svg",
 ]

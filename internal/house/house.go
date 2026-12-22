@@ -55,15 +55,13 @@ type By struct {
 // An Act is the action under way: the transaction its changes go in.
 type Act struct {
 	*sql.Tx
-	ID  int64
-	At  time.Time
-	By  By
-	sub string
+	ID int64
+	At time.Time
+	By By
+	// Kind and Subject are what the history calls it. Do's callback may
+	// set them when they're only known once the work is under way.
+	Kind, Subject string
 }
-
-// Subject names what the action is about, for the history, when it's only
-// known once the work is under way.
-func (a *Act) Subject(s string) { a.sub = s }
 
 // Do runs do as one action: everything it writes is saved together,
 // recorded under kind and subject, and undone together. It returns the
@@ -75,7 +73,7 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 		return 0, err
 	}
 	defer tx.Rollback()
-	a := &Act{Tx: tx, At: h.now().UTC(), By: by, sub: subject}
+	a := &Act{Tx: tx, At: h.now().UTC(), By: by, Kind: kind, Subject: subject}
 	res, err := tx.ExecContext(ctx, `INSERT INTO actions (user_id, grant_id, kind, subject, at) VALUES (nullif(?, 0), nullif(?, 0), ?, ?, ?)`,
 		by.User, by.Grant, kind, subject, db.Time(a.At))
 	if err != nil {
@@ -100,8 +98,8 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 	if !changed {
 		return 0, nil
 	}
-	if a.sub != subject {
-		if _, err := tx.ExecContext(ctx, `UPDATE actions SET subject = ? WHERE id = ?`, a.sub, a.ID); err != nil {
+	if a.Kind != kind || a.Subject != subject {
+		if _, err := tx.ExecContext(ctx, `UPDATE actions SET kind = ?, subject = ? WHERE id = ?`, a.Kind, a.Subject, a.ID); err != nil {
 			return 0, err
 		}
 	}

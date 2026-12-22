@@ -1,0 +1,60 @@
+package webtest
+
+import (
+	"html/template"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// CheckPages would pass on anything if the walk stopped short: these are
+// the places a wrong field can hide.
+func TestPageErrors(t *testing.T) {
+	t.Parallel()
+	type row struct{ Name string }
+	type data struct {
+		Rows []row
+		By   map[string]row
+		One  *row
+	}
+	has := func(id string) bool { return id == "yes" || id == "eggs.other" }
+	funcs := template.FuncMap{"t": func(string) string { return "" }, "tn": func(string, int) string { return "" }, "first": func(rs []row) row { return rs[0] }}
+	for body, bad := range map[string]string{
+		`{{.Data.One.Name}}{{range .Data.Rows}}{{.Name}}{{end}}{{$.Title}}`: "",
+		`{{.Data.Nope}}`:                                                     "Nope",
+		`{{range .Data.Rows}}{{.Nope}}{{end}}`:                               "Nope",
+		`{{range $i, $r := .Data.Rows}}{{$r.Nope}}{{end}}`:                   "Nope",
+		`{{range .Data.By}}{{.Nope}}{{end}}`:                                 "Nope",
+		`{{with .Data.One}}{{.Nope}}{{end}}`:                                 "Nope",
+		`{{with .Data.One}}{{else}}{{.Nope}}{{end}}`:                         "Nope",
+		`{{if .Data.One}}{{else}}{{.Nope}}{{end}}`:                           "Nope",
+		`{{(index .Data.Rows 0).Nope}}`:                                      "Nope",
+		`{{(first .Data.Rows).Nope}}`:                                        "Nope",
+		`{{$x := .Data.One}}{{$x.Nope}}`:                                     "Nope",
+		`{{define "part"}}{{.Nope}}{{end}}{{template "part" .Data.One}}`:     "Nope",
+		`{{define "loop"}}{{template "loop" .}}{{end}}{{template "loop" .}}`: "",
+		`{{t "yes"}}{{tn "eggs" 1}}`:                                         "",
+		`{{if .Data.One}}{{t "nope"}}{{end}}`:                                "no message nope",
+		`{{$x := t "nope"}}`:                                                 "no message nope",
+		`{{tn "yes" 2}}`:                                                     "no plural message yes",
+	} {
+		set := template.Must(template.New("layout").Funcs(funcs).Parse(body))
+		errs := strings.Join(pageErrors(set, funcs, reflect.TypeFor[data](), has), "; ")
+		if (errs == "") != (bad == "") || !strings.Contains(errs, bad) {
+			t.Errorf("%s: %q, want %q", body, errs, bad)
+		}
+	}
+	set := template.Must(template.New("layout").Parse(`{{.Data}}`))
+	if errs := pageErrors(set, nil, nil, has); len(errs) != 1 {
+		t.Errorf("Data on a page with none: %q", errs)
+	}
+}
+
+func TestCheckPagesShell(t *testing.T) {
+	t.Parallel()
+	c := New(t)
+	if len(c.App.Pages()) == 0 {
+		t.Fatal("no pages")
+	}
+	CheckPages(t, c.App)
+}
