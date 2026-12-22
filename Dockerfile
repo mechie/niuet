@@ -11,8 +11,9 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/niuet ./cmd/niuet
 # Mount points owned by the runtime user, so a new named volume mounted on
-# /data or /run/niuet (the socket's folder) inherits that ownership.
-RUN mkdir -p /out/data /out/backups /out/run/niuet
+# /data, /run/niuet or /run/niuet-mcp (the sockets' folders) inherits that
+# ownership.
+RUN mkdir -p /out/data /out/backups /out/run/niuet /out/run/niuet-mcp
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/niuet /usr/local/bin/niuet

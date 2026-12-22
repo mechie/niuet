@@ -1,5 +1,5 @@
 # For assistants to connect (docs/self-hosting.md), on top of
-# compose.example.yml: docker compose -f compose.yml -f compose.mcp.yml.
+# compose.example.yml: COMPOSE_FILE names both, for every command.
 #
 # A second sidecar, niuet-mcp-ts, is its own node with Tailscale Funnel
 # on, publishing to the internet a second socket on which Niuet serves

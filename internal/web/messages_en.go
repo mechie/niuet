@@ -56,6 +56,7 @@ var en = map[string]string{
 	"connect.settings":        "Claude",
 	"connect.address":         "Connector address",
 	"connect.copy":            "Copy the address",
+	"connect.copy_failed":     "Your browser didn't let Niuet copy it. The address is selected: copy it by hand.",
 	"connect.how":             "Add this address to Claude as a custom connector, from a device that can open Niuet.",
 	"connect.since":           "Connected %s",
 	"connect.used":            "last used %s",

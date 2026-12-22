@@ -7,15 +7,17 @@ set -eu
 
 image=${1:?usage: sh deploy/smoke.sh IMAGE}
 name=niuet-smoke-$$
-vols="-v $name-data:/data -v $name-backups:/backups -v $name-run:/run/niuet"
+vols="-v $name-data:/data -v $name-backups:/backups -v $name-run:/run/niuet -v $name-mcp:/run/niuet-mcp"
 # As compose.example.yml runs it.
 flags="--network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --memory 128m"
 copy=$(mktemp)
+# As compose.mcp.example.yml sets it.
+mcp="-e NIUET_MCP_ADDR=unix:/run/niuet-mcp/mcp.sock -e NIUET_MCP_URL=https://niuet-mcp.example.ts.net -e NIUET_APP_URL=https://niuet.example.ts.net"
 migrations=$(ls "$(dirname "$0")/../internal/db/migrations" | grep -c '\.sql$')
 
 cleanup() {
 	docker rm -f "$name" >/dev/null 2>&1 || true
-	docker volume rm "$name-data" "$name-backups" "$name-run" >/dev/null 2>&1 || true
+	docker volume rm "$name-data" "$name-backups" "$name-run" "$name-mcp" >/dev/null 2>&1 || true
 	rm -f "$copy"
 }
 trap cleanup EXIT
@@ -37,8 +39,8 @@ healthy() {
 	done
 }
 
-# shellcheck disable=SC2086 # $vols and $flags are several flags
-docker run -d --name "$name" $vols $flags -e NIUET_ALLOWED_LOGINS=smoke@example.com -e TZ=Europe/Madrid "$image" >/dev/null
+# shellcheck disable=SC2086 # $vols, $flags and $mcp are several flags
+docker run -d --name "$name" $vols $flags $mcp -e NIUET_ALLOWED_LOGINS=smoke@example.com -e TZ=Europe/Madrid "$image" >/dev/null
 healthy
 echo "smoke: healthy"
 

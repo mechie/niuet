@@ -39,7 +39,8 @@
     </div>
     {{end}}
   </div>
-  {{if .URL}}<p class="meta hint">{{t "connect.how"}}</p>{{end}}
+  {{if .URL}}<p class="meta hint" role="alert" data-copy-failed="connect-url" hidden>{{t "connect.copy_failed"}}</p>
+  <p class="meta hint">{{t "connect.how"}}</p>{{end}}
 </section>
 {{end}}
 <section class="group">
