@@ -183,7 +183,11 @@ func startApp(t *testing.T, c config) *app {
 		}
 	}
 	if c.seed {
-		demo, err := demoHouse()
+		seed := demoHouse
+		if c.long {
+			seed = longHouse
+		}
+		demo, err := seed()
 		if err != nil {
 			t.Fatalf("seeding: %v", err)
 		}
@@ -250,29 +254,34 @@ func startApp(t *testing.T, c config) *app {
 }
 
 // demoHouse seeds the demo house once per run, in a data folder each app
-// that starts with it copies.
-var demoHouse = sync.OnceValues(func() (string, error) {
-	dir := filepath.Join(scratch, "demo")
+// that starts with it copies; longHouse, the one whose every text is long.
+var (
+	demoHouse = sync.OnceValues(func() (string, error) { return seedHouse("demo") })
+	longHouse = sync.OnceValues(func() (string, error) { return seedHouse("long", "-long") })
+)
+
+func seedHouse(name string, args ...string) (string, error) {
+	dir := filepath.Join(scratch, name)
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return "", err
 	}
-	if out, err := exec.Command(demoBinary, "-db", filepath.Join(dir, "niuet.db"), "-login", login).CombinedOutput(); err != nil {
+	if out, err := exec.Command(demoBinary, append(args, "-db", filepath.Join(dir, "niuet.db"), "-login", login)...).CombinedOutput(); err != nil {
 		return "", fmt.Errorf("%v\n%s", err, out)
 	}
 	return dir, nil
-})
+}
 
 // proxy returns the URL of a proxy in front of the app that signs
-// requests in as login, and drops them while away, which returns true for
-// each that's to be dropped.
-func (a *app) proxy(t *testing.T, login string, away func(path string) bool) string {
+// requests in as login, called name, and drops them while away, which
+// returns true for each that's to be dropped.
+func (a *app) proxy(t *testing.T, login, name string, away func(path string) bool) string {
 	t.Helper()
 	target := &url.URL{Scheme: "http", Host: "app"}
 	rp := &httputil.ReverseProxy{Transport: a.transport, Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(target)
 		r.Out.Host = r.In.Host
 		r.Out.Header.Set("Tailscale-User-Login", login)
-		r.Out.Header.Set("Tailscale-User-Name", "E2E Tester")
+		r.Out.Header.Set("Tailscale-User-Name", name)
 		// The tests read English text, whatever the machine's locale.
 		r.Out.Header.Set("Accept-Language", "en")
 	}}
@@ -324,11 +333,16 @@ type config struct {
 	serverTZ, browserTZ string
 	noJS                bool
 	seed                bool  // start with the demo house (internal/demo)
+	long                bool  // whose every name, title and text is long
 	width, height       int64 // the screen, in CSS pixels; 0: the default phone
 }
 
 // seeded starts the app with the demo house.
 func seeded(c *config) { c.seed = true }
+
+// seededLong starts it with the demo house where every name, title and
+// text is long, the signed-in person's name too.
+func seededLong(c *config) { c.seed, c.long = true, true }
 
 type option func(*config)
 
@@ -370,7 +384,11 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
 	s := &session{t: t, ctx: ctx, app: a, c: c, login: login}
-	s.base = a.proxy(t, login, s.drop)
+	name := "E2E Tester"
+	if c.long {
+		name = "Maximiliana Extraordinarily-Unforgettable of the Northern Mountains"
+	}
+	s.base = a.proxy(t, login, name, s.drop)
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 		if _, err := cdp.Call(ctx, tg, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
 			Width: c.width, Height: c.height, DeviceScaleFactor: 2.625, Mobile: true,

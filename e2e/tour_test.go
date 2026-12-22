@@ -61,6 +61,7 @@ type tourSetup struct {
 	mobile        bool
 	dark          bool
 	locale        string
+	long          bool // on the house whose every text is long
 }
 
 // tour is one setup's run: where its screenshots and findings go.
@@ -96,6 +97,10 @@ func TestTourSmallPhone(t *testing.T) {
 	tourIn(t, tourSetup{name: "small-phone-ca", width: 320, height: 640, mobile: true, locale: "ca"})
 }
 
+func TestTourSmallPhoneLong(t *testing.T) {
+	tourIn(t, tourSetup{name: "small-phone-long-en", width: 320, height: 640, mobile: true, locale: "en", long: true})
+}
+
 func TestTourDesktop(t *testing.T) {
 	tourIn(t, tourSetup{name: "desktop-en", width: 1280, height: 800, locale: "en"})
 }
@@ -105,7 +110,11 @@ var tourFindings report
 
 func tourIn(t *testing.T, setup tourSetup) {
 	shots := os.Getenv("NIUET_QA_SHOTS")
-	s := start(t, seeded)
+	house := seeded
+	if setup.long {
+		house = seededLong
+	}
+	s := start(t, house)
 	if shots != "" {
 		t.Cleanup(func() {
 			if err := tourFindings.save(filepath.Join(shots, "report.txt")); err != nil {
@@ -416,12 +425,13 @@ var tourScript = `(root => {
 
 // spillsIn lists text inside root that sticks out of the sides of the box
 // it sits in (the nearest element with a border, background or shadow),
-// as a word too long for a chip. Text an overflow rule clips or scrolls
-// is meant to.
+// as a word too long for a chip, or cut off by a card. Text that scrolls,
+// ends in an ellipsis or is only for screen readers is meant to.
 var spillsIn = `(root => {
 	const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
 	const name = el => (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
 	const boxed = cs => parseFloat(cs.borderLeftWidth) > 0 || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || cs.boxShadow !== "none";
+	const meant = cs => ["auto", "scroll"].includes(cs.overflowX) || cs.textOverflow === "ellipsis" || cs.clipPath === "inset(50%)";
 	const spills = [];
 	const range = document.createRange();
 	for (const el of root.querySelectorAll("*")) {
@@ -429,7 +439,7 @@ var spillsIn = `(root => {
 		if (!texts.length || el.closest("svg") || !visible(el)) continue;
 		let box = el, cs = getComputedStyle(el);
 		while (box !== document.body && cs.overflowX === "visible" && !boxed(cs)) cs = getComputedStyle(box = box.parentElement);
-		if (box === document.body || cs.overflowX !== "visible") continue;
+		if (box === document.body || meant(cs)) continue;
 		const b = box.getBoundingClientRect();
 		const left = b.left + parseFloat(cs.borderLeftWidth), right = b.right - parseFloat(cs.borderRightWidth);
 		let over = 0;

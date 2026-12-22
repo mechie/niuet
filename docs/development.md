@@ -127,6 +127,8 @@ sends later what couldn't be sent, and `sw.js` is the service worker.
 `cd e2e && go test -run TestUnits .` runs just those.
 
 To look at it, run `make demo`, or `make qa` and read the screenshots.
+One of the tour's setups, and `make demo LONG=1`, have every name and text
+long (`demo.Lengthen`): a new text column joins its `longColumns`.
 The tour finds pages by following links on the demo house, and fails on a
 route no link leads to: a feature adds data that shows it to
 `internal/demo`, and a line to `features` in its test. Where the browser

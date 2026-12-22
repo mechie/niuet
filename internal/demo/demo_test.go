@@ -119,3 +119,76 @@ func TestSeedAsPartner(t *testing.T) {
 		t.Errorf("people after a refused seed: %v (%v), want none", users, err)
 	}
 }
+
+func TestLengthen(t *testing.T) {
+	t.Parallel()
+	h := &house.House{DB: dbtest.Migrated(t)}
+	if err := demo.Seed(t.Context(), h, &photos.Files{Dir: t.TempDir()}, "alex@example.com", now); err != nil {
+		t.Fatal(err)
+	}
+	logged := count(t, h, `SELECT count(*) FROM change_log`)
+	if err := demo.Lengthen(t.Context(), h.DB); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, h, `SELECT count(*) FROM change_log`); n != logged {
+		t.Errorf("the log went from %d changes to %d", logged, n)
+	}
+	if n := count(t, h, `SELECT count(*) FROM current_action`); n != 0 {
+		t.Error("it left an action open")
+	}
+	for name, short := range map[string]string{
+		"recipe titles":  `SELECT count(*) FROM cooking_recipes WHERE length(title) < 110`,
+		"steps":          `SELECT count(*) FROM cooking_revisions, json_each(steps) WHERE length(value) < 290`,
+		"list items":     `SELECT count(*) FROM lists_items WHERE length(text) < 150`,
+		"links it broke": `SELECT count(*) FROM cooking_recipes WHERE source LIKE 'https://% %'`,
+	} {
+		if n := count(t, h, short); n != 0 {
+			t.Errorf("%s: %d", name, n)
+		}
+	}
+	// Every text column people write in is on its list: the ones it
+	// leaves say what they are.
+	left := map[string]bool{
+		"cooking_ingredients.amount": true, // read as a number
+		"cooking_ingredients.unit":   true, // codes from here on
+		"cooking_recipes.status":     true, "cooking_recipes.dish_vessel": true, "cooking_recipes.dish_food": true,
+		"cooking_recipes.dish_colour": true, "cooking_recipes.dish_toppings": true,
+		"cooking_tags.kind": true, "cooking_tastes.strength": true, "cooking_stock.tier": true, "notes_notes.colour": true,
+		"cooking_photos.file": true, "notes_photos.file": true, // names of files
+		"cooking_revisions.created_at": true, "cooking_cooks.cooked_on": true, "cooking_cooks.created_at": true, // times
+		"cooking_recipe_notes.created_at": true, "cooking_photos.created_at": true, "lists_items.ticked_at": true,
+		"notes_versions.created_at": true, "notes_photos.created_at": true,
+	}
+	for _, table := range db.Audited() {
+		rows, err := h.DB.QueryContext(t.Context(), `SELECT name FROM pragma_table_info(?) WHERE type = 'TEXT'`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var column string
+			if err := rows.Scan(&column); err != nil {
+				t.Fatal(err)
+			}
+			if left[table+"."+column] || column == "folded" { // of a name, only to find it by
+				continue
+			}
+			var got bool
+			if err := h.DB.QueryRowContext(t.Context(), `SELECT count(*) > 0 FROM `+table+` WHERE `+column+` LIKE '%Extraordinarily%' OR `+column+` LIKE '% with the E%'`).Scan(&got); err != nil || !got {
+				t.Errorf("%s.%s isn't long: list it in longColumns, or here (%v)", table, column, err)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func count(t *testing.T, h *house.House, query string) int {
+	t.Helper()
+	var n int
+	if err := h.DB.QueryRowContext(t.Context(), query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
