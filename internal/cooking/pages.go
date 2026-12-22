@@ -111,7 +111,7 @@ type recipeRow struct {
 }
 
 // within finds a time in a search: "chicken, 15 minutes".
-var within = regexp.MustCompile(`(?i)\b(\d{1,4}) ?(?:min(?:s|ut[eo]?s)?)\b`)
+var within = regexp.MustCompile(`(?i)\b(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b`)
 
 // Typed is the Query for what someone types in the search box: words,
 // and a time it should take at most.
