@@ -22,6 +22,8 @@ Beyond Go's standard library:
   the browser tests' own module (`e2e/`): they drive Chrome without Node.
   The pages' accessibility is checked by a copy of
   [axe-core](https://github.com/dequelabs/axe-core).
+- `golang.org/x/text`: takes the accents off words, so that searching for
+  "carbasso" finds "carbassó".
 
 The interface's typeface is [Figtree](https://github.com/erikdkennedy/figtree),
 under the SIL Open Font License (`internal/web/static/fonts/OFL.txt`).

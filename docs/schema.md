@@ -29,3 +29,33 @@ SELECT a.at, u.display_name, a.kind, a.subject
 FROM actions a LEFT JOIN users u ON u.id = a.user_id
 ORDER BY a.id DESC LIMIT 20;
 ```
+
+## Cooking
+
+| Table | Holds |
+| --- | --- |
+| `cooking_recipes` | a recipe; its `id` is its number ("R4"), never given out twice. Its title, status, source, and the words its drawing is made from (`dish_*`) |
+| `cooking_tags` | a recipe's tags, each of a kind |
+| `cooking_revisions` | every version of a recipe: what it makes, its times, steps (a JSON array) and tips, who wrote it and why. The current one has the highest `number` |
+| `cooking_ingredients` | a version's ingredients. `amount` is as written; `low`, `high` and `unit` are what it says, when it's a number |
+| `cooking_cooks` | one time someone made a recipe, from the exact version they used |
+| `cooking_cook_people` | who cooked it |
+| `cooking_ratings` | what each person thought of a cook, from 1 to 10: half stars, so 7 is ★3.5 |
+| `cooking_recipe_notes` | comments on a recipe that aren't about one cook |
+
+A version is never edited: a change adds one, whose `previous_id` is the
+one before, and going back to an old one adds a copy of it, whose
+`restores_id` says which.
+
+Units are codes (`internal/cooking/amount`), which the interface
+translates; what people write stays as they wrote it.
+
+```sql
+-- How each version of recipe 4 went
+SELECT v.number, v.reason, c.cooked_on, u.display_name, g.score / 2.0 AS stars
+FROM cooking_revisions v
+LEFT JOIN cooking_cooks c ON c.revision_id = v.id
+LEFT JOIN cooking_ratings g ON g.cook_id = c.id
+LEFT JOIN users u ON u.id = g.user_id
+WHERE v.recipe_id = 4 ORDER BY v.number, c.cooked_on;
+```

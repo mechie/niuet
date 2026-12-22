@@ -14,6 +14,35 @@ var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 // features is what the demo house must show: each query finds something.
 var features = map[string]string{
 	"two people": `SELECT count(*) = 2 FROM users`,
+
+	"recipe of each status":              `SELECT count(DISTINCT status) = 4 FROM cooking_recipes`,
+	"recipe with no drawing":             `SELECT count(*) > 0 FROM cooking_recipes WHERE dish_vessel IS NULL`,
+	"drawing in each dish":               `SELECT count(DISTINCT dish_vessel) = 5 FROM cooking_recipes`,
+	"drawing of each food":               `SELECT count(DISTINCT dish_food) = 6 FROM cooking_recipes`,
+	"source that is a link":              `SELECT count(*) > 0 FROM cooking_recipes WHERE source LIKE 'https://%'`,
+	"source in words":                    `SELECT count(*) > 0 FROM cooking_recipes WHERE source <> '' AND source NOT LIKE 'https://%'`,
+	"tag of each kind":                   `SELECT count(DISTINCT kind) = 5 FROM cooking_tags`,
+	"recipe with just a title":           `SELECT count(*) > 0 FROM cooking_revisions v WHERE steps = '[]' AND NOT EXISTS (SELECT 1 FROM cooking_ingredients WHERE revision_id = v.id)`,
+	"yield in servings":                  `SELECT count(*) > 0 FROM cooking_revisions WHERE yield_low > 0 AND yield_unit = ''`,
+	"yield of something else":            `SELECT count(*) > 0 FROM cooking_revisions WHERE yield_unit <> ''`,
+	"yield that's a range":               `SELECT count(*) > 0 FROM cooking_revisions WHERE yield_high > 0`,
+	"version that restored another":      `SELECT count(*) > 0 FROM cooking_revisions WHERE restores_id > 0`,
+	"reason for a change":                `SELECT count(*) > 0 FROM cooking_revisions WHERE reason <> ''`,
+	"recipe with cups, grams and a dash": `SELECT count(*) > 0 FROM (SELECT 1 FROM cooking_ingredients WHERE unit IN ('cup', 'g', 'dash') GROUP BY revision_id HAVING count(DISTINCT unit) = 3)`,
+	"amount in words":                    `SELECT count(*) > 0 FROM cooking_ingredients WHERE amount <> '' AND low IS NULL`,
+	"amount that's a range":              `SELECT count(*) > 0 FROM cooking_ingredients WHERE high > 0`,
+	"amount that doesn't scale":          `SELECT count(*) > 0 FROM cooking_ingredients WHERE why_fixed <> ''`,
+	"optional ingredient":                `SELECT count(*) > 0 FROM cooking_ingredients WHERE optional`,
+	"groups of ingredients":              `SELECT count(DISTINCT section) > 1 FROM cooking_ingredients WHERE section <> ''`,
+	"temperature in a step":              `SELECT count(*) > 0 FROM cooking_revisions WHERE steps LIKE '%°%'`,
+	"cook of an older version":           `SELECT count(*) > 0 FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id WHERE EXISTS (SELECT 1 FROM cooking_revisions WHERE previous_id = v.id)`,
+	"cook by both":                       `SELECT count(*) > 0 FROM (SELECT 1 FROM cooking_cook_people GROUP BY cook_id HAVING count(*) = 2)`,
+	"cook with changes":                  `SELECT count(*) > 0 FROM cooking_cooks WHERE changes <> ''`,
+	"cook in some month":                 `SELECT count(*) > 0 FROM cooking_cooks WHERE length(cooked_on) = 7`,
+	"cook nobody rated":                  `SELECT count(*) > 0 FROM cooking_cooks WHERE id NOT IN (SELECT cook_id FROM cooking_ratings)`,
+	"half star":                          `SELECT count(*) > 0 FROM cooking_ratings WHERE score % 2 = 1`,
+	"rating nobody is named for":         `SELECT count(*) > 0 FROM cooking_ratings WHERE user_id IS NULL`,
+	"note on a recipe":                   `SELECT count(*) > 0 FROM cooking_recipe_notes`,
 }
 
 func TestSeed(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/house"
 )
 
@@ -36,7 +37,10 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 	} else if len(users) > 0 {
 		return errors.New("the house already has people in it; seed an empty database")
 	}
-	sd := &seeder{ctx: ctx, h: h, now: now}
+	// What it adds was added over the last weeks, in the order run has it.
+	at := now.AddDate(0, 0, -40)
+	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(6 * time.Hour); return at }}
+	sd := &seeder{ctx: ctx, h: past, cooking: &cooking.Store{House: past}, now: now}
 	sd.run(login)
 	return sd.err
 }
@@ -46,6 +50,7 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 type seeder struct {
 	ctx       context.Context
 	h         *house.House
+	cooking   *cooking.Store
 	now       time.Time
 	err       error
 	alex, sam house.User
@@ -54,6 +59,7 @@ type seeder struct {
 func (sd *seeder) run(login string) {
 	sd.alex = sd.person(login, "Alex")
 	sd.sam = sd.person(Partner, "Sam")
+	sd.recipes()
 }
 
 func (sd *seeder) person(login, name string) house.User {
