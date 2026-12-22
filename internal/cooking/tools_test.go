@@ -306,7 +306,7 @@ https://niuet.example.ts.net/cooking/r/1-lentil-stew
 Action 2: undo_action takes it back.`)
 	for _, version := range []string{`"version": 1, `, ""} {
 		a.says("log_cook", `{"recipe": 1, `+version+`"date": "2026-02-10", "by": ["me", "Sam", "Alex"], "changes": "Less salt", "notes": "Lovely"}`,
-			"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.\nThis call changed nothing.")
+			"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.\nThis call changed nothing. To change that cook, such as its stars, they open https://niuet.example.ts.net/cooking/cooks/1")
 	}
 	a.s.House.Now = func() time.Time { return time.Date(2026, 2, 20, 23, 0, 0, 0, time.UTC) }
 	if out := a.call("log_cook", `{"recipe": 1}`); !strings.Contains(out, "for Alex: 2026-02-20, version 1, by Alex\n") || strings.Contains(out, "status") {
