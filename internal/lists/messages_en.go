@@ -8,6 +8,7 @@ var en = map[string]string{
 	"act.list.delete":    "Deleted the list %s",
 	"act.list.clear":     "Cleared what was ticked on %s",
 	"act.item.add":       "Added %s",
+	"act.item.put":       "Added %s",
 	"act.item.tick":      "Ticked %s",
 	"act.item.untick":    "Unticked %s",
 	"act.item.edit":      "Changed %s",

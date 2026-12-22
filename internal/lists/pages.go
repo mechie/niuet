@@ -31,9 +31,10 @@ func Section() web.Section {
 		Messages: Messages,
 		Kinds: []string{
 			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear",
-			"item.add", "item.tick", "item.untick", "item.edit", "item.move", "item.remove", "lists.update",
+			"item.add", "item.put", "item.tick", "item.untick", "item.edit", "item.move", "item.remove", "lists.update",
 		},
 		Quiet:        []string{"item.tick", "item.untick"},
+		Shopping:     Shopping,
 		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
@@ -69,6 +70,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("POST /lists/{list}/delete", p.act((*Store).Delete, home))
 	mux.HandleFunc("POST /lists/{list}/clear", p.act((*Store).Clear, ""))
 	mux.HandleFunc("POST /lists/{list}/items", p.add)
+	mux.HandleFunc("POST /lists/{list}/put", p.put)
 	mux.HandleFunc("GET /lists/{list}/items/{item}", p.itemForm)
 	mux.HandleFunc("POST /lists/{list}/items/{item}", p.itemSave)
 	mux.HandleFunc("POST /lists/{list}/items/{item}/tick", p.tick)
@@ -248,6 +250,19 @@ func (s *pages) add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.SeeOther(w, r, listURL(id)+"#add")
+}
+
+// put is add for a thing another section names. Its toast says where it
+// went, since the page it goes back to doesn't show the list.
+func (s *pages) put(w http.ResponseWriter, r *http.Request) {
+	id, _ := ids(r)
+	action, err := s.PutItem(r.Context(), s.By(r), id, r.PostForm.Get("text"))
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	s.Did(w, r, action)
+	web.Redirect(w, r, listURL(id))
 }
 
 // tick ticks an item off or puts it back; a phone that waited for signal

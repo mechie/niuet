@@ -123,6 +123,18 @@ two changes came first. "Ago" is off by the seconds a request takes, which
 only matters if someone changed the same item twice within them, shows at
 once and is one tap to put right.
 
+### What ran out can go on a list (2026-12-22)
+Saying that something is out is when someone thinks of buying it. The
+toast and the thing itself offer a list to put it on, in one tap, or say
+which it's on already. It's an offer: the kitchen and the lists stay
+separate, so ticking "Rice" off a list says nothing about the kitchen.
+- **Which list**: the one the last such thing is on now. Moving one to the
+  right list teaches it, without a setting or a question on every tap. At
+  first it's the oldest list.
+- The kitchen and the lists still don't know each other: a section can say
+  which of its actions mean that something ran out, another where the
+  shopping goes (`web.Shopping`), and the shell connects them.
+
 ### Notes keep every version (2026-12-22)
 As recipes do, and for the same reasons; the assistant that changes one
 says which version it read. The title is part of a version, unlike a

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -42,6 +43,12 @@ type Section struct {
 	// Quiet are those of them the history leaves out when someone does
 	// them in the app, where they'd bury the rest.
 	Quiet []string
+	// RunsOut are those of them that say their subject has run out: the
+	// toast offers to put it where Shopping says.
+	RunsOut []string
+	// Shopping tells the others where to put what the house has run out
+	// of; nil: it has nowhere. One section can.
+	Shopping func(context.Context, *house.House) (Shopping, error)
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)
@@ -52,6 +59,16 @@ type Section struct {
 	Tools func(*house.House, Caller) []mcp.Tool
 	// Instructions tell an assistant when to use them.
 	Instructions string
+}
+
+// Shopping is where what the house has run out of can go.
+type Shopping struct {
+	// To is the list to put it on, by its name. Its URL takes a form with
+	// the thing's name in the field "text", and "back"; "": there's none.
+	To Link
+	// On is the list a thing is on already, still to get; the zero Link:
+	// none.
+	On func(thing string) Link
 }
 
 // A Tab is one of the places in the bottom bar.

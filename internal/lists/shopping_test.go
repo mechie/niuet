@@ -1,0 +1,73 @@
+package lists
+
+import (
+	"net/url"
+	"testing"
+
+	"github.com/mechie/niuet/internal/web"
+	"github.com/mechie/niuet/internal/web/webtest"
+)
+
+func TestShopping(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	where := func() web.Shopping {
+		t.Helper()
+		s, err := b.App.Shopping(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	goesTo := func(when, list, at string) {
+		t.Helper()
+		if s := where(); s.To != (web.Link{URL: at, Label: list}) {
+			t.Errorf("%s: it goes to %+v, want %s at %s", when, s.To, list, at)
+		}
+	}
+	put := func(list, thing string) {
+		t.Helper()
+		b.Post("/lists/"+list+"/put", url.Values{"text": {thing}, "back": {"/lists/archived"}}).To("/lists/archived")
+	}
+	goesTo("without lists", "", "")
+	if on := where().On("Eggs"); on.URL != "" {
+		t.Errorf("eggs are on %v", on)
+	}
+	for _, name := range []string{"DIY", "Market", "Pharmacy"} {
+		b.Post("/lists/new", url.Values{"name": {name}})
+	}
+	goesTo("at first", "DIY", "/lists/1/put")
+	b.Post("/lists/2/items", url.Values{"text": {"Eggs"}})
+	goesTo("after something that didn't run out", "DIY", "/lists/1/put")
+
+	put("1", "Rice")
+	b.Get("/lists/archived").Has("Added Rice (DIY)")
+	b.Post("/lists/1/items/2", url.Values{"text": {"Rice"}, "list": {"2"}})
+	goesTo("once it's moved", "Market", "/lists/2/put")
+	put("3", "Soap")
+	goesTo("after the next", "Pharmacy", "/lists/3/put")
+	b.Post("/lists/3/items/3/remove", nil)
+	goesTo("once it's off the list", "Pharmacy", "/lists/3/put")
+	put("1", "Salt")
+	b.Post("/history/9/undo", nil)
+	b.Get("/history").Has("Undone: Added Salt")
+	goesTo("once it's undone", "Pharmacy", "/lists/3/put")
+	b.Post("/lists/3/archive", nil)
+	goesTo("once its list is archived", "DIY", "/lists/1/put")
+
+	for thing, list := range map[string]string{"eggs": "/lists/2", "Rice": "/lists/2", "Salt": "", "Soap": ""} {
+		if on := where().On(thing); on.URL != list {
+			t.Errorf("%s: on %v, want %q", thing, on, list)
+		}
+	}
+	b.Post("/lists/2/items/1/tick", url.Values{"on": {"yes"}})
+	b.Post("/lists/3/unarchive", nil)
+	b.Post("/lists/3/items", url.Values{"text": {"Plasters"}})
+	b.Post("/lists/3/archive", nil)
+	for _, thing := range []string{"Eggs", "Plasters"} { // ticked; on an archived list
+		if on := where().On(thing); on.URL != "" {
+			t.Errorf("%s: on %v", thing, on)
+		}
+	}
+	b.Post("/lists/9/put", url.Values{"text": {"Eggs"}}).OK(404)
+}

@@ -12,6 +12,9 @@ var ca = map[string]string{
 	"action.retry":  "Torna-ho a provar",
 	"action.save":   "Desa",
 
+	"shopping.add": "Afegeix a %s",
+	"shopping.on":  "Ja és a %s",
+
 	"date.today":     "Avui",
 	"date.yesterday": "Ahir",
 

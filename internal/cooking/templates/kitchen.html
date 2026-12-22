@@ -17,6 +17,10 @@
           <input type="hidden" name="was" value="{{.Name}}">{{if .Who}}<input type="hidden" name="who" value="{{.Who}}">{{end}}
           <div class="seg">{{range .Choices}}<button name="{{$row.Field}}" value="{{.Value}}" aria-pressed="{{.On}}">{{.Label}}</button>{{end}}</div>
         </form>{{end}}
+        {{if .Put.URL}}<form method="post" action="{{.Put.URL}}">
+          <input type="hidden" name="text" value="{{.Name}}"><input type="hidden" name="back" value="{{.URL}}">
+          <button class="wide" data-hook="put">{{icon "lists"}}{{t "shopping.add" .Put.Label}}</button>
+        </form>{{else if .On.URL}}<a class="button wide" href="{{.On.URL}}">{{icon "lists"}}{{t "shopping.on" .On.Label}}</a>{{end}}
         <div class="pair">
           {{if .Stock}}<form method="post" action="{{.URL}}">
             <input type="hidden" name="was" value="{{.Name}}">

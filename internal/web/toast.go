@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/mechie/niuet/internal/house"
@@ -16,7 +17,9 @@ import (
 // notice at the top of the page.
 type toast struct {
 	Text   string
-	Action int64 // what Undo undoes
+	Action int64  // what Undo undoes
+	Thing  string // what ran out, to put on To; "": nothing did
+	To     Link
 }
 
 const toastCookie = "toast"
@@ -81,7 +84,16 @@ func (a *App) takeToast(w http.ResponseWriter, r *http.Request) *toast {
 	if id < 1 || text == "" {
 		return nil
 	}
-	return &toast{Text: text, Action: id}
+	t := &toast{Text: text, Action: id}
+	if thing := v.Get("s"); slices.Contains(a.runsOut, v.Get("k")) {
+		s, err := a.Shopping(r.Context())
+		if err != nil {
+			a.Log.Error("where the shopping goes", "err", err) // the toast does without
+		} else if s.To.URL != "" && s.On(thing).URL == "" {
+			t.Thing, t.To = thing, s.To
+		}
+	}
+	return t
 }
 
 // describe says what an action of kind did to subject; "" for a kind no
