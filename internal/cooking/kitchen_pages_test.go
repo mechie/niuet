@@ -95,3 +95,70 @@ func TestKitchenPages(t *testing.T) {
 	b.Post("/cooking/kitchen/attic", url.Values{"name": {"x"}}).OK(404)
 	b.Post("/cooking/kitchen/attic/remove", url.Values{"was": {"x"}}).OK(404)
 }
+
+var hiddenField = regexp.MustCompile(`<input type="hidden" name="([^"]*)" value="([^"]*)">`)
+
+// TestKitchenFormTogether: a form changes what its user changed in it, not
+// what someone else did since it was opened.
+func TestKitchenFormTogether(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	const at = "/cooking/kitchen/"
+	// open is the hidden part of a thing's form.
+	open := func(r *webtest.Response) url.Values {
+		f := url.Values{}
+		for _, m := range hiddenField.FindAllStringSubmatch(r.Body.String(), -1) {
+			f.Set(m[1], m[2])
+		}
+		return f
+	}
+	with := func(f url.Values, more ...string) url.Values {
+		for i := 0; i < len(more); i += 2 {
+			f.Set(more[i], more[i+1])
+		}
+		return f
+	}
+	for _, c := range []struct {
+		part, field string
+		new         url.Values
+		other       url.Values // someone else's change meanwhile
+		sent        []string   // the form, with one change of ours
+		want        string
+	}{
+		{"stock", "tier", url.Values{"tier": {"always"}, "category": {"Jars"}, "note": {"white"}}, url.Values{"tier": {"usually"}, "category": {"Asian"}},
+			[]string{"tier", "always", "category", "Jars", "note", "red"}, "Usually: Miso (Asian · red),"},
+		{"stock", "note", url.Values{"tier": {"always"}, "note": {"white"}}, url.Values{"note": {"red"}},
+			[]string{"tier", "sometimes", "category", "", "note", "white"}, "Sometimes: Miso (red),"},
+		{"tastes", "strength", url.Values{"strength": {"loves"}, "who": {"2"}}, url.Values{"strength": {"never"}, "who": {"2"}},
+			[]string{"strength", "loves", "note", "raw"}, "sam: Miso (raw) Never,"},
+		{"equipment", "have", url.Values{"have": {"yes"}}, url.Values{"have": {"no"}},
+			[]string{"have", "yes", "note", "lent"}, "We don&#39;t: Miso (lent),"},
+		{"notes", "text", url.Values{"text": {"One\nTwo"}}, url.Values{"text": {"Three"}},
+			[]string{"name", "Paste", "text", "One\r\nTwo"}, " Paste (Three),"},
+	} {
+		c.new.Set("name", "Miso")
+		b.Post(at+c.part, c.new).To(kitchenURL(c.part))
+		item := at + c.part + "/item?name=Miso"
+		if c.part == "tastes" {
+			item += "&who=2"
+		}
+		f := open(b.Get(item).OK(200))
+		if !f.Has("shown_" + c.field) {
+			t.Fatalf("%s: the form doesn't say what %s was: %v", c.part, c.field, f)
+		}
+		c.other.Set("was", "Miso")
+		b.Post(at+c.part, c.other).To(kitchenURL(c.part))
+		f = with(with(f, "name", "Miso"), c.sent...)
+		b.Post(at+c.part, f).To(kitchenURL(c.part))
+		if got := shelves(b.Get(kitchenURL(c.part))); got != c.want {
+			t.Errorf("%s: %s\nwant %s", c.part, got, c.want)
+		}
+		b.Post(at+c.part+"/remove", url.Values{"was": {f.Get("name")}, "who": {f.Get("who")}}).To(kitchenURL(c.part))
+	}
+	// Gone meanwhile, it isn't put back by a form that says more of it.
+	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {"Miso"}, "tier": {"always"}, "shown_tier": {"always"}, "note": {"red"}, "shown_note": {"white"}}).OK(404)
+	// Refused, the form still knows what it showed.
+	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {" "}, "tier": {"daily"}, "shown_tier": {"always"}, "shown_note": {"white"}, "note": {"red"}}).OK(422).
+		Has(`name="shown_tier" value="always"`, `name="shown_note" value="white"`).Lacks("shown_text")
+	b.Get(at + "stock/item").OK(200).Lacks("shown_")
+}
