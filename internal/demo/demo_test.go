@@ -1,0 +1,34 @@
+package demo_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mechie/niuet/internal/db/dbtest"
+	"github.com/mechie/niuet/internal/demo"
+	"github.com/mechie/niuet/internal/house"
+)
+
+var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+// features is what the demo house must show: each query finds something.
+var features = map[string]string{
+	"two people": `SELECT count(*) = 2 FROM users`,
+}
+
+func TestSeed(t *testing.T) {
+	t.Parallel()
+	h := &house.House{DB: dbtest.Migrated(t)}
+	if err := demo.Seed(t.Context(), h, "alex@example.com", now); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range features {
+		var ok bool
+		if err := h.DB.QueryRowContext(t.Context(), query).Scan(&ok); err != nil || !ok {
+			t.Errorf("the demo house has no %s (%v)", name, err)
+		}
+	}
+	if err := demo.Seed(t.Context(), h, "alex@example.com", now); err == nil {
+		t.Error("seeded a house with people in it")
+	}
+}

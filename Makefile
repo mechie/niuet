@@ -33,7 +33,7 @@ GOSEC = $(TOOL) gosec -quiet \
 # slower. Our code and the driver's Go wrapper stay instrumented.
 RACE = -race -gcflags='github.com/ncruces/go-sqlite3-wasm/...=-race=false'
 
-.PHONY: check lint test vuln secrets cover mutate mutate-targets
+.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo mutate mutate-targets
 
 check: lint test vuln
 
@@ -84,14 +84,53 @@ mutate:
 		$(TOOL) gremlins unleash --workers $(MUTATE_WORKERS) --test-memory-limit $(MUTATE_MEMORY) --output-statuses le ./$$pkg || exit 1; \
 	done
 
-# Coverage of the tests: writes COVER/index.html (open it) and
+# The browser tests (e2e/, its own module): what CI's e2e job runs.
+e2e: e2e-lint e2e-vuln e2e-test
+
+e2e-lint:
+	cd e2e && go mod tidy -diff
+	cd e2e && go vet ./...
+	cd e2e && $(STATICCHECK) ./...
+	cd e2e && $(GOLANGCI) run ./...
+
+e2e-vuln:
+	cd e2e && $(GOVULNCHECK) ./...
+
+# -count=1: the tests build the app in a subprocess, which Go's test cache
+# doesn't track, so a cached pass could hide a change to the app.
+# -parallel 8: the tests spend much of their time waiting on Chrome and
+# the app, so twice as many as CI's cores keep them busy.
+e2e-test: chrome
+	cd e2e && $(GOTEST) -count=1 -parallel 8 ./...
+
+# The pinned Chrome the e2e tests use; does nothing once it's downloaded.
+chrome:
+	sh e2e/getchrome.sh
+
+# Visual review: the e2e tour (e2e/tour_test.go) on the demo house, saving
+# screenshots of every page in each setup, and report.txt (small tap
+# targets and the rest), to QA_SHOTS, even when the tour fails.
+QA_SHOTS ?= $(CURDIR)/qa-shots
+qa: chrome
+	cd e2e && NIUET_QA_SHOTS="$(QA_SHOTS)" go test -count=1 -run '^TestTour' ./...
+
+# Try the app on the demo house (internal/demo) at http://127.0.0.1:8080.
+# Ctrl-C stops it and forgets the house.
+demo:
+	go run ./cmd/niuet-demo -serve 127.0.0.1:8080
+
+# Coverage of the unit tests and the browser tests together, and each
+# package's share: writes COVER/index.html (open it) and
 # COVER/profile.txt. A map of what nothing runs, not a target to chase.
 # COVER may be given relative: it's made absolute (not with abspath,
 # which splits a path with spaces).
 COVER ?= coverage
 override COVER := $(if $(filter /%,$(firstword $(COVER))),$(COVER),$(CURDIR)/$(COVER))
-cover:
+cover: chrome
 	mkdir -p "$(COVER)"
-	go test -count=1 -coverpkg=./... -coverprofile="$(COVER)/profile.txt" ./...
+	go test -count=1 -coverpkg=./... -coverprofile="$(COVER)/unit.txt" ./...
+	cd e2e && NIUET_E2E_COVER="$(COVER)/e2e.txt" go test -count=1 ./...
+	cat "$(COVER)/unit.txt" > "$(COVER)/profile.txt" && tail -n +2 "$(COVER)/e2e.txt" >> "$(COVER)/profile.txt"
 	go tool cover -html="$(COVER)/profile.txt" -o "$(COVER)/index.html"
+	@awk -f e2e/coverpkgs.awk "$(COVER)/profile.txt" | sort -n
 	@go tool cover -func="$(COVER)/profile.txt" | tail -1
