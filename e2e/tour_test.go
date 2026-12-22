@@ -39,6 +39,8 @@ var tourExtra = []string{
 	"/cooking/r/2?for=9&version=1", // an old version, scaled
 	"/cooking/r/2/edit",            // with everything in it
 	"/cooking/r/2/dish",
+	"/cooking/r/2/steps?for=9&step=3", // step by step
+	"/cooking/r/2/steps?step=4",
 	"/cooking/cooks/5", // rated by both, and only the month is known
 	"/cooking/cooks/3", // rated, of an old version
 	"/cooking/kitchen/tastes/item",

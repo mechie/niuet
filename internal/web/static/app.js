@@ -16,6 +16,10 @@
 //   data-most="n"  no more than n of its boxes stay ticked: the one ticked
 //                  first makes way
 //   data-typed     its links keep what's typed in that form
+//   data-awake     the screen stays on while this is in the page
+//   data-timer="n" hidden button shown here: a tap starts a timer of n
+//                  seconds in the data-timers element, which rings until
+//                  it's tapped (its texts are data-stop and data-done)
 //   data-key       names an element across a swap, to keep the focus on it
 //   data-say       text read out when a swap changes it
 //   data-other="…" text that a tap changes for this, and back
@@ -171,6 +175,7 @@
         others(now);
         var say = now.querySelector("[data-say]");
         if (said && say) said.textContent = say.textContent;
+        timers(now);
         if (focus && !now.contains(document.activeElement)) {
           // At the last of them there's only the way back.
           var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
@@ -252,6 +257,71 @@
       while (ticked.length > Number(group.dataset.most)) ticked.shift().checked = false;
     });
   });
+
+  // Timers live outside what's swapped, so they go on from step to step.
+  var ring; // the sound a timer makes, allowed by the tap that starts it
+  var beep = function () {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (!ring) return;
+    [0, 0.25].forEach(function (at) {
+      var o = ring.createOscillator(), g = ring.createGain();
+      o.frequency.value = 880;
+      g.gain.value = 0.3;
+      o.connect(g).connect(ring.destination);
+      o.start(ring.currentTime + at);
+      o.stop(ring.currentTime + at + 0.15);
+    });
+  };
+  var timers = function (within) {
+    each(within.querySelectorAll("button[data-timer]"), function (b) { b.hidden = false; });
+  };
+  timers(document);
+  document.addEventListener("click", function (ev) {
+    var from = ev.target.closest && ev.target.closest("button[data-timer]");
+    var box = document.querySelector("[data-timers]");
+    if (!from || !box) return;
+    var Sound = window.AudioContext || window.webkitAudioContext;
+    if (!ring && Sound) ring = new Sound();
+    if (ring && ring.resume) ring.resume();
+    var ends = Date.now() + Number(from.dataset.timer) * 1000, rang = 0;
+    var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
+    b.type = "button";
+    b.className = "timer";
+    b.setAttribute("aria-label", box.dataset.stop + ": " + from.dataset.step);
+    of.className = "meta";
+    of.textContent = from.dataset.step;
+    b.append(left, of);
+    var tick = function () {
+      var s = Math.ceil((ends - Date.now()) / 1000);
+      if (s > 0) {
+        left.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+        return;
+      }
+      if (!rang) {
+        b.classList.add("done");
+        left.textContent = box.dataset.done;
+        left.setAttribute("role", "alert");
+      }
+      if (rang++ % 8 === 0) beep(); // every two seconds
+    };
+    var going = setInterval(tick, 250);
+    b.addEventListener("click", function () {
+      clearInterval(going);
+      b.remove();
+    });
+    tick();
+    box.append(b);
+  });
+
+  // The screen stays on; the browser lets go of it whenever the page is
+  // hidden.
+  if (document.querySelector("[data-awake]") && navigator.wakeLock) {
+    var awake = function () {
+      if (document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(function () {});
+    };
+    awake();
+    document.addEventListener("visibilitychange", awake);
+  }
 
   // A menu closes on a tap outside it, and on Escape.
   var menus = function (ev) {
