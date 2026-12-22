@@ -32,7 +32,7 @@ updates:
       interval: daily
     cooldown:
       default-days: 7
-  # The Tailscale sidecar pinned in compose.example.yml.
+  # The Tailscale sidecars pinned in the compose examples.
   - package-ecosystem: docker-compose
     directory: /
     schedule:

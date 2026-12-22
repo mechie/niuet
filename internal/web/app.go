@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mechie/butaca/kit/oauth"
+
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 )
@@ -43,6 +45,8 @@ type Config struct {
 	// Health returns the names of failing checks beyond the database's
 	// (backups, disk), for /healthz; nil: none.
 	Health func(context.Context) []string
+	// OAuth signs assistants in; nil: none can connect.
+	OAuth *oauth.Server
 }
 
 // An App is the shell with its sections. Sections' handlers use it to
@@ -55,6 +59,7 @@ type App struct {
 	tabs     []Tab
 	kinds    map[string]bool
 	mux      *http.ServeMux // every page, once it's known who asks
+	grants   *oauth.Grants
 	handler  http.Handler
 }
 
@@ -84,6 +89,7 @@ func New(cfg Config) (*App, error) {
 		return nil, err
 	}
 
+	a.grants = oauth.NewGrants(cfg.House.DB, cfg.Now, cfg.Log)
 	mux := http.NewServeMux()
 	a.mux = mux
 	a.routes(mux)
@@ -119,6 +125,9 @@ func (a *App) routes(mux Router) {
 	mux.HandleFunc("GET /offline", a.offline)
 	mux.HandleFunc("GET /settings", a.settings)
 	mux.HandleFunc("POST /settings", a.settingsSave)
+	mux.HandleFunc("POST /settings/connections/{id}/disconnect", a.disconnect)
+	mux.HandleFunc("GET /oauth/authorize", a.authorize)
+	mux.HandleFunc("POST /oauth/authorize", a.authorize)
 	mux.HandleFunc("GET /history", a.history)
 	mux.HandleFunc("POST /history/{id}/undo", a.undo)
 }

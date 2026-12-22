@@ -1,0 +1,16 @@
+{{define "content"}}
+{{with .Data.Request}}
+<p>{{t "connect.intro" .Client.Name $.User.Name}}</p>
+<form method="post" action="/oauth/authorize" class="stack" data-native>
+  {{range $name, $v := .Fields}}<input type="hidden" name="{{$name}}" value="{{index $v 0}}">
+  {{end}}
+  <div class="card choices">
+    <label><input type="radio" name="access" value="write" checked><span><strong>{{t "connect.write"}}</strong><span class="meta">{{t "connect.write_hint"}}</span></span></label>
+    <label><input type="radio" name="access" value="read"><span><strong>{{t "connect.read"}}</strong><span class="meta">{{t "connect.read_hint"}}</span></span></label>
+  </div>
+  <p class="error">{{t "connect.warning" .RedirectHost}}</p>
+  <button class="primary" name="decision" value="allow">{{t "connect.allow"}}</button>
+  <button name="decision" value="deny">{{t "connect.deny"}}</button>
+</form>
+{{end}}
+{{end}}

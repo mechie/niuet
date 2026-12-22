@@ -29,6 +29,28 @@ Everyone let in shares one household and sees all of it
 ([decisions](decisions.md#one-shared-household-2026-12-22)). The history
 says who did what.
 
+## Assistants
+
+When `NIUET_MCP_ADDR` is set, a second socket is the only public surface,
+published by a second sidecar that alone has Funnel. It answers `/mcp`
+and the OAuth routes and 404 for everything else, limits how often and
+how much anyone can ask, and trusts no Tailscale header: only a bearer
+token counts there.
+
+- **Someone let in has to allow each connection**, on a page only the
+  tailnet can open. It names the assistant and where the answer goes,
+  works once and for ten minutes, and only sends answers to
+  `NIUET_MCP_REDIRECT_URIS` or to the device itself.
+- **An assistant acts as the person who allowed it**, with their name and
+  its own in the history. One allowed only to read isn't offered the
+  tools that change things.
+- **Tokens are stored as hashes**, last an hour and renew themselves; a
+  renewal used twice ends the connection. Disconnecting in Settings, or
+  taking a login off `NIUET_ALLOWED_LOGINS`, ends it at once.
+- What an assistant reads may hold text someone else wrote (a recipe from
+  a link), so a poisoned one could ask it for changes. It can only do what
+  its tools do, which is all in the history and can be undone.
+
 ## The container
 
 It runs as a non-root user with a read-only root filesystem and no

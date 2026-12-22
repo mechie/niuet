@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/web"
 )
 
 // migrateWithSnapshot applies pending migrations, first taking a snapshot
@@ -180,14 +181,17 @@ func healthcheck(ctx context.Context, cfg config) error {
 	return nil
 }
 
-// optimize keeps the query planner's statistics fresh, at startup and
-// every day after.
-func optimize(ctx context.Context, d *sql.DB, log *slog.Logger) {
+// chores keeps the query planner's statistics fresh and forgets expired
+// sign-ins, at startup and every day after.
+func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	for {
 		if err := db.Optimize(ctx, d); err != nil && ctx.Err() == nil {
 			log.Warn("refreshing the query planner's statistics", "err", err)
+		}
+		if err := app.PruneConnections(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("forgetting expired sign-ins", "err", err)
 		}
 		select {
 		case <-ctx.Done():

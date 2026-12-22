@@ -117,12 +117,28 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 /* Floated, or a legend sits on the fieldset's edge, outside its padding. */
 .setting legend { float: left; width: 100%; font-size: 1rem; font-weight: 600; margin-bottom: 9px; }
 .setting legend + * { clear: both; }
-.setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
+.setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
 .setting-row > :first-child { flex: 1; min-width: 0; }
 .setting-row > svg { width: 18px; height: 18px; color: var(--muted); }
+.setting-row .meta { display: block; font-weight: 500; }
+.setting-row.copy label { min-width: 0; }
+.setting-row.copy input { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font-size: 0.9375rem; font-weight: 500; text-overflow: ellipsis; }
+[data-copy] .icon:last-child, [data-copy].copied .icon:first-child { display: none; }
+[data-copy].copied .icon:last-child { display: block; }
+.setting-row + .setting-row { position: relative; }
+.group > .hint { margin: var(--s-2) 4px 0; }
+button.remove { padding: 0 var(--s-1); border: 0; color: var(--danger); font-weight: 700; }
+
+/* A few choices that each need a line to say what they mean. */
+.choices label { display: flex; gap: 12px; padding: 14px; cursor: pointer; }
+.choices label + label { border-top: 1px solid var(--line); }
+.choices input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.choices strong, .choices .meta { display: block; }
+.stack { display: grid; gap: var(--s-3); }
+.stack > * { margin: 0; }
 /* A line between rows, drawn clear of the card's edges. */
 .setting + .setting, .acts > li + li { position: relative; }
-.setting + .setting::before, .acts > li + li::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1px solid var(--line); }
+.setting + .setting::before, .setting-row + .setting-row::before, .acts > li + li::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1px solid var(--line); }
 
 /* One of a few: radio buttons drawn as a segmented control. */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-1); border-radius: 12px; background: var(--track); }
