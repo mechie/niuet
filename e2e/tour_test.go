@@ -37,6 +37,8 @@ var tourExtra = []string{
 	"/offline",                     // the service worker's fallback
 	"/cooking?q=rhubarb",           // nothing found
 	"/cooking/r/2?for=9&version=1", // an old version, scaled
+	"/cooking/cooks/5",             // rated by both, and only the month is known
+	"/cooking/cooks/3",             // rated, of an old version
 	consent,                        // where an assistant sends someone
 }
 
@@ -323,6 +325,8 @@ var tourScript = `(root => {
 		// A chart's bars and segments link too, but each figure also has a
 		// text link of full size (its label, or "The numbers").
 		if (el.closest("svg")) continue;
+		// Ten halves of a star share a phone's width, each 28px by 56.
+		if (el.closest(".halves")) continue;
 		// Kept from assistive technology and the keyboard: a mouse's
 		// convenience (a strip's arrows), not a tap target.
 		if (el.matches('[aria-hidden=true][tabindex="-1"]')) continue;
