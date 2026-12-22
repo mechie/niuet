@@ -1,0 +1,13 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  <label class="field">{{t "lists.item"}}<input type="text" name="text" value="{{$d.Text}}" required autocomplete="off"></label>
+  {{if gt (len $d.Lists) 1}}<fieldset class="field">
+    <legend>{{t "lists.on"}}</legend>
+    <div class="chips wrap">{{range $d.Lists}}<label class="chip"><input type="radio" name="list" value="{{.ID}}"{{if eq .ID $d.On}} checked{{end}}>{{.Name}}</label>
+      {{end}}</div>
+  </fieldset>{{end}}
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+<form method="post" action="{{$d.URL}}/remove" class="away"><button class="remove">{{t "lists.remove"}}</button></form>
+{{end}}

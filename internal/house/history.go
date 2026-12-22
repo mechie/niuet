@@ -3,6 +3,7 @@ package house
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -47,9 +48,15 @@ func (h *House) Action(ctx context.Context, id int64) (Action, error) {
 }
 
 // History returns up to n actions, newest first, starting below the
-// action before (0: from the newest).
-func (h *House) History(ctx context.Context, before int64, n int) ([]Action, error) {
-	return h.actions(ctx, `WHERE ?1 = 0 OR a.id < ?1 ORDER BY a.id DESC LIMIT ?2`, before, n)
+// action before (0: from the newest). It leaves out those of the kinds
+// without that someone did in the app, not through an assistant.
+func (h *House) History(ctx context.Context, before int64, n int, without ...string) ([]Action, error) {
+	kinds, err := json.Marshal(append([]string{}, without...))
+	if err != nil {
+		return nil, err
+	}
+	return h.actions(ctx, `WHERE (?1 = 0 OR a.id < ?1) AND (a.grant_id IS NOT NULL OR a.kind NOT IN (SELECT value FROM json_each(?3)))
+		ORDER BY a.id DESC LIMIT ?2`, before, n, string(kinds))
 }
 
 // HistoryOf returns the actions that changed one of table's rows, newest

@@ -1,0 +1,5 @@
+{{define "content"}}
+{{with .Data.Lists}}<ul class="card">{{range .}}<li class="setting-row"><a class="clip" href="/lists/{{.ID}}">{{.Name}}</a>
+  <form method="post" action="/lists/{{.ID}}/unarchive"><button>{{t "lists.unarchive"}}</button></form></li>{{end}}</ul>
+{{else}}{{template "empty" dict "Art" "nest" "Text" (t "lists.no_archive") "Head" false "URL" "" "Action" ""}}{{end}}
+{{end}}

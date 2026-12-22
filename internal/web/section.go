@@ -30,6 +30,9 @@ type Section struct {
 	// taking the action's subject ("Added %s"), which the toast and the
 	// history show.
 	Kinds []string
+	// Quiet are those of them the history leaves out when someone does
+	// them in the app, where they'd bury the rest.
+	Quiet []string
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)

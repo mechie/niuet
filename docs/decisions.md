@@ -19,7 +19,7 @@ belongs to one person each, and a film's content doesn't change); copying
 everything (security fixes made twice).
 
 ### Sections that don't know each other (2026-12-22)
-Cooking, and notes and lists, are sections: each has its own Go package,
+Cooking and lists are sections: each has its own Go package,
 table prefix and links (`/cooking/…`). People, sign-in, language, history,
 undo, photos and export belong to the app, so another section gets them
 for free. Sections never import each other. Left out: a plugin system,
@@ -84,6 +84,22 @@ back a second one either. A change to something that isn't there is
 refused with the names it may mean, and never guesses: "miso" may not be
 the white one. Running out of something keeps its tier, which says what's
 usual.
+
+### A list lives on (2026-12-22)
+A list stays once everything on it is done, for the next time: the
+shopping is one list every week. Ticked items drop below the rest until
+someone clears them, and adding one of them again puts it back instead of
+making a second. What's the same but for capitals, accents and
+punctuation is the same thing; "egg" and "eggs" aren't, and an assistant
+is told what's close.
+
+A tick says what the item should be, not to change it, so one that's sent
+twice, or by two people at once, does no harm. Each tick is an action, as
+every change is, but the history leaves out those made in the app: a
+week's shopping would bury everything else.
+
+Lists and the kitchen's stock are apart: ticking tomatoes doesn't say
+there are tomatoes.
 
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and

@@ -16,6 +16,7 @@ import (
 
 	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/lists"
 )
 
 // Partner is the login of the household's other person.
@@ -41,7 +42,7 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 	// What it adds was added over the last weeks, in the order run has it.
 	at := now.AddDate(0, 0, -40)
 	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(time.Hour); return at }}
-	sd := &seeder{at: &at, ctx: ctx, h: past, cooking: &cooking.Store{House: past}, now: now}
+	sd := &seeder{at: &at, ctx: ctx, h: past, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past}, now: now}
 	sd.run(login)
 	return sd.err
 }
@@ -52,6 +53,7 @@ type seeder struct {
 	ctx       context.Context
 	h         *house.House
 	cooking   *cooking.Store
+	lists     *lists.Store
 	now       time.Time
 	at        *time.Time // when the latest was done
 	err       error
@@ -63,6 +65,7 @@ func (sd *seeder) run(login string) {
 	sd.sam = sd.person(Partner, "Sam")
 	sd.recipes()
 	sd.kitchen()
+	sd.toDo()
 	sd.assistants()
 }
 
