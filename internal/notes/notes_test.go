@@ -104,6 +104,19 @@ func TestVersions(t *testing.T) {
 		t.Error(err)
 	}
 	s.want(t, id, 2, "Plants", "Fern every three days.", "Sam")
+	// What comes next isn't the third again, which an edit may have
+	// started from.
+	next, err := s.Edit(t.Context(), alex, id, 2, to("Fern on Sundays."))
+	if got := s.kind(t, next, err); got != "note.edit Plants" {
+		t.Error(got)
+	}
+	s.want(t, id, 4, "Plants", "Fern on Sundays.", "Alex")
+	if _, err := s.Edit(t.Context(), sam, id, 3, to("Never.")); !errors.Is(err, house.ErrChanged) {
+		t.Errorf("from the one undone: %v", err)
+	}
+	if _, err := s.House.Undo(t.Context(), alex, next); err != nil {
+		t.Error(err)
+	}
 
 	gone, err := s.Delete(t.Context(), alex, id)
 	if got := s.kind(t, gone, err); got != "note.delete Plants" {

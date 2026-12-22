@@ -143,7 +143,7 @@ func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content) (id,
 		if err := a.QueryRowContext(ctx, `INSERT INTO notes_notes (colour, pinned, archived) VALUES (?, ?, ?) RETURNING id`, d.Colour, d.Pinned, d.Archived).Scan(&id); err != nil {
 			return err
 		}
-		return write(ctx, a, id, 1, c)
+		return write(ctx, a, id, c)
 	})
 	if err != nil {
 		return 0, 0, err
@@ -151,10 +151,14 @@ func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content) (id,
 	return id, action, nil
 }
 
-// write saves a version of a note.
-func write(ctx context.Context, a *house.Act, id int64, number int, c Content) error {
-	_, err := a.ExecContext(ctx, `INSERT INTO notes_versions (note_id, number, previous_id, title, text, author_id, created_at)
-		VALUES (?1, ?2, (SELECT id FROM notes_versions WHERE note_id = ?1 AND number = ?2 - 1), ?3, ?4, nullif(?5, 0), ?6)`,
+// write saves a version of a note, after those it has.
+func write(ctx context.Context, a *house.Act, id int64, c Content) error {
+	number, err := a.Next(ctx, "notes_versions", "note_id", id)
+	if err != nil {
+		return err
+	}
+	_, err = a.ExecContext(ctx, `INSERT INTO notes_versions (note_id, number, previous_id, title, text, author_id, created_at)
+		VALUES (?1, ?2, (SELECT id FROM notes_versions WHERE note_id = ?1 ORDER BY number DESC LIMIT 1), ?3, ?4, nullif(?5, 0), ?6)`,
 		id, number, c.Title, c.Text, a.By.User, db.Time(a.At))
 	return err
 }
@@ -190,7 +194,7 @@ func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, chang
 			if base == 0 {
 				return house.ErrChanged
 			}
-			return write(ctx, a, id, n.Current+1, c)
+			return write(ctx, a, id, c)
 		}
 		switch {
 		case d.Archived && !n.Archived:
@@ -218,7 +222,7 @@ func (s *Store) Restore(ctx context.Context, by house.By, id int64, version int)
 		if n.Number == n.Current {
 			return nil
 		}
-		return write(ctx, a, id, n.Current+1, n.Content)
+		return write(ctx, a, id, n.Content)
 	})
 }
 
