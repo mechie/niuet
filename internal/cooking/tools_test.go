@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -358,5 +359,34 @@ func TestPath(t *testing.T) {
 		if got := Path(4, title); got != want {
 			t.Errorf("%s: %s", title, got)
 		}
+	}
+}
+
+// A name two people share isn't taken for either's.
+func TestSharedFirstName(t *testing.T) {
+	a := newAssistant(t)
+	add(t, a.s, stew, stewText)
+	if _, err := a.s.House.DB.Exec(`INSERT INTO users (auth_subject, display_name) VALUES ('roe@example.com', 'Kim Roe'), ('lee@example.com', 'Kim Lee')`); err != nil {
+		t.Fatal(err)
+	}
+	a.refuses("log_cook", `{"recipe": 1, "by": ["kim"]}`, `more than one person here is called "kim": there's Alex and Sam and Kim Roe and Kim Lee`)
+	if got := a.call("log_cook", `{"recipe": 1, "by": ["Kim Lee"]}`); !strings.Contains(got, "by Kim Lee") {
+		t.Error(got)
+	}
+	if _, err := a.s.House.DB.Exec(`INSERT INTO users (auth_subject, display_name) VALUES ('kim@example.com', 'Kim')`); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.call("log_cook", `{"recipe": 1, "by": ["kim"], "notes": "x"}`); !strings.Contains(got, "by Kim:") && !strings.Contains(got, "by Kim.") {
+		t.Error(got)
+	}
+}
+
+// An answer that can't say what's never to be given says so.
+func TestLimitsUnread(t *testing.T) {
+	a := newAssistant(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := (&tools{Store: a.s, c: a.c}).limits(ctx); !strings.Contains(got, "call kitchen_context") {
+		t.Errorf("%q", got)
 	}
 }
