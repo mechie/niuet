@@ -1,0 +1,10 @@
+.env
+private/
+qa-shots/
+coverage/
+/niuet
+/niuet-demo
+/cmd/niuet/niuet
+/cmd/niuet-demo/niuet-demo
+*.exe
+/dist/
