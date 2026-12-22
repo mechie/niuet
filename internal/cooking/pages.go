@@ -424,7 +424,7 @@ func changes(p *i18n.Printer, c Comparison) (lines []changeLine, others []string
 	if n := len(c.Steps); n > 0 {
 		others = append(others, p.N("cooking.changed.steps", n))
 	}
-	for id, changed := range map[string]bool{"yield": c.Yield, "time": c.Time, "tips": c.Tips} {
+	for id, changed := range map[string]bool{"yield": c.Yield, "time": c.Time, "tips": c.Tips, "order": c.Order} {
 		if changed {
 			others = append(others, p.T("cooking.changed."+id))
 		}
