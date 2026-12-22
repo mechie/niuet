@@ -28,7 +28,7 @@ const instructions = `Cooking: recipes with every version kept and how each cook
 - If they're cooking somewhere else, or say to ignore the kitchen, leave its stock and equipment out of it for this conversation, and don't save that. Tastes and limits still hold.
 - Search the recipes before you make up a new one, and look at how past cooks went.
 - Recipes go by number: "R4" is recipe 4. Ratings are stars, from 0.5 to 5 in halves.
-- "We're out of miso" is update_kitchen with out: true. It doesn't change how often it's usually there.
+- "We're out of miso" is update_kitchen with out: true. It doesn't change how often it's usually there. Then offer to put it on a shopping list, if there is one and they haven't asked for that.
 - After a cook: log_cook what they say, on the version they made; then edit_recipe if they want it different next time.`
 
 // tools are the section's, acting for one caller.

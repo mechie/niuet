@@ -79,6 +79,8 @@ var features = map[string]string{
 	"note that changed":                   `SELECT count(*) > 0 FROM notes_versions WHERE number > 1`,
 	"note that's only a title":            `SELECT count(*) > 0 FROM notes_versions WHERE text = ''`,
 	"note with lists, a quote and a link": `SELECT count(*) > 0 FROM notes_versions WHERE text LIKE '%- %' AND text LIKE '%1. %' AND text LIKE '%> %' AND text LIKE '%](https://%'`,
+	"thing that's out and on a list":      `SELECT count(*) > 0 FROM cooking_stock s JOIN lists_items i ON i.text = s.name WHERE s.out AND i.ticked_at IS NULL`,
+	"thing that's out and on none":        `SELECT count(*) > 0 FROM cooking_stock s WHERE s.out AND NOT EXISTS (SELECT 1 FROM lists_items WHERE text = s.name)`,
 	"items added by both":                 `SELECT count(DISTINCT added_by) = 2 FROM lists_items`,
 }
 

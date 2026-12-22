@@ -410,6 +410,20 @@ func TestKitchen(t *testing.T) {
 			if cumin("sometimes") != 1 {
 				t.Error("Cumin isn't as it was before it ran out")
 			}
+			// What ran out can go on a list, once.
+			s.open("/cooking/kitchen")
+			s.tap(row + `summary`)
+			s.tapToLoad(row + `button.out`)
+			s.tapToLoad(`[data-hook=toast] [data-hook=put]`)
+			s.open("/cooking/kitchen")
+			s.tap(row + `summary`)
+			if n := s.count(row + `[data-hook=put]`); n != 0 {
+				t.Error("it's offered again")
+			}
+			s.tapToLoad(row + `a[href^="/lists/"]`)
+			if n := s.count(`#items ul:not(.ticked) li:last-child button[aria-label="Tick Cumin"]`); n != 1 {
+				t.Error("Cumin isn't on the list")
+			}
 		})
 	}
 }

@@ -12,6 +12,9 @@ var en = map[string]string{
 	"action.retry":  "Try again",
 	"action.save":   "Save",
 
+	"shopping.add": "Add to %s",
+	"shopping.on":  "On %s",
+
 	"date.today":     "Today",
 	"date.yesterday": "Yesterday",
 

@@ -230,7 +230,17 @@ func about(text, list string) string { return text + " (" + list + ")" }
 // AddItem puts something on a list. One that's there already isn't added
 // again: ticked, it's put back.
 func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.House.Do(ctx, by, "item.add", "", func(a *house.Act) error {
+	return s.add(ctx, by, "item.add", id, text)
+}
+
+// PutItem is AddItem for what the house ran out of: Shopping goes by
+// where it went.
+func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
+	return s.add(ctx, by, "item.put", id, text)
+}
+
+func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string) (int64, error) {
+	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
 		l, err := list(ctx, a, id)
 		if err != nil {
 			return err
