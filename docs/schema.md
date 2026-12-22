@@ -84,3 +84,17 @@ FROM lists_lists l JOIN lists_items i ON i.list_id = l.id
 WHERE NOT l.archived AND i.ticked_at IS NULL
 ORDER BY l.id, i.position;
 ```
+
+## Notes
+
+| Table | Holds |
+| --- | --- |
+| `notes_notes` | a note: its paper's colour, and whether it's pinned or archived. Its `id` is its number, never given out twice |
+| `notes_versions` | what it said each time it was changed, title included, and who wrote it. The current one has the highest `number` |
+
+```sql
+-- Every note as it is now
+SELECT n.id, v.title, v.text
+FROM notes_notes n JOIN notes_versions v ON v.note_id = n.id
+WHERE NOT EXISTS (SELECT 1 FROM notes_versions WHERE previous_id = v.id);
+```
