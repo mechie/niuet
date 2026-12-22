@@ -12,6 +12,9 @@
 //   data-swap="ids"  link, or form that asks for a page: only the elements
 //                  with those ids change to the new page's
 //   data-live      such a form, sent as someone types
+//                  (one that posts is only previewed so: its button sends it)
+//   data-most="n"  no more than n of its boxes stay ticked: the one ticked
+//                  first makes way
 //   data-typed     its links keep what's typed in that form
 //   data-key       names an element across a swap, to keep the focus on it
 //   data-say       text read out when a swap changes it
@@ -151,7 +154,7 @@
     said.setAttribute("aria-live", "polite");
     document.body.append(said);
   }
-  var swap = function (url, ids) {
+  var swap = function (url, ids, preview) {
     if (asking) asking.abort();
     var mine = (asking = new AbortController());
     root.classList.add("loading");
@@ -174,7 +177,7 @@
           if (again) again.focus({ preventScroll: true });
         }
       });
-      history.replaceState(history.state, "", url);
+      if (!preview) history.replaceState(history.state, "", url);
       root.classList.remove("loading");
       if (asking !== mine) return;
       asking = null;
@@ -201,7 +204,7 @@
     swap(a.href, a.dataset.swap);
   });
   each(document.querySelectorAll("form[data-live]"), function (form) {
-    var timer;
+    var timer, preview = form.method === "post";
     // A filter tapped before the answer takes what's typed along, and the
     // search doesn't get in the way of the page it leads to.
     document.addEventListener("click", function (ev) {
@@ -222,19 +225,43 @@
       clearTimeout(timer);
       var url = new URL(form.action);
       new FormData(form).forEach(function (v, k) {
-        if (v) url.searchParams.set(k, v);
+        if (v) url.searchParams.append(k, v);
       });
-      swap(url.href, form.dataset.swap);
+      swap(url.href, form.dataset.swap, preview);
     };
     form.addEventListener("input", function () {
       clearTimeout(timer);
       timer = setTimeout(ask, 200);
     });
     form.addEventListener("submit", function (ev) {
+      if (preview) {
+        clearTimeout(timer);
+        return;
+      }
       ev.preventDefault();
       ask();
     });
   });
+
+  each(document.querySelectorAll("[data-most]"), function (group) {
+    var ticked = Array.prototype.slice.call(group.querySelectorAll("input:checked"));
+    group.addEventListener("change", function (ev) {
+      ticked = ticked.filter(function (b) { return b !== ev.target; });
+      if (ev.target.checked) ticked.push(ev.target);
+      while (ticked.length > Number(group.dataset.most)) ticked.shift().checked = false;
+    });
+  });
+
+  // A menu closes on a tap outside it, and on Escape.
+  var menus = function (ev) {
+    each(document.querySelectorAll("details.menu[open]"), function (d) {
+      if (ev.key === "Escape") d.querySelector("summary").focus();
+      else if (ev.key || d.contains(ev.target)) return;
+      d.open = false;
+    });
+  };
+  document.addEventListener("click", menus);
+  document.addEventListener("keydown", menus);
 
   // A form shows it's working at once, and a second tap doesn't send it
   // again.

@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}{{$r := .Data.Recipe}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  {{with $d.Like}}<div class="error" role="alert">{{t "cooking.like"}} {{range .}}<a href="{{.URL}}">{{.Label}}</a> {{end}}</div>{{end}}
+  {{with $d.Newer}}<div class="error" role="alert">{{t "cooking.newer"}} <a href="{{.URL}}">{{.Label}}</a></div>{{end}}
+  <label class="field">{{t "cooking.title"}}<input type="text" name="title" value="{{$r.Title}}" required autocomplete="off"></label>
+  <div class="fields">
+    <label class="field">{{t "cooking.makes_how_much"}}<input type="text" name="makes" value="{{$r.Makes}}" placeholder="{{t "cooking.makes_hint"}}" autocomplete="off"></label>
+    <label class="field">{{t "cooking.minutes_total"}}<input type="text" name="total" value="{{$r.Total}}" inputmode="numeric" autocomplete="off"></label>
+    <label class="field">{{t "cooking.minutes_active"}}<input type="text" name="active" value="{{$r.Active}}" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <label class="field">{{t "cooking.ingredients"}}<span class="meta">{{t "cooking.ingredients_hint"}}</span><textarea name="ingredients" class="long" rows="8" placeholder="{{t "cooking.ingredients_example"}}">{{$r.Ingredients}}</textarea></label>
+  <label class="field">{{t "cooking.steps"}}<span class="meta">{{t "cooking.steps_hint"}}</span><textarea name="steps" class="long" rows="8">{{$r.Steps}}</textarea></label>
+  <label class="field">{{t "cooking.tips"}}<textarea name="tips" rows="3">{{$r.Tips}}</textarea></label>
+  <label class="field">{{t "cooking.from"}}<input type="text" name="source" value="{{$r.Source}}" placeholder="{{t "cooking.from_hint"}}" autocomplete="off"></label>
+  <label class="field">{{t "cooking.tags"}}<input type="text" name="tags" value="{{$r.Tags}}" placeholder="{{t "cooking.tags_hint"}}" autocomplete="off" autocapitalize="off"></label>
+  <fieldset class="field">
+    <legend>{{t "cooking.status"}}</legend>
+    <div class="chips wrap">
+      {{range $d.Statuses}}<label class="chip"><input type="radio" name="status" value="{{.}}"{{if eq . $r.Status}} checked{{end}}>{{t (printf "cooking.status.%s" .)}}</label>
+      {{end}}
+    </div>
+  </fieldset>
+  {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}">
+  <label class="field">{{t "cooking.reason"}}<input type="text" name="reason" value="{{$d.Reason}}" autocomplete="off"></label>{{end}}
+  <button class="primary"{{if $d.Like}} name="again" value="1"{{end}}>{{if $d.Like}}{{t "cooking.add_anyway"}}{{else}}{{t "action.save"}}{{end}}</button>
+</form>
+{{end}}

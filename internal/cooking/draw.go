@@ -112,6 +112,16 @@ func (d Dish) Draw(id string) template.HTML {
 	return template.HTML(b.String()) // #nosec G203 -- built from the constants above; id is escaped
 }
 
+// drawTopping is one of a topping, to pick it by.
+func drawTopping(name string) template.HTML {
+	return template.HTML(`<svg viewBox="-10 -10 20 20" aria-hidden="true" focusable="false">` + toppings[name] + `</svg>`) // #nosec G203 -- constants
+}
+
+// drawColour is a dot of a food's colour, to pick it by.
+func drawColour(name string) template.HTML {
+	return template.HTML(`<svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><circle cx="15" cy="15" r="15" fill="` + colours[name][0] + `"/></svg>`) // #nosec G203 -- constants
+}
+
 const (
 	star     = "M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"
 	starHalf = "M12 2.6V17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"
