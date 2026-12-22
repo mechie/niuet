@@ -6,6 +6,11 @@ tools (staticcheck, gosec, golangci-lint, govulncheck, actionlint,
 gotestsum, gremlins, gitleaks) are pinned in `tools/` and built by
 `go tool` on first use, so there is nothing else to install.
 
+The browser tests (`make e2e`, `make qa`, `make cover`) run on Linux on
+x86-64. The first run downloads Chrome (`e2e/getchrome.sh`), which takes
+`curl` and either `unzip` or `python3`, and on Debian and Ubuntu any
+library Chrome needs that the system lacks.
+
 ```
 make check   # no tracked file over 1 MB, gofmt, go mod tidy, vet, staticcheck, gosec, golangci-lint, actionlint, tests with -race, govulncheck
 make e2e     # the browser tests (e2e/, a module of its own), in a pinned Chrome it downloads

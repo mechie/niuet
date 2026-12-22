@@ -101,14 +101,19 @@ func serveDemo(ctx context.Context, addr, login string) error {
 	go func() { failed <- app.Wait() }()
 	go func() { failed <- srv.ListenAndServe() }()
 	fmt.Printf("open http://%s (signed in as %s)\n", addr, login)
+	running := 2
 	select {
 	case err = <-failed: // the app or the proxy couldn't start
+		running--
 		app.Process.Signal(syscall.SIGTERM)
 	case <-ctx.Done():
 		err = nil
 	}
 	srv.Close()
-	<-failed
+	// Both, or the scratch folder goes while the app still writes to it.
+	for range running {
+		<-failed
+	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return nil
 	}

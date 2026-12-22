@@ -11,6 +11,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/mechie/niuet/internal/house"
@@ -23,6 +24,9 @@ const Partner = "sam@example.com"
 // Partner. Dates are relative to now, so the data looks recent whenever it
 // runs: the same now gives the same house.
 func Seed(ctx context.Context, h *house.House, login string, now time.Time) error {
+	if strings.EqualFold(login, Partner) {
+		return errors.New(Partner + " is the other person in the demo house; use another login")
+	}
 	if users, err := h.Users(ctx); err != nil {
 		return err
 	} else if len(users) > 0 {

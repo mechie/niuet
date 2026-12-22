@@ -123,12 +123,12 @@ func (tr *tour) prepare(s *session) {
 // it.
 func (tr *tour) errorPage(s *session, path string, status int64) {
 	s.t.Helper()
+	s.expectError(s.base + path)
 	res := step(s, "open "+path, chromedp.NavigateResponse(s.base+path))
 	if res.Status != status {
 		s.t.Errorf("%s: HTTP %d, want %d", path, res.Status, status)
 	}
 	s.settle()
-	s.takeProblems() // the error status itself
 	tr.audit(s, path, "", nil)
 }
 

@@ -304,6 +304,7 @@ type session struct {
 
 	mu       sync.Mutex
 	problems []string // console errors, exceptions, CSP violations, error pages
+	errorAt  string   // the URL that is meant to answer with an error
 }
 
 type config struct {
@@ -377,7 +378,9 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	if err != nil {
 		t.Fatalf("setting up the tab: %v", err)
 	}
-	s.watch()
+	if err := s.watch(); err != nil {
+		t.Fatalf("watching the tab: %v", err)
+	}
 	t.Cleanup(s.finish)
 	return s
 }
@@ -404,28 +407,18 @@ func reportViolations(ctx context.Context, tg *chromedp.Target) error {
 	return err
 }
 
-// watch records what a healthy page never produces.
-func (s *session) watch() {
-	violations := chromedp.Events(s.ctx, runtime.BindingCalled)
-	go func() {
-		for ev, err := range violations {
-			if err != nil {
-				return
-			}
+// watch records what a healthy page never produces. It listens rather
+// than ranging over chromedp.Events, whose goroutines could record an error
+// after finish has looked: with Listen, what arrives before an action's
+// reply is recorded before the action returns.
+func (s *session) watch() error {
+	return chromedp.Listen(s.ctx, func(ev any) {
+		switch ev := ev.(type) {
+		case *runtime.EventBindingCalled:
 			if ev.Name == "cspViolation" {
 				s.problem("CSP violation: %s", ev.Payload)
 			}
-		}
-	}()
-	exceptions := chromedp.Events(s.ctx, runtime.ExceptionThrown)
-	console := chromedp.Events(s.ctx, runtime.ConsoleAPICalled)
-	logs := chromedp.Events(s.ctx, cdplog.EntryAdded)
-	responses := chromedp.Events(s.ctx, network.ResponseReceived)
-	go func() {
-		for ev, err := range exceptions {
-			if err != nil {
-				return
-			}
+		case *runtime.EventExceptionThrown:
 			d := ev.ExceptionDetails
 			msg := d.Text
 			if d.Exception != nil {
@@ -435,16 +428,10 @@ func (s *session) watch() {
 			// service worker is still installing (a session's first pages)
 			// rejects a promise no page can catch; the page just appears.
 			if strings.Contains(msg, "ViewTransition opt-in disabled") {
-				continue
-			}
-			s.problem("exception: %s (%s:%d)", msg, d.URL, d.LineNumber)
-		}
-	}()
-	go func() {
-		for ev, err := range console {
-			if err != nil {
 				return
 			}
+			s.problem("exception: %s (%s:%d)", msg, d.URL, d.LineNumber)
+		case *runtime.EventConsoleAPICalled:
 			if ev.Type == runtime.ConsoleAPICalledTypeError || ev.Type == runtime.ConsoleAPICalledTypeAssert {
 				var args []string
 				for _, a := range ev.Args {
@@ -452,30 +439,32 @@ func (s *session) watch() {
 				}
 				s.problem("console.%s: %s", ev.Type, strings.Join(args, " "))
 			}
-		}
-	}()
-	go func() {
-		for ev, err := range logs {
-			if err != nil {
-				return
-			}
+		case *cdplog.EventEntryAdded:
 			// CSP violations arrive here as errors from the "security"
 			// source; failed loads as errors from "network".
-			if e := ev.Entry; e.Level == cdplog.EntryLevelError {
+			if e := ev.Entry; e.Level == cdplog.EntryLevelError && (e.Source != cdplog.EntrySourceNetwork || !s.mayFail(e.URL)) {
 				s.problem("log (%s): %s %s", e.Source, e.Text, e.URL)
 			}
-		}
-	}()
-	go func() {
-		for ev, err := range responses {
-			if err != nil {
-				return
-			}
-			if ev.Response.Status >= 400 {
-				s.problem("HTTP %d for %s", ev.Response.Status, ev.Response.URL)
+		case *network.EventResponseReceived:
+			if r := ev.Response; r.Status >= 400 && !s.mayFail(r.URL) {
+				s.problem("HTTP %d for %s", r.Status, r.URL)
 			}
 		}
-	}()
+	})
+}
+
+// expectError says that url answers with an error status, which is then no
+// problem; any other error there still is.
+func (s *session) expectError(url string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.errorAt = url
+}
+
+func (s *session) mayFail(url string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return url == s.errorAt
 }
 
 func (s *session) problem(format string, args ...any) {
