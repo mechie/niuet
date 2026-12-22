@@ -51,7 +51,7 @@ var tourExtra = []string{
 // tourEvery are routes the tour visits at every URL it finds, not only
 // the first, as each is a different case; but not each amount a recipe
 // can be made in.
-var tourEvery = []string{"/cooking/r/{recipe}", "/cooking/kitchen/{part}"}
+var tourEvery = []string{"/cooking/r/{recipe}", "/cooking/kitchen/{part}", "/lists/{list}"}
 
 type tourSetup struct {
 	name          string

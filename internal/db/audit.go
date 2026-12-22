@@ -31,6 +31,8 @@ var audited = map[string]bool{
 	"cooking_stock":        true,
 	"cooking_equipment":    true,
 	"cooking_house_notes":  true,
+	"lists_lists":          true,
+	"lists_items":          true,
 }
 
 // unaudited tables are left out of change_log. A test fails on any table
@@ -121,6 +123,7 @@ END`, QuoteIdent(auditPrefix+table+"_"+op), strings.ToUpper(op), QuoteIdent(tabl
 // A Querier is a *sql.DB, *sql.Tx or *sql.Conn.
 type Querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // Columns returns table's columns, without generated ones, which can't be

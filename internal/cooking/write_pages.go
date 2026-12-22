@@ -112,7 +112,7 @@ func (s *pages) writeAdd(w http.ResponseWriter, r *http.Request) {
 		s.writeForm(w, r, Recipe{}, writePage{Recipe: t}, err)
 		return
 	}
-	s.toast(w, r, saved.Action)
+	s.Did(w, r, saved.Action)
 	web.SeeOther(w, r, Path(saved.Recipe, rec.Title))
 }
 
@@ -158,7 +158,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 		s.writeForm(w, r, rec, d, err)
 		return
 	}
-	s.toast(w, r, saved.Action)
+	s.Did(w, r, saved.Action)
 	if d.Recipe.Title == was.Title {
 		to.Title = rec.Title
 	}
@@ -172,7 +172,7 @@ func (s *pages) change(w http.ResponseWriter, r *http.Request, to func(*Details)
 	if err != nil {
 		return err
 	}
-	s.toast(w, r, saved.Action)
+	s.Did(w, r, saved.Action)
 	web.SeeOther(w, r, Path(saved.Recipe, ""))
 	return nil
 }
@@ -190,7 +190,7 @@ func (s *pages) recipeDelete(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.SeeOther(w, r, home)
 }
 
@@ -285,7 +285,7 @@ func (s *pages) noteAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		sent.saved, sent.action = true, action
 	}
-	s.toast(w, r, sent.action)
+	s.Did(w, r, sent.action)
 	web.SeeOther(w, r, Path(recipeID(r), ""))
 }
 
@@ -348,6 +348,6 @@ func (s *pages) noteSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.SeeOther(w, r, of.URL)
 }

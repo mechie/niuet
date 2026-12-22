@@ -21,11 +21,16 @@ var axeJS string
 var axeTags = []string{"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"}
 
 // axeRunJS runs axe on root and lists each node that breaks a rule as
-// "rule (impact): selector", at most three nodes a rule.
+// "rule (impact): selector", at most three nodes a rule. A target that's
+// small because the field a list is added to (.adding) sticks over it
+// isn't: it scrolls out from under.
 var axeRunJS = `(root => axe.run(root, {
 	runOnly: {type: "tag", values: ["` + strings.Join(axeTags, `", "`) + `"]},
 	resultTypes: ["violations"],
-}).then(res => res.violations.flatMap(v => v.nodes.slice(0, 3).map(n =>
+}).then(res => res.violations.flatMap(v => v.nodes.filter(n => {
+	const over = document.querySelector(".adding"), e = document.querySelector(n.target[0]);
+	return v.id !== "target-size" || !over || !e || e.getBoundingClientRect().bottom <= over.getBoundingClientRect().top;
+}).slice(0, 3).map(n =>
 	v.id + " (" + v.impact + "): " + n.target.join(" ")))))`
 
 // axe checks root (a JavaScript expression for an element, or

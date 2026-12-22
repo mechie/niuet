@@ -33,6 +33,11 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string { return fmt.Sprintf("%s: %s", e.Field, e.Msg) }
 
+// Invalid is a ValidationError about a form's field.
+func Invalid(field, msg string, args ...any) error {
+	return &ValidationError{Field: field, Msg: msg, Args: args}
+}
+
 // A House is the household's data.
 type House struct {
 	DB  *sql.DB
