@@ -75,6 +75,14 @@ Logging a cook of a queued recipe makes it a keeper if it was rated four
 stars or more, and one to retry otherwise, in the same action. Any other
 status is changed only by someone choosing to.
 
+### The kitchen goes by names (2026-12-22)
+Tastes, stock, equipment and house notes are changed by name, not by ID,
+since that's how people and assistants speak of them: "we're out of
+miso". There's one of each name, whatever its accents and capitals. A
+change to something that isn't there is refused with the names it may
+mean, and never guesses: "miso" may not be the white one. Running out of
+something keeps its tier, which says what's usual.
+
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and
 matches in Go, where accents, plurals and "egg isn't eggplant" are a few

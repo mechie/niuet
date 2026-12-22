@@ -27,6 +27,10 @@ var audited = map[string]bool{
 	"cooking_ratings":      true,
 	"cooking_recipe_notes": true,
 	"cooking_tags":         true,
+	"cooking_tastes":       true,
+	"cooking_stock":        true,
+	"cooking_equipment":    true,
+	"cooking_house_notes":  true,
 }
 
 // unaudited tables are left out of change_log. A test fails on any table

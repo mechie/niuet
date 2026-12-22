@@ -1,0 +1,417 @@
+package cooking
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"strings"
+
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
+)
+
+// A Kitchen is what whoever suggests a recipe should know.
+type Kitchen struct {
+	Tastes    []Taste     // the household's first, then by person; never, avoid, loves
+	Stock     []StockItem // by tier, then category and name
+	Equipment []Equipment // what there is first
+	Notes     []HouseNote
+}
+
+// A Taste is what someone won't eat, or loves.
+type Taste struct {
+	User     int64 // 0: the whole household
+	Who      string
+	Strength string // one of Strengths
+	Subject  string
+	Note     string
+}
+
+// A StockItem is something the kitchen usually has.
+type StockItem struct {
+	Name     string
+	Category string
+	Tier     string // one of Tiers
+	Note     string
+	Out      bool // none right now
+}
+
+// Equipment is a tool the kitchen has, or that it's worth knowing it
+// doesn't.
+type Equipment struct {
+	Name string
+	Have bool
+	Note string
+}
+
+// A HouseNote is how something is done here.
+type HouseNote struct{ Topic, Text string }
+
+var (
+	Strengths = []string{"never", "avoid", "loves"} // avoid: unless they ask for it
+	Tiers     = []string{"always", "usually", "sometimes"}
+)
+
+// Kitchen returns everything in it.
+func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
+	var k Kitchen
+	var err error
+	if k.Tastes, err = tastes(ctx, s.House.DB, ""); err != nil {
+		return k, err
+	}
+	if k.Stock, err = collect(ctx, s.House.DB, func(r *sql.Rows, i *StockItem) error {
+		return r.Scan(&i.Name, &i.Category, &i.Tier, &i.Note, &i.Out)
+	}, `SELECT name, category, tier, note, out FROM cooking_stock
+			ORDER BY CASE tier WHEN 'always' THEN 0 WHEN 'usually' THEN 1 ELSE 2 END, category COLLATE NOCASE, name`); err != nil {
+		return k, err
+	}
+	if k.Equipment, err = collect(ctx, s.House.DB, func(r *sql.Rows, e *Equipment) error {
+		return r.Scan(&e.Name, &e.Have, &e.Note)
+	}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, name`); err != nil {
+		return k, err
+	}
+	k.Notes, err = collect(ctx, s.House.DB, func(r *sql.Rows, n *HouseNote) error {
+		return r.Scan(&n.Topic, &n.Text)
+	}, `SELECT topic, text FROM cooking_house_notes ORDER BY topic`)
+	return k, err
+}
+
+// Never returns what someone here must not be given, for saying again
+// wherever recipes are read or written.
+func (s *Store) Never(ctx context.Context) ([]Taste, error) {
+	return tastes(ctx, s.House.DB, `WHERE t.strength = 'never'`)
+}
+
+func tastes(ctx context.Context, q querier, where string) ([]Taste, error) {
+	return collect(ctx, q, func(r *sql.Rows, t *Taste) error {
+		return r.Scan(&t.User, &t.Who, &t.Strength, &t.Subject, &t.Note)
+	}, `SELECT coalesce(t.user_id, 0), coalesce(u.display_name, ''), t.strength, t.subject, t.note
+		FROM cooking_tastes t LEFT JOIN users u ON u.id = t.user_id `+where+`
+		ORDER BY coalesce(t.user_id, 0), CASE t.strength WHEN 'never' THEN 0 WHEN 'avoid' THEN 1 ELSE 2 END, t.subject COLLATE NOCASE`) // #nosec G202 -- the callers' constants
+}
+
+// A KitchenChange adds, changes or removes one thing in the kitchen, by
+// its name.
+type KitchenChange interface {
+	apply(context.Context, *house.Act) (Changed, error)
+}
+
+// Changed says what a KitchenChange did.
+type Changed struct {
+	Kind     string // of action: "stock.move"; "" when there was nothing to change
+	Name     string // what it did it to, as it's kept
+	From, To string // the tier or the strength it moved between
+	// Like are other things whose name has this one's words, when it added
+	// one: "miso" beside "white miso".
+	Like []string
+}
+
+// An UnknownError is a change to something the kitchen doesn't have. It
+// is house.ErrNotFound.
+type UnknownError struct {
+	Name string
+	Like []string // what it may mean
+}
+
+func (e *UnknownError) Error() string { return e.Name + ": not in the kitchen" }
+func (e *UnknownError) Unwrap() error { return house.ErrNotFound }
+
+// UpdateKitchen makes changes as one action: all of them, or none.
+func (s *Store) UpdateKitchen(ctx context.Context, by house.By, changes ...KitchenChange) (did []Changed, action int64, err error) {
+	action, err = s.House.Do(ctx, by, "kitchen.update", "", func(a *house.Act) error {
+		var names []string
+		for _, c := range changes {
+			d, err := c.apply(ctx, a)
+			if err != nil {
+				return err
+			}
+			did = append(did, d)
+			if d.Kind != "" {
+				names = append(names, d.Name)
+				a.Kind = d.Kind
+			}
+		}
+		if len(names) > 1 {
+			a.Kind = "kitchen.update"
+		}
+		a.Subject = strings.Join(names, ", ")
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return did, action, nil
+}
+
+// SetTaste adds a taste, or changes the one its person has of the same
+// subject. The person is by ID; 0 is the household.
+type SetTaste struct {
+	User     int64
+	Subject  string
+	Strength string  // "": as it was
+	Rename   string  // "": as it was
+	Note     *string // nil: as it was
+}
+
+// RemoveTaste takes one away.
+type RemoveTaste struct {
+	User    int64
+	Subject string
+}
+
+// SetStock adds something to the stock, or changes it.
+type SetStock struct {
+	Name     string
+	Tier     string // "": as it was
+	Rename   string // "": as it was
+	Category *string
+	Note     *string
+	Out      *bool
+}
+
+// RemoveStock takes something out of the stock for good.
+type RemoveStock struct{ Name string }
+
+// SetEquipment adds a tool, or changes it. A new one is there unless Have
+// says it isn't.
+type SetEquipment struct {
+	Name   string
+	Rename string
+	Have   *bool
+	Note   *string
+}
+
+type RemoveEquipment struct{ Name string }
+
+// SetHouseNote writes what's said about a topic.
+type SetHouseNote struct{ Topic, Rename, Text string }
+
+type RemoveHouseNote struct{ Topic string }
+
+// named finds, among a table's names, the one that is name but for
+// accents and capitals, and those that have all its words.
+func named(ctx context.Context, a *house.Act, name, query string, args ...any) (id int64, is string, like []string, err error) {
+	if name = line(name); name == "" {
+		return 0, "", nil, invalid("name", "cooking.error.name")
+	}
+	type row struct {
+		id   int64
+		name string
+	}
+	all, err := collect(ctx, a, func(r *sql.Rows, v *row) error { return r.Scan(&v.id, &v.name) }, query, args...)
+	for _, r := range all {
+		switch {
+		case strings.EqualFold(r.name, name):
+			return r.id, r.name, nil, nil
+		case id == 0 && words.Fold(r.name) != "" && words.Fold(r.name) == words.Fold(name):
+			id, is = r.id, r.name
+		case words.Named(name, words.Of(r.name)) || words.Named(r.name, words.Of(name)):
+			like = append(like, r.name)
+		}
+	}
+	if id != 0 {
+		return id, is, nil, err
+	}
+	return 0, name, like, err
+}
+
+// to is what a field becomes: as it was, unless it's given.
+func to(was, now string) string {
+	if now = line(now); now != "" {
+		return now
+	}
+	return was
+}
+
+func toPtr(was string, now *string) string {
+	if now == nil {
+		return was
+	}
+	return line(*now)
+}
+
+// taken reports whether renaming row id would give it another's name.
+func taken(ctx context.Context, a *house.Act, id int64, name, query string, args ...any) error {
+	other, is, _, err := named(ctx, a, name, query, args...)
+	if err == nil && other != 0 && other != id {
+		return invalid("name", "cooking.error.taken", is)
+	}
+	return err
+}
+
+// change runs an UPDATE and says kind if it changed the row. It must have
+// "WHERE id = ?" last.
+func (d *Changed) change(ctx context.Context, a *house.Act, kind string, same bool, query string, args ...any) error {
+	if same {
+		return nil
+	}
+	d.Kind = kind
+	_, err := a.ExecContext(ctx, query, args...)
+	return err
+}
+
+const tasteNames = `SELECT id, subject FROM cooking_tastes WHERE coalesce(user_id, 0) = ? ORDER BY id`
+
+func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	id, name, like, err := named(ctx, a, c.Subject, tasteNames, c.User)
+	if err != nil {
+		return Changed{}, err
+	}
+	if c.Strength != "" && !slices.Contains(Strengths, c.Strength) {
+		return Changed{}, invalid("strength", "error.choice")
+	}
+	if id == 0 {
+		if c.Strength == "" {
+			return Changed{}, &UnknownError{name, like}
+		}
+		d := Changed{Kind: "taste.add", Name: to(name, c.Rename), To: c.Strength, Like: like}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, strength, subject, note) VALUES (?, ?, ?, ?)`, null(c.User), c.Strength, d.Name, toPtr("", c.Note))
+		return d, err
+	}
+	var was Taste
+	if err := a.QueryRowContext(ctx, `SELECT strength, subject, note FROM cooking_tastes WHERE id = ?`, id).Scan(&was.Strength, &was.Subject, &was.Note); err != nil {
+		return Changed{}, err
+	}
+	now := Taste{Strength: to(was.Strength, c.Strength), Subject: to(was.Subject, c.Rename), Note: toPtr(was.Note, c.Note)}
+	if err := taken(ctx, a, id, now.Subject, tasteNames, c.User); err != nil {
+		return Changed{}, err
+	}
+	d := Changed{Name: now.Subject}
+	if now.Strength != was.Strength {
+		d.From, d.To = was.Strength, now.Strength
+	}
+	return d, d.change(ctx, a, "taste.edit", now == was,
+		`UPDATE cooking_tastes SET strength = ?, subject = ?, note = ? WHERE id = ?`, now.Strength, now.Subject, now.Note, id)
+}
+
+func (c RemoveTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	return remove(ctx, a, "taste.remove", c.Subject, `DELETE FROM cooking_tastes WHERE id = ?`, tasteNames, c.User)
+}
+
+// remove deletes the row that has name.
+func remove(ctx context.Context, a *house.Act, kind, name, del, names string, args ...any) (Changed, error) {
+	id, name, like, err := named(ctx, a, name, names, args...)
+	if err != nil {
+		return Changed{}, err
+	}
+	if id == 0 {
+		return Changed{}, &UnknownError{name, like}
+	}
+	_, err = a.ExecContext(ctx, del, id)
+	return Changed{Kind: kind, Name: name}, err
+}
+
+const stockNames = `SELECT id, name FROM cooking_stock ORDER BY id`
+
+func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	id, name, like, err := named(ctx, a, c.Name, stockNames)
+	if err != nil {
+		return Changed{}, err
+	}
+	if c.Tier != "" && !slices.Contains(Tiers, c.Tier) {
+		return Changed{}, invalid("tier", "error.choice")
+	}
+	if id == 0 {
+		if c.Tier == "" {
+			return Changed{}, &UnknownError{name, like}
+		}
+		d := Changed{Kind: "stock.add", Name: to(name, c.Rename), To: c.Tier, Like: like}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_stock (name, category, tier, note, out) VALUES (?, ?, ?, ?, ?)`,
+			d.Name, toPtr("", c.Category), c.Tier, toPtr("", c.Note), c.Out != nil && *c.Out)
+		return d, err
+	}
+	var was StockItem
+	if err := a.QueryRowContext(ctx, `SELECT name, category, tier, note, out FROM cooking_stock WHERE id = ?`, id).Scan(&was.Name, &was.Category, &was.Tier, &was.Note, &was.Out); err != nil {
+		return Changed{}, err
+	}
+	now := StockItem{Name: to(was.Name, c.Rename), Category: toPtr(was.Category, c.Category), Tier: to(was.Tier, c.Tier), Note: toPtr(was.Note, c.Note), Out: was.Out}
+	if c.Out != nil {
+		now.Out = *c.Out
+	}
+	if err := taken(ctx, a, id, now.Name, stockNames); err != nil {
+		return Changed{}, err
+	}
+	d := Changed{Name: now.Name}
+	kind := "stock.edit"
+	switch {
+	case now.Tier != was.Tier:
+		kind, d.From, d.To = "stock.move", was.Tier, now.Tier
+	case now.Out && !was.Out:
+		kind = "stock.out"
+	case was.Out && !now.Out:
+		kind = "stock.back"
+	}
+	return d, d.change(ctx, a, kind, now == was,
+		`UPDATE cooking_stock SET name = ?, category = ?, tier = ?, note = ?, out = ? WHERE id = ?`, now.Name, now.Category, now.Tier, now.Note, now.Out, id)
+}
+
+func (c RemoveStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	return remove(ctx, a, "stock.remove", c.Name, `DELETE FROM cooking_stock WHERE id = ?`, stockNames)
+}
+
+const equipmentNames = `SELECT id, name FROM cooking_equipment ORDER BY id`
+
+func (c SetEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	id, name, like, err := named(ctx, a, c.Name, equipmentNames)
+	if err != nil {
+		return Changed{}, err
+	}
+	if id == 0 {
+		d := Changed{Kind: "equipment.add", Name: to(name, c.Rename), Like: like}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_equipment (name, have, note) VALUES (?, ?, ?)`, d.Name, c.Have == nil || *c.Have, toPtr("", c.Note))
+		return d, err
+	}
+	var was Equipment
+	if err := a.QueryRowContext(ctx, `SELECT name, have, note FROM cooking_equipment WHERE id = ?`, id).Scan(&was.Name, &was.Have, &was.Note); err != nil {
+		return Changed{}, err
+	}
+	now := Equipment{Name: to(was.Name, c.Rename), Have: was.Have, Note: toPtr(was.Note, c.Note)}
+	if c.Have != nil {
+		now.Have = *c.Have
+	}
+	if err := taken(ctx, a, id, now.Name, equipmentNames); err != nil {
+		return Changed{}, err
+	}
+	d := Changed{Name: now.Name}
+	return d, d.change(ctx, a, "equipment.edit", now == was, `UPDATE cooking_equipment SET name = ?, have = ?, note = ? WHERE id = ?`, now.Name, now.Have, now.Note, id)
+}
+
+func (c RemoveEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	return remove(ctx, a, "equipment.remove", c.Name, `DELETE FROM cooking_equipment WHERE id = ?`, equipmentNames)
+}
+
+const noteTopics = `SELECT id, topic FROM cooking_house_notes ORDER BY id`
+
+func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	id, name, like, err := named(ctx, a, c.Topic, noteTopics)
+	if err != nil {
+		return Changed{}, err
+	}
+	was := HouseNote{Topic: name}
+	if id != 0 {
+		if err := a.QueryRowContext(ctx, `SELECT text FROM cooking_house_notes WHERE id = ?`, id).Scan(&was.Text); err != nil {
+			return Changed{}, err
+		}
+	}
+	now := HouseNote{Topic: to(was.Topic, c.Rename), Text: was.Text}
+	if t := text(c.Text); t != "" {
+		now.Text = t
+	}
+	if now.Text == "" {
+		return Changed{}, invalid("text", "cooking.error.note")
+	}
+	d := Changed{Name: now.Topic}
+	if id == 0 {
+		d.Kind, d.Like = "house_note.add", like
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_house_notes (topic, text) VALUES (?, ?)`, now.Topic, now.Text)
+		return d, err
+	}
+	if err := taken(ctx, a, id, now.Topic, noteTopics); err != nil {
+		return Changed{}, err
+	}
+	return d, d.change(ctx, a, "house_note.edit", now == was, `UPDATE cooking_house_notes SET topic = ?, text = ? WHERE id = ?`, now.Topic, now.Text, id)
+}
+
+func (c RemoveHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) {
+	return remove(ctx, a, "house_note.remove", c.Topic, `DELETE FROM cooking_house_notes WHERE id = ?`, noteTopics)
+}

@@ -44,6 +44,16 @@ var features = map[string]string{
 	"half star":                          `SELECT count(*) > 0 FROM cooking_ratings WHERE score % 2 = 1`,
 	"rating nobody is named for":         `SELECT count(*) > 0 FROM cooking_ratings WHERE user_id IS NULL`,
 	"note on a recipe":                   `SELECT count(*) > 0 FROM cooking_recipe_notes`,
+
+	"taste of each strength":              `SELECT count(DISTINCT strength) = 3 FROM cooking_tastes`,
+	"taste of the household's":            `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NULL`,
+	"taste with a note":                   `SELECT count(*) > 0 FROM cooking_tastes WHERE note <> ''`,
+	"stock in each tier":                  `SELECT count(DISTINCT tier) = 3 FROM cooking_stock`,
+	"stock with no category":              `SELECT count(*) > 0 FROM cooking_stock WHERE category = ''`,
+	"stock that ran out":                  `SELECT count(*) > 0 FROM cooking_stock WHERE out`,
+	"stock with a note":                   `SELECT count(*) > 0 FROM cooking_stock WHERE note <> ''`,
+	"equipment there is, and there isn't": `SELECT count(DISTINCT have) = 2 FROM cooking_equipment`,
+	"house note":                          `SELECT count(*) > 0 FROM cooking_house_notes`,
 }
 
 func TestSeed(t *testing.T) {
