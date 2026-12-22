@@ -22,7 +22,8 @@ the machine has without them.
 
 ## What CI checks
 
-On every pull request and push to `main`: `make check` (`ci.yml`) and
+On every pull request and push to `main`: `make check` and the image on
+amd64 and arm64, run as it's deployed (`ci.yml`, `deploy/smoke.sh`), and
 spelling (`typos.yml`; a line misspelt on purpose ends with
 `// typos:ignore-line`). On pull requests, secrets in their commits and
 the dependencies they add (`security.yml`, which daily scans the whole
