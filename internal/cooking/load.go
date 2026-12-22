@@ -10,28 +10,32 @@ import (
 
 // Recipe returns a recipe as version has it; 0 is its newest.
 func (s *Store) Recipe(ctx context.Context, id int64, version int) (Recipe, error) {
-	r, err := load(ctx, s.House.DB, id, version)
-	if err != nil {
+	return house.Read(ctx, s.House, func(tx *sql.Tx) (Recipe, error) {
+		r, err := load(ctx, tx, id, version)
+		if err != nil {
+			return r, err
+		}
+		if r.Notes, err = collect(ctx, tx, func(r *sql.Rows, n *Note) error {
+			var at string
+			err := r.Scan(&n.ID, &n.Who, &n.Text, &at)
+			n.At = parseTime(at)
+			return err
+		}, `SELECT n.id, coalesce(u.display_name, ''), n.text, n.created_at FROM cooking_recipe_notes n LEFT JOIN users u ON u.id = n.user_id WHERE n.recipe_id = ? ORDER BY n.id`, id); err != nil {
+			return r, err
+		}
+		r.Cooks, err = cooks(ctx, tx, `v.recipe_id = ?`, id)
 		return r, err
-	}
-	if r.Notes, err = collect(ctx, s.House.DB, func(r *sql.Rows, n *Note) error {
-		var at string
-		err := r.Scan(&n.ID, &n.Who, &n.Text, &at)
-		n.At = parseTime(at)
-		return err
-	}, `SELECT n.id, coalesce(u.display_name, ''), n.text, n.created_at FROM cooking_recipe_notes n LEFT JOIN users u ON u.id = n.user_id WHERE n.recipe_id = ? ORDER BY n.id`, id); err != nil {
-		return r, err
-	}
-	r.Cooks, err = cooks(ctx, s.House.DB, `v.recipe_id = ?`, id)
-	return r, err
+	})
 }
 
 // Versions returns every version of a recipe, newest first.
 func (s *Store) Versions(ctx context.Context, recipe int64) ([]Version, error) {
-	if _, err := title(ctx, s.House.DB, recipe); err != nil {
-		return nil, err
-	}
-	return versions(ctx, s.House.DB, `v.recipe_id = ?`, recipe)
+	return house.Read(ctx, s.House, func(tx *sql.Tx) ([]Version, error) {
+		if _, err := title(ctx, tx, recipe); err != nil {
+			return nil, err
+		}
+		return versions(ctx, tx, `v.recipe_id = ?`, recipe)
+	})
 }
 
 // load reads a recipe without its notes and cooks.
@@ -69,7 +73,8 @@ func tags(ctx context.Context, q querier, recipe int64) ([]Tag, error) {
 		`SELECT kind, name FROM cooking_tags WHERE recipe_id = ? ORDER BY id`, recipe)
 }
 
-// versions reads the versions a condition on v picks, newest first.
+// versions reads the versions a condition on v picks, newest first. It
+// takes more than one query, so q is a transaction.
 func versions(ctx context.Context, q querier, where string, args ...any) ([]Version, error) {
 	ids := map[int64]int{}
 	out, err := collect(ctx, q, func(r *sql.Rows, v *Version) error {
@@ -102,7 +107,8 @@ func versions(ctx context.Context, q querier, where string, args ...any) ([]Vers
 }
 
 // cooks reads the cooks a condition on c (a cook) and v (its version)
-// picks, latest first and those with no date last.
+// picks, latest first and those with no date last. q is a transaction, as
+// for versions.
 func cooks(ctx context.Context, q querier, where string, args ...any) ([]Cook, error) {
 	const from = ` FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id `
 	at := map[int64]int{}

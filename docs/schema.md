@@ -45,7 +45,8 @@ ORDER BY a.id DESC LIMIT 20;
 
 A version is never edited: a change adds one, whose `previous_id` is the
 one before, and going back to an old one adds a copy of it, whose
-`restores_id` says which.
+`restores_id` says which. Undoing one leaves a gap: its number isn't used
+again.
 
 Units are codes (`internal/cooking/amount`), which the interface
 translates; what people write stays as they wrote it.

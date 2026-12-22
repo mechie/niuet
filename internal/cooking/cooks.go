@@ -2,6 +2,7 @@ package cooking
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 
 	"github.com/mechie/niuet/internal/fuzzy"
@@ -99,7 +100,7 @@ func average(rs []Rating) float64 {
 
 // Cook returns one cook.
 func (s *Store) Cook(ctx context.Context, id int64) (Cook, error) {
-	return loadCook(ctx, s.House.DB, id)
+	return house.Read(ctx, s.House, func(tx *sql.Tx) (Cook, error) { return loadCook(ctx, tx, id) })
 }
 
 func loadCook(ctx context.Context, q querier, id int64) (Cook, error) {

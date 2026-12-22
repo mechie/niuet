@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/mechie/niuet/internal/fuzzy"
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/words"
 )
 
@@ -43,57 +44,8 @@ type Summary struct {
 // household has hundreds, so it reads them all and matches here, where
 // accents and plurals can be told apart.
 func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
-	type found struct {
-		Summary
-		ingredients [][]string // each one's words
-		required    [][]string // but for the optional ones
-	}
-	at := map[int64]int{}
-	all, err := collect(ctx, s.House.DB, func(r *sql.Rows, f *found) error {
-		var toppings string
-		if err := r.Scan(&f.ID, &f.Title, &f.Status, &f.Source, &f.Dish.Vessel, &f.Dish.Food, &f.Dish.Colour, &toppings,
-			&f.Version, &f.Active, &f.Total, &f.Cooks, &f.LastCooked, &f.Rated, &f.Rating); err != nil {
-			return err
-		}
-		at[f.ID] = len(at)
-		return json.Unmarshal([]byte(toppings), &f.Dish.Toppings)
-	}, `WITH cooks AS (SELECT v.recipe_id, v.number, c.* FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id),
-		scores AS (SELECT c.recipe_id, c.number, avg(g.score) AS score, row_number() OVER (PARTITION BY c.recipe_id ORDER BY c.number DESC) AS nth
-			FROM cooking_ratings g JOIN cooks c ON c.id = g.cook_id GROUP BY c.recipe_id, c.number)
-		SELECT r.id, r.title, r.status, r.source, coalesce(r.dish_vessel, ''), coalesce(r.dish_food, ''), coalesce(r.dish_colour, ''), coalesce(r.dish_toppings, '[]'),
-			v.number, coalesce(v.active_minutes, 0), coalesce(v.total_minutes, 0),
-			(SELECT count(*) FROM cooks c WHERE c.recipe_id = r.id),
-			coalesce((SELECT max(cooked_on) FROM cooks c WHERE c.recipe_id = r.id), ''),
-			coalesce(s.number, 0), coalesce(s.score, 0.0)
-		FROM cooking_recipes r
-		JOIN cooking_revisions v ON v.recipe_id = r.id AND v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = r.id)
-		LEFT JOIN scores s ON s.recipe_id = r.id AND s.nth = 1
-		ORDER BY max(v.created_at, coalesce((SELECT max(created_at) FROM cooks c WHERE c.recipe_id = r.id), '')) DESC, r.id DESC`)
+	all, err := house.Read(ctx, s.House, func(tx *sql.Tx) ([]found, error) { return summaries(ctx, tx) })
 	if err != nil {
-		return nil, err
-	}
-	if _, err := collect(ctx, s.House.DB, func(r *sql.Rows, t *Tag) error {
-		var id int64
-		err := r.Scan(&id, &t.Kind, &t.Name)
-		all[at[id]].Tags = append(all[at[id]].Tags, *t)
-		return err
-	}, `SELECT recipe_id, kind, name FROM cooking_tags ORDER BY id`); err != nil {
-		return nil, err
-	}
-	if _, err := collect(ctx, s.House.DB, func(r *sql.Rows, name *string) error {
-		var id int64
-		var optional bool
-		if err := r.Scan(&id, name, &optional); err != nil {
-			return err
-		}
-		f := &all[at[id]]
-		f.ingredients = append(f.ingredients, words.Of(*name))
-		if !optional {
-			f.required = append(f.required, words.Of(*name))
-		}
-		return nil
-	}, `SELECT v.recipe_id, i.name, i.optional FROM cooking_ingredients i JOIN cooking_revisions v ON v.id = i.revision_id
-		WHERE v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = v.recipe_id)`); err != nil {
 		return nil, err
 	}
 
@@ -123,4 +75,63 @@ func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
 		}
 	}
 	return out, nil
+}
+
+// found is a recipe with what Find looks at.
+type found struct {
+	Summary
+	ingredients [][]string // each one's words
+	required    [][]string // but for the optional ones
+}
+
+func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
+	at := map[int64]int{}
+	all, err := collect(ctx, tx, func(r *sql.Rows, f *found) error {
+		var toppings string
+		if err := r.Scan(&f.ID, &f.Title, &f.Status, &f.Source, &f.Dish.Vessel, &f.Dish.Food, &f.Dish.Colour, &toppings,
+			&f.Version, &f.Active, &f.Total, &f.Cooks, &f.LastCooked, &f.Rated, &f.Rating); err != nil {
+			return err
+		}
+		at[f.ID] = len(at)
+		return json.Unmarshal([]byte(toppings), &f.Dish.Toppings)
+	}, `WITH cooks AS (SELECT v.recipe_id, v.number, c.* FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id),
+		scores AS (SELECT c.recipe_id, c.number, avg(g.score) AS score, row_number() OVER (PARTITION BY c.recipe_id ORDER BY c.number DESC) AS nth
+			FROM cooking_ratings g JOIN cooks c ON c.id = g.cook_id GROUP BY c.recipe_id, c.number)
+		SELECT r.id, r.title, r.status, r.source, coalesce(r.dish_vessel, ''), coalesce(r.dish_food, ''), coalesce(r.dish_colour, ''), coalesce(r.dish_toppings, '[]'),
+			v.number, coalesce(v.active_minutes, 0), coalesce(v.total_minutes, 0),
+			(SELECT count(*) FROM cooks c WHERE c.recipe_id = r.id),
+			coalesce((SELECT max(cooked_on) FROM cooks c WHERE c.recipe_id = r.id), ''),
+			coalesce(s.number, 0), coalesce(s.score, 0.0)
+		FROM cooking_recipes r
+		JOIN cooking_revisions v ON v.recipe_id = r.id AND v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = r.id)
+		LEFT JOIN scores s ON s.recipe_id = r.id AND s.nth = 1
+		ORDER BY max(v.created_at, coalesce((SELECT max(created_at) FROM cooks c WHERE c.recipe_id = r.id), '')) DESC, r.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := collect(ctx, tx, func(r *sql.Rows, t *Tag) error {
+		var id int64
+		err := r.Scan(&id, &t.Kind, &t.Name)
+		all[at[id]].Tags = append(all[at[id]].Tags, *t)
+		return err
+	}, `SELECT recipe_id, kind, name FROM cooking_tags ORDER BY id`); err != nil {
+		return nil, err
+	}
+	if _, err := collect(ctx, tx, func(r *sql.Rows, name *string) error {
+		var id int64
+		var optional bool
+		if err := r.Scan(&id, name, &optional); err != nil {
+			return err
+		}
+		f := &all[at[id]]
+		f.ingredients = append(f.ingredients, words.Of(*name))
+		if !optional {
+			f.required = append(f.required, words.Of(*name))
+		}
+		return nil
+	}, `SELECT v.recipe_id, i.name, i.optional FROM cooking_ingredients i JOIN cooking_revisions v ON v.id = i.revision_id
+		WHERE v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = v.recipe_id)`); err != nil {
+		return nil, err
+	}
+	return all, nil
 }

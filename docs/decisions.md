@@ -45,8 +45,11 @@ A change to a recipe adds a version and never edits one, and a cook points
 at the version that was made, so a rating stays with what it rated.
 
 A version also points at the one before it, so one that others were
-built on can't be undone. A recipe's title, tags, status and drawing
-belong to no version: changing them isn't changing how it's made.
+built on can't be undone. An undone one's number isn't given to another,
+since an edit says by number which version it started from.
+
+A recipe's title, tags, status and drawing belong to no version: changing
+them isn't changing how it's made.
 
 ### Ratings are half stars (2026-12-22)
 Stored as whole numbers from 1 to 10; shown, entered and spoken as half

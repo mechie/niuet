@@ -142,20 +142,28 @@ func (a Amount) Convert() Amount {
 	}
 	from := units[a.Unit]
 	low, high := a.Low*from.size, a.High*from.size
-	var to string
-	var round func(float64) float64
-	switch {
-	case from.system == us:
-		to, round = toMetric(max(low, high), from.volume)
-	case from.volume:
-		to, round = toUSVolume(max(low, high))
-	case max(low, high) < units["lb"].size:
-		to, round = "oz", ounces
-	default:
-		to, round = "lb", spoons
-	}
+	to, round := from.other(max(low, high))
 	size := units[to].size
+	// What the end of a range takes can be too big to measure its start.
+	if math.Abs(round(low/size)*size-low) > low/2 {
+		to, round = from.other(low)
+		size = units[to].size
+	}
 	return between(round(low/size), round(high/size), to)
+}
+
+// other picks the unit of the other system to measure v ml or g with, and
+// how to round in it.
+func (u unit) other(v float64) (string, func(float64) float64) {
+	switch {
+	case u.system == us:
+		return toMetric(v, u.volume)
+	case u.volume:
+		return toUSVolume(v)
+	case v < units["lb"].size:
+		return "oz", ounces
+	}
+	return "lb", spoons
 }
 
 func toMetric(v float64, volume bool) (string, func(float64) float64) {

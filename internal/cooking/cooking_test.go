@@ -351,12 +351,88 @@ func TestVersions(t *testing.T) {
 		t.Errorf("undo of a version in the middle: %v", err)
 	}
 	undone := undo(t, s, restored.Action)
-	undo(t, s, third.Action)
+	undone3 := undo(t, s, third.Action)
 	if r := recipe(t, s, id, 0); r.Current != 2 || r.Version.Tips != "Two" {
 		t.Errorf("%+v", r)
 	}
 	if _, err := s.House.Undo(ctx, alex, undone); err != house.ErrChanged {
 		t.Errorf("version 4 came back after 2: %v", err)
+	}
+
+	// The next takes a number of its own, so an edit that started from an
+	// undone version is refused.
+	next, err := s.Restore(ctx, alex, id, 1)
+	if err != nil || next.Version != 5 {
+		t.Fatalf("after an undo: %+v, %v", next, err)
+	}
+	undo(t, s, next.Action)
+	if got := edit("Six"); got.Version != 6 {
+		t.Errorf("after an undo: %+v", got)
+	}
+	for _, base := range []int{3, 4, 5} {
+		if _, err := s.Edit(ctx, sam, id, base, "", func(_ *Details, c *Content) { c.Tips = "Stale" }); err != house.ErrChanged {
+			t.Errorf("an edit of version %d, undone: %v", base, err)
+		}
+	}
+	// Nor does the third come back beside the sixth, which took its place.
+	if _, err := s.House.Undo(ctx, alex, undone3); err != house.ErrChanged {
+		t.Errorf("version 3 came back beside 6: %v", err)
+	}
+	if got, err := s.Edit(ctx, sam, other, 1, "", func(_ *Details, c *Content) { c.Tips = "Two" }); err != nil || got.Version != 2 {
+		t.Errorf("another recipe: %+v, %v", got, err)
+	}
+}
+
+// What's read of a recipe is all from one moment, though it takes a few
+// queries.
+func TestReadsOneMoment(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	id := add(t, s, stew, stewText)
+	done := make(chan error, 1)
+	go func() {
+		for i := range 60 {
+			_, action, err := s.LogCook(ctx, alex, id, CookLog{By: []int64{1}, Ratings: []Rating{{User: 1, Score: 8}}})
+			if err == nil && i%2 == 0 {
+				_, err = s.House.Undo(ctx, alex, action)
+			}
+			if err == nil {
+				_, err = s.Add(ctx, alex, Details{Title: fmt.Sprint("Soup ", i), Status: Queued, Tags: []Tag{{"meal", "Lunch"}}}, Content{Ingredients: ingredients("1 leek")}, false)
+			}
+			if err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+			return
+		default:
+		}
+		r, err := s.Recipe(ctx, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.Cooks {
+			if len(c.By) != 1 || len(c.Ratings) != 1 {
+				t.Fatalf("half a cook: %+v", c)
+			}
+		}
+		all, err := s.Find(ctx, Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range all {
+			if len(r.Tags) == 0 {
+				t.Fatalf("half a recipe: %+v", r)
+			}
+		}
 	}
 }
 
