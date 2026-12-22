@@ -79,7 +79,8 @@ a file in its `templates/` that defines `content`, may replace the
 layout's other blocks (`_layout.html`), and has its data's type in
 `Pages`. Handlers answer through the `*web.App` they're given: `Render`,
 `Fail` (which knows the house's errors), `FormError` and `Toast`. They
-redirect with `web.Redirect`.
+redirect with `web.Redirect`. What `app.js` adds is asked for with `data-`
+attributes, listed at its top.
 
 To look at it, run `make demo`, or `make qa` and read the screenshots.
 The tour finds pages by following links on the demo house, and fails on a

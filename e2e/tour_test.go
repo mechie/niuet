@@ -34,13 +34,16 @@ var tourSkip = []string{"/healthz", "/manifest.webmanifest", "/sw.js", "/static/
 // tourExtra are pages the crawl wouldn't reach from links alone, visited
 // last.
 var tourExtra = []string{
-	"/offline", // the service worker's fallback
-	consent,    // where an assistant sends someone
+	"/offline",                     // the service worker's fallback
+	"/cooking?q=rhubarb",           // nothing found
+	"/cooking/r/2?for=9&version=1", // an old version, scaled
+	consent,                        // where an assistant sends someone
 }
 
 // tourEvery are routes the tour visits at every URL it finds, not only
-// the first, as each is a different case.
-var tourEvery = []string{}
+// the first, as each is a different case; but not each amount a recipe
+// can be made in.
+var tourEvery = []string{"/cooking/r/{recipe}"}
 
 type tourSetup struct {
 	name          string
@@ -221,7 +224,7 @@ func (s *session) crawl(routes []string, visit func(path string)) {
 			.map(l => l.pathname + l.search)`))
 		for _, l := range links {
 			path, _, _ := strings.Cut(l, "?")
-			if r := routeOf(path); r != "" && (!found[r] || slices.Contains(tourEvery, r)) {
+			if r := routeOf(path); r != "" && (!found[r] || slices.Contains(tourEvery, r) && !strings.Contains(l, "for=")) {
 				found[r] = true
 				add(l)
 			}

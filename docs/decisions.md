@@ -176,3 +176,18 @@ never translated.
 The toast after a tap, the history and assistants all undo by action ID,
 through one route. A section only says, once per kind of action, how it
 reads: "Added %s".
+
+### Scaling is a link (2026-12-22)
+How much a recipe is made for is in its page's address (`?for=6`), so it
+works without JavaScript and can be sent to someone, and the server does
+the arithmetic it already does for assistants. JavaScript only puts the
+new amounts where the old ones were, keeping the other system wherever one
+was tapped. Amounts that can't be split sensibly in steps ("mash a
+ladleful") are why the steps' text isn't scaled.
+
+### Dishes are drawn, not photographed (2026-12-22)
+A recipe's picture comes from four stored words (what it's served in, the
+food, its colour, up to three toppings), as SVG written into the page by
+`internal/cooking/draw.go`. Every recipe has one from the moment it's
+saved, an assistant can pick it, and it follows the design in light and
+dark. Left out: artwork from an assistant, and drawings picked at random.

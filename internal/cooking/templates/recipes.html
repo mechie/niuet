@@ -1,0 +1,45 @@
+{{define "header"}}<header class="top">
+  {{template "wordmark"}}
+  <a class="icon-button" href="/settings" aria-label="{{t "settings.title"}}">{{icon "settings"}}</a>
+</header>{{end}}
+{{define "heading"}}<h1 class="unseen">{{.Title}}</h1>{{end}}
+{{define "content"}}
+{{with .Data}}
+{{if .Any}}
+<form method="get" action="/cooking" role="search" class="search" data-swap="found filters" data-live>
+  {{icon "search"}}
+  <input type="search" name="q" value="{{.Text}}" placeholder="{{t "cooking.search_example"}}" aria-label="{{t "cooking.search"}}" autocomplete="off" enterkeyhint="search">
+  {{with .Status}}<input type="hidden" name="status" value="{{.}}">{{end}}
+  {{with .Tag}}<input type="hidden" name="tag" value="{{.}}">{{end}}
+</form>
+<nav id="filters" class="chips" aria-label="{{t "cooking.filters"}}">
+  {{with .Tag}}<a class="chip" href="{{$.Data.Drop}}" aria-label="{{t "cooking.drop_tag" .}}">{{.}}{{icon "close"}}</a>{{end}}
+  {{range .Filters}}<a class="chip" href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>
+  {{end}}
+</nav>
+{{end}}
+<div id="found">
+{{if .Rows}}
+<ul class="card recipes">
+  {{range .Rows}}
+  <li><a href="{{.URL}}">
+    {{dish .Dish (printf "d%d" .ID)}}
+    <span>
+      <span class="name">{{.Title}}</span>
+      <span class="meta">
+        {{if .Stars}}{{stars .Stars}}{{if ne .Rated .Version}}<span>{{t "cooking.version_short" .Rated}}</span>{{end}}{{end}}
+        {{if .Cooks}}<span>{{t (printf "cooking.status.%s" .Status)}}</span>{{else}}<span class="tag">{{t "cooking.not_made"}}</span>{{end}}
+        {{with .Total}}<span>{{minutes .}}</span>{{end}}
+      </span>
+    </span>
+  </a></li>
+  {{end}}
+</ul>
+{{else if .Any}}
+{{template "empty" dict "Art" "not-found" "Text" .None "Head" false "URL" "/cooking" "Action" (t "cooking.clear")}}
+{{else}}
+{{template "empty" dict "Art" "nest" "Text" .None "Head" false "URL" "" "Action" ""}}
+{{end}}
+</div>
+{{end}}
+{{end}}
