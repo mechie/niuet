@@ -37,6 +37,9 @@ capabilities, and writes only to its volumes. Logs are rotated.
 ## In the browser
 
 - Cross-origin form posts are refused (`net/http.CrossOriginProtection`).
+  So is any form from a browser too old to send `Sec-Fetch-Site`, as
+  Tailscale Serve doesn't pass the host it was asked for to a socket;
+  those also predate the `light-dark()` colours the pages need.
 - Every response has a strict same-origin Content-Security-Policy, with no
   inline script or style, and `Cross-Origin-Resource-Policy: same-origin`,
   so other sites can't load anything from it. The policy requires Trusted
