@@ -473,6 +473,21 @@ func TestListenUnix(t *testing.T) {
 		t.Errorf("the first one lost its socket: %d %s", code, errOut)
 	}
 
+	// A socket it can't connect to, for another reason than that nothing
+	// listens: it may be in use.
+	other := filepath.Join(t.TempDir(), "other.sock")
+	pc, err := net.ListenPacket("unixgram", other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if _, err := listen("unix:" + other); err == nil {
+		t.Error("listened over a socket in use")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("a socket in use was removed: %v", err)
+	}
+
 	// Not a socket: refuse rather than delete someone's file.
 	file := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(file, []byte("keep"), 0o644)

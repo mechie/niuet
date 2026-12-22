@@ -108,17 +108,22 @@ func healthChecks(cfg config, log *slog.Logger) *health.Checker {
 }
 
 // listen opens addr, a TCP host:port or unix:/path. A socket file left
-// behind by a crash is replaced; one that something answers on isn't. The socket is group-writable so a proxy in
-// another container sharing its folder can connect.
+// behind by a crash, which refuses connections, is replaced; any other
+// isn't, as something may be using it. The socket is group-writable so a
+// proxy in another container sharing its folder can connect.
 func listen(addr string) (net.Listener, error) {
 	path, ok := strings.CutPrefix(addr, "unix:")
 	if !ok {
 		return net.Listen("tcp", addr)
 	}
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSocket != 0 {
-		if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+		c, err := net.DialTimeout("unix", path, time.Second)
+		if err == nil {
 			c.Close()
 			return nil, fmt.Errorf("%s: something is already listening there", path)
+		}
+		if !errors.Is(err, syscall.ECONNREFUSED) {
+			return nil, fmt.Errorf("a socket is there already: %w", err)
 		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
