@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-There's no release yet. Once there is, only the latest gets fixes.
+Only the latest release (the newest `v*` tag and its image on GHCR) gets
+fixes. Update to it before reporting.
 
 ## Reporting a vulnerability
 
@@ -13,7 +14,8 @@ version or commit, what an attacker needs (a tailnet login, a login on
 the allow list, access to the host), the steps to reproduce, and what
 they gain.
 
-Expect an answer within a week.
+Expect an answer within a week. Fixes ship as a new patch release, and
+the advisory is published once that release is out.
 
 ## Scope
 
@@ -38,3 +40,5 @@ design ([decisions](docs/decisions.md#one-shared-household-2026-12-22)).
   dependency review.
 - Actions and base images are pinned by commit SHA or digest, and OpenSSF Scorecard checks that and
   the rest of the repo's supply-chain practices weekly.
+- Release images and binaries carry build provenance attestations;
+  `docs/self-hosting.md` shows how to verify them.

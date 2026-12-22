@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # release/<x.y>: older lines' patches (make release).
+    branches: [main, "release/**"]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -106,7 +108,8 @@ jobs:
           disable_search: true
 
   # Builds the image for each architecture on a runner of its own and
-  # runs it.
+  # runs it, alongside the tests rather than after them: only publishing
+  # needs them to pass.
   image:
     name: image (${{ matrix.arch }})
     strategy:
@@ -131,6 +134,13 @@ jobs:
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
       # The image runs as docs/self-hosting.md deploys it (deploy/smoke.sh): healthy,
       # migrated, a snapshot, a clean stop, a restore and a restart.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -139,6 +149,130 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           tags: niuet:smoke
+          build-args: VERSION=${{ steps.meta.outputs.version || 'dev' }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
       - run: sh deploy/smoke.sh niuet:smoke
+
+  # Only v* tags push the image, once the tests and the smoke run pass.
+  publish:
+    needs: [test, e2e, image]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # One tag at a time, every one kept (queue: max; by default a newer
+    # waiting run cancels the one before it), so each decides latest
+    # with the tags before it already published.
+    concurrency:
+      group: publish
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the newest version takes the image's latest tag and the
+      # release's Latest: not a patch of an older line.
+      - id: newest
+        run: |
+          newest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' |
+            sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          if [ -z "$newest" ]; then echo "::error::couldn't read the repository's tags"; exit 1; fi
+          if [ "$GITHUB_REF_NAME" = "$newest" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # Docker Hub refuses the runners' anonymous pulls at times (429, then
+        # "incorrect username or password"): BuildKit comes from Google's
+        # mirror, and the Dockerfile's Docker Hub images try it first.
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: latest=${{ steps.newest.outputs.latest }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image's architectures cross-compile here from the smoke runs'
+      # caches. Its SBOM and provenance travel with it, and the attestation
+      # lets anyone check where it was built (docs/self-hosting.md).
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: |
+            type=gha,scope=image-amd64
+            type=gha,scope=image-arm64
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  # The tag's GitHub release: generated notes, the image, and binaries
+  # for the image's platforms (make dist) with their checksums, attested
+  # like the image.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    # As publish: one tag at a time, each deciding Latest in turn.
+    concurrency:
+      group: release
+      queue: max
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # What it builds is published: no cache another run wrote.
+          cache: false
+      - run: make dist VERSION="$VERSION"
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      # Latest goes to the newest tag as it stands now, not when publish
+      # started: another tag's run may have finished in between.
+      - run: |
+          newest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' |
+            sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          if [ -z "$newest" ]; then echo "::error::couldn't read the repository's tags"; exit 1; fi
+          if [ "$TAG" = "$newest" ]; then latest=true; else latest=false; fi
+          cp "$BUNDLE" "dist/niuet_$VERSION.sigstore.json"
+          jq -c .dsseEnvelope "$BUNDLE" > "dist/niuet_$VERSION.intoto.jsonl"
+          gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS dist/*.sigstore.json dist/*.intoto.jsonl --verify-tag --generate-notes --latest="$latest" \
+            --notes "Image: \`ghcr.io/$GITHUB_REPOSITORY:$VERSION\`"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.publish.outputs.version }}

@@ -5,7 +5,20 @@ in the kitchen, and shared notes and lists. Self-hosted, reachable over a
 tailnet only, and open to each person's own Claude. *Niuet* is Catalan for
 a little nest.
 
-It isn't usable yet: the first version is being built.
+- **Recipes** keep every version and why it changed, and how each cook of
+  them went: half stars from everyone who ate, notes and photos. They
+  scale and convert, and have a mode for reading across the kitchen, with
+  timers.
+- **The kitchen** knows what's in stock, what you have to cook with, and
+  what each person loves, avoids and must never be given.
+- **Lists and notes** are shared. A list works in a shop without signal,
+  and a note keeps its earlier versions.
+- **Assistants**: each person connects their own Claude, which can do most
+  of what the app does and knows the kitchen before it suggests dinner.
+- **Everything can be undone**, by anyone in the house, and exported to
+  read without the app.
+- In English and Catalan, in light and dark, installed on a phone like an
+  app.
 
 See [self-hosting](docs/self-hosting.md) to run it,
 [development](docs/development.md) to build it and
