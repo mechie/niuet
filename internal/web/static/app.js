@@ -468,6 +468,7 @@
       if (ticks[url] === on) delete ticks[url];
       store();
       sending = false;
+      sent++;
       send(then);
     }).catch(function () {
       sending = false;
@@ -475,15 +476,17 @@
     });
   };
   // look draws again what the page keeps up to date. It waits for a finger
-  // to leave the screen: a tap on what's replaced under it is lost.
+  // to leave the screen: a tap on what's replaced under it is lost. An
+  // answer older than what was sent since is dropped: another is coming.
+  var sent = 0;
   var look = function (then) {
-    var kept = document.querySelector("[data-poll]");
+    var kept = document.querySelector("[data-poll]"), was = sent;
     if (!kept) return;
     fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: soon(10000) }).then(function (r) {
       return r.ok ? r.text() : Promise.reject(new Error(r.status));
     }).then(function (text) {
       signal(true);
-      if (pressed) return;
+      if (pressed || was !== sent) return;
       draw(text, kept.dataset.swap);
       showTicks();
       if (then) then();
@@ -589,6 +592,7 @@
       if (to && form.dataset.stay !== undefined) {
         ready(form, button);
         form.reset();
+        sent++;
         send(function () {
           var added = document.querySelector(form.dataset.stay);
           if (added) added.scrollIntoView({ block: "nearest" });

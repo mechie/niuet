@@ -56,6 +56,38 @@ func TestListsShared(t *testing.T) {
 	other.eventually("they're there too", other.shows(`#items [aria-label="Tick Figs"]`))
 }
 
+// What the page asked for before a tick was sent, and comes after, doesn't
+// undo the tick on the screen.
+func TestListsLateAnswer(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "hold the next answer back", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		window.fetch = async (url, how) => {
+			const answer = await real(url, how);
+			if (!(how && how.method === "POST")) {
+				window.fetch = real;
+				window.held = true;
+				await new Promise((go) => { window.release = go; });
+			}
+			return answer;
+		};
+		window.dispatchEvent(new Event("online"));
+		return true;
+	})()`))
+	s.eventually("the answer is held", func(ctx context.Context) bool {
+		held, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.held === true`))
+		return err == nil && held
+	})
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
+	s.eventually("it's ticked", s.shows(ticked))
+	step(s, "the late answer", chromedp.Evaluate[bool](`(window.release(), new Promise((r) => setTimeout(r, 300, true)))`, chromedp.EvalAwaitPromise))
+	if s.count(ticked) != 1 {
+		t.Error("the late answer took the tick back")
+	}
+}
+
 // In the shop, without signal: the lists open, and what's ticked is sent
 // when there's signal again, even if the app was closed meanwhile.
 func TestListsOffline(t *testing.T) {
