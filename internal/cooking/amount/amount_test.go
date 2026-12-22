@@ -399,3 +399,17 @@ func TestTemperatures(t *testing.T) {
 		}
 	}
 }
+
+func TestCutNumber(t *testing.T) {
+	for s, want := range map[string]struct {
+		n    float64
+		rest string
+	}{
+		"12 muffins": {12, "muffins"}, "2 pots of jam": {2, "pots of jam"}, "1-2 cans": {1, "cans"},
+		"a jar": {1, "jar"}, "Un pot": {1, "pot"}, "a chicken": {0, "a chicken"},
+	} {
+		if a, rest := CutNumber(s); a.Low != want.n || a.Unit != "" || rest != want.rest {
+			t.Errorf("%q: %+v, %q", s, a, rest)
+		}
+	}
+}

@@ -127,6 +127,10 @@ number that undoes it. Something not found is answered with what's close,
 so the assistant asks instead of guessing. An edit says which version it
 started from and is refused if there's a newer one. Deleting a recipe for
 good is only in the app; assistants can archive.
+A cook with the same day, version, words and cooks as one that's there is
+the same call sent again: the answer shows that one, stars included, and
+says nothing changed. Other stars don't make it another cook, since they
+are more often a correction, which is made in the app.
 
 ### A section brings its own tools (2026-12-22)
 A `web.Section` has `Tools`, made for one caller, and `Instructions` for

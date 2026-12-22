@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mechie/niuet/internal/cooking/amount"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
 )
@@ -212,13 +214,34 @@ func TestLogCookTool(t *testing.T) {
 https://niuet.example.ts.net/cooking/r/1-lentil-stew
 - status: queued → keeper
 Action 2: undo_action takes it back.`)
-	a.says("log_cook", `{"recipe": 1, "version": 1, "date": "2026-02-10", "changes": "Less salt", "notes": "Lovely"}`,
-		"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.")
-	a.says("log_cook", `{"recipe": 1, "date": "2026-02-10", "changes": "Less salt", "notes": "Lovely"}`,
-		"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.")
+	for _, version := range []string{`"version": 1, `, ""} {
+		a.says("log_cook", `{"recipe": 1, `+version+`"date": "2026-02-10", "by": ["me", "Sam", "Alex"], "changes": "Less salt", "notes": "Lovely"}`,
+			"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.\nThis call changed nothing.")
+	}
 	a.s.House.Now = func() time.Time { return time.Date(2026, 2, 20, 23, 0, 0, 0, time.UTC) }
 	if out := a.call("log_cook", `{"recipe": 1}`); !strings.Contains(out, "for Alex: 2026-02-20, version 1, by Alex\n") || strings.Contains(out, "status") {
 		t.Error(out)
+	}
+	if out := a.call("log_cook", `{"recipe": 1, "stars": 3}`); !strings.Contains(out, "is already there: 2026-02-20, version 1, by Alex.\n") {
+		t.Error(out)
+	}
+	// The same day by one of the two is another cook, and so is one by both
+	// when it was one's.
+	for _, cook := range []string{
+		`"date": "2026-02-10", "by": ["Sam"], "changes": "Less salt", "notes": "Lovely"`,
+		`"date": "2026-02-10", "by": ["me"], "changes": "Less salt", "notes": "Lovely"`,
+		`"by": ["me", "Sam"]`,
+	} {
+		out := a.call("log_cook", `{"recipe": 1, `+cook+`}`)
+		_, action, _ := strings.Cut(out, "\nAction ")
+		number, _, ok := strings.Cut(action, ":")
+		if !ok {
+			t.Fatal(out)
+		}
+		id, _ := strconv.ParseInt(number, 10, 64)
+		if _, err := a.s.House.Undo(t.Context(), a.c.By, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Two in one month aren't one told twice.
 	for range 2 {
@@ -341,6 +364,8 @@ func TestParseYield(t *testing.T) {
 		"1-2 cans":       {Low: 1, High: 2, Unit: "cans"},
 		"2 big portions": {Low: 2, Unit: "big portions"},
 		"1½ l stock":     {Low: 1.5, Unit: "l stock"},
+		"a jar":          {Low: 1, Unit: "jar"},
+		"A pot of jam":   {Low: 1, Unit: "pot of jam"},
 	} {
 		if got, ok := ParseYield(s); !ok || got != want {
 			t.Errorf("%q: %+v, %v", s, got, ok)
@@ -378,6 +403,55 @@ func TestSharedFirstName(t *testing.T) {
 	}
 	if got := a.call("log_cook", `{"recipe": 1, "by": ["kim"], "notes": "x"}`); !strings.Contains(got, "by Kim:") && !strings.Contains(got, "by Kim.") {
 		t.Error(got)
+	}
+	// A whole name two people have isn't enough either, and "me" is never
+	// someone called that.
+	if _, err := a.s.House.DB.Exec(`INSERT INTO users (auth_subject, display_name) VALUES ('lee2@example.com', 'Kim Lee');
+		UPDATE users SET display_name = 'Me' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	a.refuses("log_cook", `{"recipe": 1, "by": ["Kim Lee"]}`, `more than one person here is called "Kim Lee"`)
+	a.c.By.User, a.c.By.Grant = 2, 0
+	if got := a.call("log_cook", `{"recipe": 1, "by": ["me"], "notes": "y"}`); !strings.Contains(got, "by Sam") {
+		t.Error(got)
+	}
+}
+
+// Whatever changed is in the answer, also in what else did.
+func TestChangesText(t *testing.T) {
+	recipe := func(tags []Tag, gs ...Ingredient) Recipe {
+		return Recipe{Details: Details{Tags: tags}, Version: Version{Content: Content{Ingredients: gs}}}
+	}
+	rice, oil := Ingredient{Name: "rice"}, Ingredient{Name: "oil", Section: "Sofrito", Amount: amount.Parse("1 tbsp")}
+	more := Ingredient{Name: "oil", Section: "Base", Amount: amount.Parse("2 tbsp")}
+	was := recipe([]Tag{{"cuisine", "Dinner"}, {"other", "Quick"}}, oil, rice)
+	for want, now := range map[string]Recipe{
+		"": was,
+		"- tags: Dinner (cuisine), Quick → Dinner (meal), Quick\n":  recipe([]Tag{{"meal", "Dinner"}, {"other", "Quick"}}, oil, rice),
+		"- tags: Dinner, Quick → Dinner\n":                          recipe([]Tag{{"cuisine", "Dinner"}}, oil, rice),
+		"- 1 tbsp oil → 2 tbsp oil\n- oil, group: Sofrito → Base\n": recipe(was.Tags, more, rice),
+		"- ingredients in another order\n":                          recipe(was.Tags, rice, oil),
+	} {
+		if got := changesText(was, now); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// Every answer about a recipe has the limits, one that changes nothing
+// too.
+func TestLimitsEverywhere(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", addStew)
+	a.call("update_kitchen", `{"tastes": [{"person": "Sam", "subject": "peanuts", "strength": "never"}]}`)
+	for _, c := range [][2]string{
+		{"log_cook", `{"recipe": 1, "date": "2026-02-10"}`}, {"log_cook", `{"recipe": 1, "date": "2026-02-10"}`},
+		{"edit_recipe", `{"recipe": 1, "title": "Stew"}`}, {"edit_recipe", `{"recipe": 1, "title": "Stew"}`},
+		{"add_note", `{"recipe": 1, "text": "x"}`}, {"get_recipe", `{"recipe": 1}`},
+	} {
+		if got := a.call(c[0], c[1]); !strings.HasSuffix(got, "\nNever give them: Sam: peanuts.") {
+			t.Errorf("%s: %s", c[0], got)
+		}
 	}
 }
 

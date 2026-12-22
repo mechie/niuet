@@ -10,6 +10,7 @@ import (
 type Comparison struct {
 	Yield, Time, Tips bool
 	Ingredients       []IngredientChange
+	Order             bool // of the ingredients both have
 	Steps             []StepChange
 }
 
@@ -38,33 +39,38 @@ func Compare(was, now Content) Comparison {
 	}
 	// An ingredient is the same one by its name, in the same group first:
 	// a recipe can have oil in two.
-	left := slices.Clone(was.Ingredients)
-	take := func(match func(Ingredient) bool) *Ingredient {
-		i := slices.IndexFunc(left, match)
-		if i < 0 {
-			return nil
-		}
-		g := left[i]
-		left = slices.Delete(left, i, i+1)
-		return &g
+	from := make([]int, len(now.Ingredients)) // where each was, or -1
+	for i := range from {
+		from[i] = -1
 	}
-	from := make([]*Ingredient, len(now.Ingredients))
 	for _, sameGroup := range []bool{true, false} {
 		for i, g := range now.Ingredients {
-			if from[i] == nil {
-				from[i] = take(func(o Ingredient) bool {
-					return words.Fold(o.Name) == words.Fold(g.Name) && (o.Section == g.Section || !sameGroup)
-				})
+			if from[i] < 0 {
+				for at, o := range was.Ingredients {
+					if words.Fold(o.Name) == words.Fold(g.Name) && (o.Section == g.Section || !sameGroup) && !slices.Contains(from, at) {
+						from[i] = at
+						break
+					}
+				}
 			}
 		}
 	}
+	last := -1
 	for i, g := range now.Ingredients {
-		if from[i] == nil || *from[i] != g {
-			c.Ingredients = append(c.Ingredients, IngredientChange{From: from[i], To: &g})
+		var old *Ingredient
+		if at := from[i]; at >= 0 {
+			old = &was.Ingredients[at]
+			c.Order = c.Order || at < last
+			last = at
+		}
+		if old == nil || *old != g {
+			c.Ingredients = append(c.Ingredients, IngredientChange{From: old, To: &g})
 		}
 	}
-	for _, g := range left {
-		c.Ingredients = append(c.Ingredients, IngredientChange{From: &g})
+	for i, g := range was.Ingredients {
+		if !slices.Contains(from, i) {
+			c.Ingredients = append(c.Ingredients, IngredientChange{From: &g})
+		}
 	}
 	c.Steps = compareSteps(was.Steps, now.Steps)
 	return c
