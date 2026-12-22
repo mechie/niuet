@@ -1,0 +1,62 @@
+name: Security
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+  # The secret scans then cover just the PR's commits.
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    # ci.yml already runs it on pull requests.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - run: make vuln
+
+  # A pull request that adds or bumps a dependency with a known advisory
+  # fails here, before Dependabot or govulncheck would see it on main.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: tools/gitleaks/go.sum
+      # Not gitleaks-action, which scans only a pull request's first 30
+      # commits. SINCE is empty when it isn't one: the whole history.
+      - run: make secrets
+        env:
+          SINCE: ${{ github.event.pull_request.base.sha }}
+
+  trufflehog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1

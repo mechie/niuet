@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The commands live in the Makefile, which local runs use too. Steps
+  # call its smaller targets so each one's time shows separately.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: # zizmor: ignore[cache-poisoning] -- a job that publishes nothing
+          go-version-file: go.mod
+          # tools/go.sum: a tool bump changes the key, so its build is saved.
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - run: make lint
+      - run: make test JUNIT="$RUNNER_TEMP/unit.xml"
+      - run: make vuln
+      - if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          report_type: test_results
+          files: ${{ runner.temp }}/unit.xml
+          disable_search: true
+          flags: unit
+
+  # make cover's map of what the tests run, to Codecov (codecov.yml:
+  # informational only), as test sends its JUnit report. An upload that
+  # fails, as from a fork, which gets no OIDC token, fails nothing.
+  cover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: # zizmor: ignore[cache-poisoning] -- a job that publishes nothing
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - run: make cover
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage/profile.txt
+          disable_search: true
