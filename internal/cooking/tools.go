@@ -1,0 +1,1040 @@
+package cooking
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/mechie/butaca/kit/mcp"
+
+	"github.com/mechie/niuet/internal/cooking/amount"
+	"github.com/mechie/niuet/internal/fuzzy"
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
+	"github.com/mechie/niuet/internal/words"
+)
+
+// instructions tell an assistant when to use the tools. A connector's
+// context isn't read by itself, as a project's files are, so they insist.
+const instructions = `Cooking: recipes with every version kept and how each cook went, and what's in the kitchen.
+- Call kitchen_context before you suggest, choose or adapt anything to eat, and before saving a recipe: it has tastes, limits, stock, equipment and how this house does things. Once a conversation is enough.
+- What someone must never be given is a hard limit, whoever asks and wherever they are.
+- If they're cooking somewhere else, or say to ignore the kitchen, leave its stock and equipment out of it for this conversation, and don't save that. Tastes and limits still hold.
+- Search the recipes before you make up a new one, and look at how past cooks went.
+- Recipes go by number: "R4" is recipe 4. Ratings are stars, from 0.5 to 5 in halves.
+- "We're out of miso" is update_kitchen with out: true. It doesn't change how often it's usually there.
+- After a cook: log_cook what they say, on the version they made; then edit_recipe if they want it different next time.`
+
+// tools are the section's, acting for one caller.
+type tools struct {
+	*Store
+	c web.Caller
+}
+
+// Tools are what an assistant can do with the section.
+func Tools(h *house.House, c web.Caller) []mcp.Tool {
+	t := &tools{Store: &Store{House: h}, c: c}
+	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
+	num := func(d string) map[string]any { return map[string]any{"type": "integer", "description": d} }
+	yes := func(d string) map[string]any { return map[string]any{"type": "boolean", "description": d} }
+	enum := func(d string, of []string) map[string]any {
+		return map[string]any{"type": "string", "enum": of, "description": d}
+	}
+	list := func(d string, items map[string]any) map[string]any {
+		return map[string]any{"type": "array", "items": items, "description": d}
+	}
+	plain := map[string]any{"type": "string"}
+	statuses := []string{}
+	for _, s := range Statuses() {
+		statuses = append(statuses, string(s))
+	}
+	recipe := map[string]any{
+		"title":          plain,
+		"status":         enum("queued: to make some day (the default for a new one); keeper; to_retry: worth another go; archived.", statuses),
+		"source":         str("Its link, or where it came from in words."),
+		"makes":          str(`How much: "4 servings", "4-6", "12 muffins".`),
+		"active_minutes": num("Hands-on time."),
+		"total_minutes":  num("Start to finish."),
+		"ingredients": list("In the order they're used. The whole list.", mcp.Schema(map[string]any{
+			"name":          str(`"garlic", without amount or preparation.`),
+			"amount":        str(`"1½ cups", "2-3 cloves", "250 g", "to taste". A number and a unit scales and converts; anything else is kept as written.`),
+			"note":          str(`"crushed", "at room temperature".`),
+			"group":         str(`The part of the recipe it's for: "Sauce".`),
+			"optional":      yes("The dish can do without it."),
+			"fixed_because": str("Only for an amount that mustn't change when the recipe is halved or doubled, such as a pressure cooker's liquid: why."),
+		}, "name")),
+		"steps": list("One each, in order, without numbers. Give temperatures as 180 °C or 350 °F.", plain),
+		"tips":  str("Anything worth knowing that isn't a step."),
+		"tags": list("The whole list. Reuse the tags that recipes already have.", mcp.Schema(map[string]any{
+			"kind": enum("", TagKinds()), "name": plain,
+		}, "kind", "name")),
+		"dish": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []string{"vessel", "food", "colour"},
+			"description": "How to draw it, as it looks when served. Always give one for a new recipe.",
+			"properties": map[string]any{
+				"vessel": enum("", Vessels), "food": enum("leaves: a salad; soup: anything liquid; pieces: chunks of something.", Foods), "colour": enum("The main one.", Colours),
+				"toppings": map[string]any{"type": "array", "maxItems": MostToppings, "items": map[string]any{"type": "string", "enum": Toppings}},
+			},
+		},
+	}
+	with := func(more map[string]any) map[string]any {
+		all := map[string]any{}
+		for _, m := range []map[string]any{recipe, more} {
+			for k, v := range m {
+				all[k] = v
+			}
+		}
+		return all
+	}
+	id := num(`The recipe's number: 4 for "R4".`)
+	person := str(`"me", someone's name, or "household" (the default) for everyone.`)
+	thing := func(props map[string]any, required string) map[string]any {
+		props["rename"] = str("Its new name.")
+		props["remove"] = yes("Take it off the list for good.")
+		return mcp.Schema(props, required)
+	}
+
+	return []mcp.Tool{
+		{
+			Name: "kitchen_context", Title: "Know the kitchen",
+			Description: "What to know before suggesting or adapting anything to eat: what each person never eats, avoids and loves, what's in stock, the equipment, and how this house does things. Call it before any recipe suggestion.",
+			InputSchema: mcp.Schema(nil),
+			Call:        t.context,
+		},
+		{
+			Name: "search_recipes", Title: "Search the recipes",
+			Description: "Find saved recipes; with nothing given, all but the archived ones. One line each. What matches everything given comes back, those last cooked or changed first.",
+			InputSchema: mcp.Schema(map[string]any{
+				"text":             str("Words in the title, ingredients, tags or source."),
+				"with":             list(`Ingredients it has, one each: "chicken".`, plain),
+				"without":          list("Ingredients it doesn't have, or can do without.", plain),
+				"tags":             list("Tags it has, all of them.", plain),
+				"min_stars":        map[string]any{"type": "number", "description": "Rated this or more, from 0.5 to 5."},
+				"status":           list("Any of these.", enum("", statuses)),
+				"not_cooked_since": str("Not cooked on or after this date (YYYY, YYYY-MM or YYYY-MM-DD), or never."),
+			}),
+			Call: t.search,
+		},
+		{
+			Name: "get_recipe", Title: "Read a recipe",
+			Description: "A recipe in full: ingredients, steps, notes, and how each cook of it went.",
+			InputSchema: mcp.Schema(map[string]any{"recipe": id, "version": num("An older version. The newest, if not given.")}, "recipe"),
+			Call:        t.get,
+		},
+		{
+			Name: "add_recipe", Title: "Save a new recipe",
+			Description: "Save a recipe. Write it up yourself from the conversation or a page you've read, in the user's words where they gave them. One like it already there is refused: then edit that one, or say again.",
+			InputSchema: mcp.Schema(with(map[string]any{
+				"again": yes("Save it though one with this title or link exists, once the user says so."),
+			}), "title", "ingredients", "steps"),
+			Annotations: mcp.Writes(false, false, false),
+			Call:        t.add,
+		},
+		{
+			Name: "edit_recipe", Title: "Change a recipe",
+			Description: "Change a recipe. Give only what changes: the rest stays. A change to its text saves a new version, and the old one is kept. " +
+				"Lists (ingredients, steps, tags) are replaced whole, so read the recipe first and send them complete.",
+			InputSchema: mcp.Schema(with(map[string]any{
+				"recipe":  id,
+				"version": num("The version you read and are changing. Needed for a change to the text; refused if someone has saved another since."),
+				"reason":  str(`Why, in a line: "Version 1 was too mild".`),
+			}), "recipe"),
+			Annotations: mcp.Writes(false, true, false),
+			Call:        t.edit,
+		},
+		{
+			Name: "log_cook", Title: "Log a cook",
+			Description: "Record that someone made a recipe, and how it went. A queued recipe becomes a keeper from 4 stars, or one to retry.",
+			InputSchema: mcp.Schema(map[string]any{
+				"recipe":  id,
+				"version": num("The one they made. The newest, if not given."),
+				"date":    str("YYYY-MM-DD, or YYYY-MM or YYYY if that's all they know. Today, if not given."),
+				"stars":   map[string]any{"type": "number", "description": "The user's own rating, 0.5 to 5 in halves."},
+				"others":  list("What other people thought.", mcp.Schema(map[string]any{"person": str("Their name."), "stars": map[string]any{"type": "number"}}, "person", "stars")),
+				"by":      list(`Who cooked, by name; "me" if not given.`, plain),
+				"changes": str("What they did differently from the recipe that day."),
+				"notes":   str("How it went, in their words."),
+			}, "recipe"),
+			Annotations: mcp.Writes(false, true, false),
+			Call:        t.log,
+		},
+		{
+			Name: "add_note", Title: "Add a note to a recipe",
+			Description: "Add a comment to a recipe that isn't about one cook of it.",
+			InputSchema: mcp.Schema(map[string]any{"recipe": id, "text": plain}, "recipe", "text"),
+			Annotations: mcp.Writes(false, false, false),
+			Call:        t.note,
+		},
+		{
+			Name: "update_kitchen", Title: "Update the kitchen",
+			Description: "Add, change or remove stock, tastes, equipment and house notes, several at once, all in one step. Things go by name; give only what changes. " +
+				"Don't use it for a kitchen that isn't this house's.",
+			InputSchema: mcp.Schema(map[string]any{
+				"stock": list("", thing(map[string]any{
+					"name":     plain,
+					"tier":     enum("How often it's there. Needed to add one.", Tiers),
+					"category": str(`"Spices", "Freezer".`),
+					"note":     plain,
+					"out":      yes("true: there's none right now. false: there is again."),
+				}, "name")),
+				"tastes": list("", thing(map[string]any{
+					"person":   person,
+					"subject":  str(`"raw onion".`),
+					"strength": enum("never: a hard limit, such as an allergy; avoid: unless they ask for it. Needed to add one.", Strengths),
+					"note":     plain,
+				}, "subject")),
+				"equipment": list("", thing(map[string]any{
+					"name": plain,
+					"have": yes("false: worth knowing they don't have it. true, if not given."),
+					"note": plain,
+				}, "name")),
+				"house_notes": list("How things are done here: batch sizes, lunch boxes, how to answer.", thing(map[string]any{
+					"topic": plain,
+					"text":  str("Everything about the topic: it replaces what was there."),
+				}, "topic")),
+			}),
+			Annotations: mcp.Writes(true, true, false),
+			Call:        t.updateKitchen,
+		},
+	}
+}
+
+func (t *tools) context(ctx context.Context, raw json.RawMessage) (string, error) {
+	if err := mcp.DecodeArgs(raw, &struct{}{}); err != nil {
+		return "", err
+	}
+	k, err := t.Kitchen(ctx)
+	if err != nil {
+		return "", err
+	}
+	return k.Text(), nil
+}
+
+// Text is the kitchen in as few words as say it all: it's read at the
+// start of every conversation about food.
+func (k Kitchen) Text() string {
+	var b strings.Builder
+	head := func(s string) {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(s + "\n")
+	}
+	for _, s := range []struct{ strength, title string }{
+		{"never", "Never give them (hard limits)"}, {"avoid", "Avoid, unless they ask for it"}, {"loves", "Loves"},
+	} {
+		by := newGroups()
+		for _, t := range k.Tastes {
+			if t.Strength == s.strength {
+				by.add(who(t), noted(t.Subject, t.Note))
+			}
+		}
+		if len(by.order) > 0 {
+			head(s.title)
+			by.write(&b)
+		}
+	}
+	if len(k.Stock) > 0 {
+		head("In the kitchen. What isn't listed isn't there, but for fresh vegetables, fruit, meat and fish: ask about those")
+		out := newGroups()
+		for _, tier := range Tiers {
+			by := newGroups()
+			for _, i := range k.Stock {
+				if i.Tier != tier {
+					continue
+				}
+				if i.Out {
+					out.add("Out of these right now", noted(i.Name, i.Note))
+					continue
+				}
+				by.add(i.Category, noted(i.Name, i.Note))
+			}
+			if len(by.order) > 0 {
+				b.WriteString(strings.ToUpper(tier[:1]) + tier[1:] + " there:\n")
+				by.write(&b)
+			}
+		}
+		out.write(&b)
+	}
+	if len(k.Equipment) > 0 {
+		head("Equipment")
+		by := newGroups()
+		for _, e := range k.Equipment {
+			if e.Have {
+				by.add("They have", noted(e.Name, e.Note))
+			} else {
+				by.add("They don't have", noted(e.Name, e.Note))
+			}
+		}
+		by.write(&b)
+	}
+	if len(k.Notes) > 0 {
+		head("How this house does things")
+		for _, n := range k.Notes {
+			fmt.Fprintf(&b, "- %s: %s\n", n.Topic, n.Text)
+		}
+	}
+	if b.Len() == 0 {
+		return "Nothing is written down about this kitchen yet. Ask what matters, and offer to save it with update_kitchen."
+	}
+	return b.String()
+}
+
+func who(t Taste) string {
+	if t.User == 0 {
+		return "Everyone"
+	}
+	return t.Who
+}
+
+func noted(s, note string) string {
+	if note != "" {
+		s += " (" + note + ")"
+	}
+	return s
+}
+
+// groups are lists by name, in the order they first came.
+type groups struct {
+	order []string
+	items map[string][]string
+}
+
+func newGroups() *groups { return &groups{items: map[string][]string{}} }
+
+func (g *groups) add(name, item string) {
+	if _, ok := g.items[name]; !ok {
+		g.order = append(g.order, name)
+	}
+	g.items[name] = append(g.items[name], item)
+}
+
+func (g *groups) write(b *strings.Builder) {
+	for _, name := range g.order {
+		b.WriteString("- ")
+		if name != "" {
+			b.WriteString(name + ": ")
+		}
+		b.WriteString(strings.Join(g.items[name], "; ") + "\n")
+	}
+}
+
+// limits says again what nobody must be given, to end an answer with, in
+// case the assistant hasn't read the kitchen's.
+func (t *tools) limits(ctx context.Context) string {
+	never, err := t.Never(ctx)
+	if err != nil || len(never) == 0 {
+		return ""
+	}
+	by := newGroups()
+	for _, n := range never {
+		by.add(who(n), noted(n.Subject, n.Note))
+	}
+	var parts []string
+	for _, name := range by.order {
+		parts = append(parts, name+": "+strings.Join(by.items[name], "; "))
+	}
+	return "\nNever give them: " + strings.Join(parts, ". ") + "."
+}
+
+func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		Text      string
+		With      []string
+		Without   []string
+		Tags      []string
+		MinStars  float64 `json:"min_stars"`
+		Status    []Status
+		NotCooked string `json:"not_cooked_since"`
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	q := Query{Text: in.Text, With: in.With, Without: in.Without, Tags: in.Tags, Status: in.Status}
+	var err error
+	if in.MinStars != 0 {
+		if q.Rating, err = FromStars(in.MinStars); err != nil {
+			return "", err
+		}
+	}
+	if q.NotSince, err = fuzzy.Parse(in.NotCooked); err != nil {
+		return "", invalid("not_cooked_since", "cooking.error.date")
+	}
+	found, err := t.Find(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if len(found) == 0 {
+		return "No recipes match." + t.limits(ctx), nil
+	}
+	var b strings.Builder
+	for _, r := range found {
+		parts := []string{fmt.Sprintf("R%d %s", r.ID, r.Title), statusText(r.Status)}
+		if r.Cooks == 0 {
+			parts = append(parts, "never cooked")
+		} else {
+			cooked := fmt.Sprintf("cooked %d×", r.Cooks)
+			if r.LastCooked != "" {
+				cooked += ", last " + string(r.LastCooked)
+			}
+			parts = append(parts, cooked)
+		}
+		if r.Rating > 0 {
+			rated := fmt.Sprintf("★%.2g", r.Rating/2)
+			if r.Rated != r.Version {
+				rated += fmt.Sprintf(" for version %d, now at %d", r.Rated, r.Version)
+			}
+			parts = append(parts, rated)
+		}
+		if r.Total > 0 {
+			parts = append(parts, fmt.Sprintf("%d min", r.Total))
+		}
+		if names := tagNames(r.Tags); names != "" {
+			parts = append(parts, names)
+		}
+		b.WriteString(strings.Join(parts, " | ") + "\n")
+	}
+	return b.String() + t.limits(ctx), nil
+}
+
+func statusText(s Status) string { return strings.ReplaceAll(string(s), "_", " ") }
+
+func tagNames(tags []Tag) string {
+	names := make([]string, len(tags))
+	for i, t := range tags {
+		names[i] = t.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+func (t *tools) get(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		Recipe  int64
+		Version int
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	r, err := t.Recipe(ctx, in.Recipe, in.Version)
+	if err != nil {
+		return "", err
+	}
+	return t.text(r) + t.limits(ctx), nil
+}
+
+// text is a recipe in full.
+func (t *tools) text(r Recipe) string {
+	var b strings.Builder
+	v := r.Version
+	fmt.Fprintf(&b, "R%d %s (%s)\n%s\n", r.ID, r.Title, statusText(r.Status), t.link(r.ID, r.Title))
+	fmt.Fprintf(&b, "Version %d", v.Number)
+	if v.Number != r.Current {
+		fmt.Fprintf(&b, " (an old one: the newest is %d)", r.Current)
+	}
+	if v.Reason != "" {
+		fmt.Fprintf(&b, ": %s", v.Reason)
+	}
+	b.WriteString("\n")
+	for _, f := range []struct{ name, value string }{
+		{"Makes", yieldText(v.Yield)}, {"Time", timeText(v.Content)}, {"Tags", tagNames(r.Tags)}, {"Source", r.Source},
+	} {
+		if f.value != "" {
+			fmt.Fprintf(&b, "%s: %s\n", f.name, f.value)
+		}
+	}
+	section := ""
+	if len(v.Ingredients) > 0 {
+		b.WriteString("\nIngredients\n")
+	}
+	for _, g := range v.Ingredients {
+		if g.Section != section {
+			section = g.Section
+			b.WriteString(section + ":\n")
+		}
+		b.WriteString("- " + ingredientText(g) + "\n")
+	}
+	if len(v.Steps) > 0 {
+		b.WriteString("\nSteps\n")
+	}
+	for i, s := range v.Steps {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, s)
+	}
+	if v.Tips != "" {
+		b.WriteString("\nTips\n" + v.Tips + "\n")
+	}
+	if len(r.Notes) > 0 {
+		b.WriteString("\nNotes\n")
+	}
+	for _, n := range r.Notes {
+		fmt.Fprintf(&b, "- %s%s: %s\n", n.At.Format("2006-01-02"), comma(n.Who), n.Text)
+	}
+	if len(r.Cooks) > 0 {
+		b.WriteString("\nCooks\n")
+	}
+	for _, c := range r.Cooks {
+		b.WriteString("- " + cookText(c) + "\n")
+	}
+	return b.String()
+}
+
+// comma is a name after a comma, if there's one.
+func comma(who string) string {
+	if who == "" {
+		return ""
+	}
+	return ", " + who
+}
+
+func yieldText(y Yield) string {
+	if y.Low == 0 {
+		return ""
+	}
+	n := fmt.Sprintf("%.4g", y.Low)
+	if y.High > 0 {
+		n += fmt.Sprintf("-%.4g", y.High)
+	}
+	if y.Unit == "" {
+		return n + " servings"
+	}
+	return n + " " + y.Unit
+}
+
+func timeText(c Content) string {
+	var parts []string
+	if c.Active > 0 {
+		parts = append(parts, fmt.Sprintf("%d min active", c.Active))
+	}
+	if c.Total > 0 {
+		parts = append(parts, fmt.Sprintf("%d min in all", c.Total))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func ingredientText(g Ingredient) string {
+	s := g.Name
+	if g.Amount.Low > 0 {
+		s = g.Amount.Text + " " + s
+	} else if g.Amount.Text != "" {
+		s += ", " + g.Amount.Text
+	}
+	if g.Note != "" {
+		s += ", " + g.Note
+	}
+	if g.Optional {
+		s += " (optional)"
+	}
+	if g.Fixed {
+		s += " (don't scale"
+		if g.WhyFixed != "" {
+			s += ": " + g.WhyFixed
+		}
+		s += ")"
+	}
+	return s
+}
+
+func cookText(c Cook) string {
+	s := string(c.On)
+	if s == "" {
+		s = "Some day"
+	}
+	s += fmt.Sprintf(", version %d", c.Version)
+	var by []string
+	for _, u := range c.By {
+		by = append(by, u.Name)
+	}
+	if len(by) > 0 {
+		s += ", by " + strings.Join(by, " and ")
+	}
+	var stars []string
+	for _, r := range c.Ratings {
+		stars = append(stars, strings.TrimSpace(starText(r.Score)+" "+r.Who))
+	}
+	if len(stars) > 0 {
+		s += ": " + strings.Join(stars, ", ")
+	}
+	if c.Changes != "" {
+		s += ". Changed that day: " + c.Changes
+	}
+	if c.Notes != "" {
+		s += ". " + c.Notes
+	}
+	return s
+}
+
+func starText(s Score) string { return fmt.Sprintf("★%g", s.Stars()) }
+
+// link is a recipe's page. Only the number matters in it.
+func (t *tools) link(id int64, title string) string { return t.c.URL + Path(id, title) }
+
+// Path is a recipe's address in the app. Only the number matters, so an
+// old title in one still works.
+func Path(id int64, title string) string {
+	p := fmt.Sprintf("/cooking/r/%d", id)
+	if slug := strings.Join(words.Of(title), "-"); slug != "" {
+		p += "-" + slug
+	}
+	return p
+}
+
+// recipeArgs is what add_recipe and edit_recipe can set; nil: not given.
+type recipeArgs struct {
+	Title       *string
+	Status      *Status
+	Source      *string
+	Makes       *string
+	Active      *int `json:"active_minutes"`
+	Total       *int `json:"total_minutes"`
+	Ingredients *[]struct {
+		Name, Amount, Note, Group string
+		Optional                  bool
+		FixedBecause              string `json:"fixed_because"`
+	}
+	Steps *[]string
+	Tips  *string
+	Tags  *[]Tag
+	Dish  *Dish
+}
+
+// onto puts what was given over d and c.
+func (in recipeArgs) onto(d *Details, c *Content) error {
+	set(&d.Title, in.Title)
+	set(&d.Status, in.Status)
+	set(&d.Source, in.Source)
+	set(&d.Tags, in.Tags)
+	set(&d.Dish, in.Dish)
+	set(&c.Active, in.Active)
+	set(&c.Total, in.Total)
+	set(&c.Steps, in.Steps)
+	set(&c.Tips, in.Tips)
+	if in.Makes != nil {
+		var ok bool
+		if c.Yield, ok = ParseYield(*in.Makes); !ok {
+			return invalid("makes", "cooking.error.yield")
+		}
+	}
+	if in.Ingredients != nil {
+		c.Ingredients = nil
+		for _, g := range *in.Ingredients {
+			c.Ingredients = append(c.Ingredients, Ingredient{
+				Section: g.Group, Name: g.Name, Amount: amount.Parse(g.Amount), Note: g.Note,
+				Optional: g.Optional, WhyFixed: g.FixedBecause,
+			})
+		}
+	}
+	return nil
+}
+
+func set[T any](to *T, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
+// servings are the words for them, which a Yield leaves out so that the
+// interface can say it in its language.
+var servings = []string{"serving", "portion", "people", "person", "racio", "racions", "persona", "racion", "raciones"}
+
+// ParseYield reads "4", "4-6 servings" or "12 muffins". Nothing is no
+// yield.
+func ParseYield(s string) (y Yield, ok bool) {
+	if s = line(s); s == "" {
+		return Yield{}, true
+	}
+	n, unit := amount.CutNumber(s)
+	if n.Low == 0 {
+		return Yield{}, false
+	}
+	if slices.ContainsFunc(servings, func(w string) bool { return words.Named(w, words.Of(unit)) && len(words.Of(unit)) == 1 }) {
+		unit = ""
+	}
+	return Yield{Low: n.Low, High: n.High, Unit: unit}, true
+}
+
+func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		recipeArgs
+		Again bool
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	d, c := Details{Status: Queued}, Content{}
+	if err := in.onto(&d, &c); err != nil {
+		return "", err
+	}
+	saved, err := t.Add(ctx, t.c.By, d, c, in.Again)
+	var dup *DuplicateError
+	if errors.As(err, &dup) {
+		return "", fmt.Errorf("not saved: there's already %s. Ask whether to change that one instead, or save this too with again: true", namedText(dup.Like))
+	}
+	if err != nil {
+		return "", err
+	}
+	r, err := t.Recipe(ctx, saved.Recipe, 0)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Saved R%d %s (%s) for %s, with %d ingredients and %d steps.\n%s\n", r.ID, r.Title, statusText(r.Status), t.c.Name,
+		len(r.Version.Ingredients), len(r.Version.Steps), t.link(r.ID, r.Title)) +
+		asWritten(r.Version.Ingredients) + t.done(saved.Action) + t.limits(ctx), nil
+}
+
+func namedText(rs []Named) string {
+	var out []string
+	for _, r := range rs {
+		out = append(out, fmt.Sprintf("R%d %s", r.ID, r.Title))
+	}
+	return strings.Join(out, " and ")
+}
+
+// asWritten names the amounts that couldn't be read, so an assistant can
+// send again one that should scale.
+func asWritten(gs []Ingredient) string {
+	var out []string
+	for _, g := range gs {
+		if g.Amount.Text != "" && g.Amount.Low == 0 {
+			out = append(out, fmt.Sprintf("%s (%q)", g.Name, g.Amount.Text))
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "Kept as written, so they don't scale: " + strings.Join(out, ", ") + ".\n"
+}
+
+// done names the action, which undoes what an answer says was done.
+func (t *tools) done(action int64) string {
+	return fmt.Sprintf("Action %d: undo_action takes it back.", action)
+}
+
+const unchanged = "Nothing changed: it was already so."
+
+func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		recipeArgs
+		Recipe  int64
+		Version int
+		Reason  string
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	if in.Version == 0 && (in.Makes != nil || in.Active != nil || in.Total != nil || in.Ingredients != nil || in.Steps != nil || in.Tips != nil) {
+		return "", errors.New("say which version you're changing: read the recipe with get_recipe first")
+	}
+	was, err := t.Recipe(ctx, in.Recipe, 0)
+	if err != nil {
+		return "", err
+	}
+	if err := in.onto(&Details{}, &Content{}); err != nil {
+		return "", err
+	}
+	saved, err := t.Edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, func(d *Details, c *Content) {
+		_ = in.onto(d, c) // checked above
+	})
+	if errors.Is(err, house.ErrChanged) {
+		return "", fmt.Errorf("refused: R%d is at version %d now, not %d. Read it again with get_recipe, and make the change on that", in.Recipe, was.Current, in.Version)
+	}
+	if err != nil {
+		return "", err
+	}
+	if saved.Action == 0 {
+		return unchanged, nil
+	}
+	r, err := t.Recipe(ctx, in.Recipe, 0)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Changed R%d %s for %s", r.ID, r.Title, t.c.Name)
+	if saved.Version != was.Current {
+		fmt.Fprintf(&b, ", now version %d", saved.Version)
+	}
+	fmt.Fprintf(&b, ".\n%s\n", t.link(r.ID, r.Title))
+	b.WriteString(changesText(was, r))
+	if in.Ingredients != nil {
+		b.WriteString(asWritten(r.Version.Ingredients))
+	}
+	return b.String() + t.done(saved.Action) + t.limits(ctx), nil
+}
+
+// changesText lists what differs from was to now, a line each.
+func changesText(was, now Recipe) string {
+	var b strings.Builder
+	line := func(what, from, to string) {
+		if from == to {
+			return
+		}
+		if from == "" {
+			from = "nothing"
+		}
+		if to == "" {
+			to = "nothing"
+		}
+		fmt.Fprintf(&b, "- %s: %s → %s\n", what, from, to)
+	}
+	line("title", was.Title, now.Title)
+	line("status", statusText(was.Status), statusText(now.Status))
+	line("source", was.Source, now.Source)
+	line("tags", tagNames(was.Tags), tagNames(now.Tags))
+	line("dish", was.Dish.text(), now.Dish.text())
+	line("makes", yieldText(was.Version.Yield), yieldText(now.Version.Yield))
+	line("time", timeText(was.Version.Content), timeText(now.Version.Content))
+	c := Compare(was.Version.Content, now.Version.Content)
+	for _, g := range c.Ingredients {
+		switch {
+		case g.From == nil:
+			fmt.Fprintf(&b, "- new: %s\n", ingredientText(*g.To))
+		case g.To == nil:
+			fmt.Fprintf(&b, "- gone: %s\n", ingredientText(*g.From))
+		case ingredientText(*g.From) == ingredientText(*g.To):
+			line(g.To.Name+", group", g.From.Section, g.To.Section)
+		default:
+			fmt.Fprintf(&b, "- %s → %s\n", ingredientText(*g.From), ingredientText(*g.To))
+		}
+	}
+	if n := len(c.Steps); n > 0 {
+		fmt.Fprintf(&b, "- steps changed: %d\n", n)
+	}
+	if c.Tips {
+		b.WriteString("- tips\n")
+	}
+	return b.String()
+}
+
+func (d Dish) text() string {
+	return strings.Join(append([]string{d.Colour, d.Food, d.Vessel}, d.Toppings...), " ")
+}
+
+func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		Recipe  int64
+		Version int
+		Date    string
+		Stars   float64
+		Others  []struct {
+			Person string
+			Stars  float64
+		}
+		By             []string
+		Changes, Notes string
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	l := CookLog{Version: in.Version, Changes: in.Changes, Notes: in.Notes}
+	var err error
+	if l.On, err = fuzzy.Parse(in.Date); err != nil {
+		return "", invalid("date", "cooking.error.date")
+	}
+	if l.On == "" {
+		l.On = fuzzy.DayOf(t.House.Today())
+	}
+	if len(in.By) == 0 {
+		in.By = []string{"me"}
+	}
+	for _, name := range in.By {
+		u, err := t.person(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		l.By = append(l.By, u.ID)
+	}
+	if in.Stars != 0 {
+		s, err := FromStars(in.Stars)
+		if err != nil {
+			return "", err
+		}
+		l.Ratings = append(l.Ratings, Rating{User: t.c.By.User, Score: s})
+	}
+	for _, o := range in.Others {
+		u, err := t.person(ctx, o.Person)
+		if err != nil {
+			return "", err
+		}
+		s, err := FromStars(o.Stars)
+		if err != nil {
+			return "", err
+		}
+		l.Ratings = append(l.Ratings, Rating{User: u.ID, Score: s})
+	}
+	was, err := t.Recipe(ctx, in.Recipe, 0)
+	if err != nil {
+		return "", err
+	}
+	// The same call again, by a client that didn't hear the answer, isn't
+	// a second cook.
+	if l, err := l.clean(); err == nil {
+		if l.Version == 0 {
+			l.Version = was.Current
+		}
+		if i := slices.IndexFunc(was.Cooks, func(c Cook) bool {
+			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && len(l.On) == len("2006-01-02")
+		}); i >= 0 {
+			return fmt.Sprintf("That cook of R%d %s is already there: %s.", was.ID, was.Title, cookText(was.Cooks[i])), nil
+		}
+	}
+	cook, action, err := t.LogCook(ctx, t.c.By, in.Recipe, l)
+	if err != nil {
+		return "", err
+	}
+	c, err := t.Cook(ctx, cook)
+	if err != nil {
+		return "", err
+	}
+	now, err := t.Recipe(ctx, in.Recipe, 0)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", now.ID, now.Title, t.c.Name, cookText(c), t.link(now.ID, now.Title)) +
+		changesText(was, now) + t.done(action) + t.limits(ctx), nil
+}
+
+// person finds someone by name.
+func (t *tools) person(ctx context.Context, name string) (house.User, error) {
+	users, err := t.House.Users(ctx)
+	if err != nil {
+		return house.User{}, err
+	}
+	var names []string
+	for _, u := range users {
+		first, _, _ := strings.Cut(u.Name, " ")
+		if strings.EqualFold(line(name), "me") && u.ID == t.c.By.User || words.Fold(name) == words.Fold(u.Name) || words.Fold(name) == words.Fold(first) {
+			return u, nil
+		}
+		names = append(names, u.Name)
+	}
+	return house.User{}, fmt.Errorf("nobody here is called %q: there's %s", name, strings.Join(names, " and "))
+}
+
+func (t *tools) note(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		Recipe int64
+		Text   string
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	action, err := t.AddNote(ctx, t.c.By, in.Recipe, in.Text)
+	if err != nil {
+		return "", err
+	}
+	name, err := title(ctx, t.House.DB, in.Recipe)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Added %s's note to R%d %s.\n%s\n%s", t.c.Name, in.Recipe, name, t.link(in.Recipe, name), t.done(action)) + t.limits(ctx), nil
+}
+
+func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in struct {
+		Stock []struct {
+			Name, Tier, Rename string
+			Category, Note     *string
+			Out                *bool
+			Remove             bool
+		}
+		Tastes []struct {
+			Person, Subject, Strength, Rename string
+			Note                              *string
+			Remove                            bool
+		}
+		Equipment []struct {
+			Name, Rename string
+			Have         *bool
+			Note         *string
+			Remove       bool
+		}
+		HouseNotes []struct {
+			Topic, Text, Rename string
+			Remove              bool
+		} `json:"house_notes"`
+	}
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	var changes []KitchenChange
+	for _, c := range in.Stock {
+		if c.Remove {
+			changes = append(changes, RemoveStock{c.Name})
+			continue
+		}
+		changes = append(changes, SetStock{Name: c.Name, Tier: c.Tier, Rename: c.Rename, Category: c.Category, Note: c.Note, Out: c.Out})
+	}
+	for _, c := range in.Tastes {
+		var user int64
+		if p := line(c.Person); p != "" && !strings.EqualFold(p, "household") {
+			u, err := t.person(ctx, p)
+			if err != nil {
+				return "", err
+			}
+			user = u.ID
+		}
+		if c.Remove {
+			changes = append(changes, RemoveTaste{User: user, Subject: c.Subject})
+			continue
+		}
+		changes = append(changes, SetTaste{User: user, Subject: c.Subject, Strength: c.Strength, Rename: c.Rename, Note: c.Note})
+	}
+	for _, c := range in.Equipment {
+		if c.Remove {
+			changes = append(changes, RemoveEquipment{c.Name})
+			continue
+		}
+		changes = append(changes, SetEquipment{Name: c.Name, Rename: c.Rename, Have: c.Have, Note: c.Note})
+	}
+	for _, c := range in.HouseNotes {
+		if c.Remove {
+			changes = append(changes, RemoveHouseNote{c.Topic})
+			continue
+		}
+		changes = append(changes, SetHouseNote{Topic: c.Topic, Rename: c.Rename, Text: c.Text})
+	}
+	if len(changes) == 0 {
+		return "", errors.New("nothing to change: give stock, tastes, equipment or house_notes")
+	}
+	did, action, err := t.UpdateKitchen(ctx, t.c.By, changes...)
+	var u *UnknownError
+	if errors.As(err, &u) {
+		msg := fmt.Sprintf("nothing was changed: %q isn't on the list", u.Name)
+		if len(u.Like) > 0 {
+			return "", fmt.Errorf("%s. Did they mean %s?", msg, strings.Join(u.Like, " or "))
+		}
+		return "", fmt.Errorf("%s. To add it, say its tier or strength", msg)
+	}
+	if err != nil {
+		return "", err
+	}
+	if action == 0 {
+		return unchanged, nil
+	}
+	lines := make([]string, len(did))
+	for i, d := range did {
+		lines[i] = d.text()
+	}
+	return strings.Join(lines, "; ") + ". For " + t.c.Name + ". " + t.done(action), nil
+}
+
+// text says a change in a few words: "gochujang: always to sometimes".
+func (d Changed) text() string {
+	what := map[string]string{
+		"": "as it was", "stock.out": "out right now", "stock.back": "there again",
+		"stock.edit": "changed", "taste.edit": "changed", "equipment.edit": "changed", "house_note.edit": "changed",
+		"stock.remove": "removed", "taste.remove": "removed", "equipment.remove": "removed", "house_note.remove": "removed",
+		"stock.add": "added", "taste.add": "added", "equipment.add": "added", "house_note.add": "added",
+	}[d.Kind]
+	switch {
+	case d.From != "":
+		what = d.From + " to " + d.To
+	case d.To != "":
+		what += ", " + d.To
+	}
+	if len(d.Like) > 0 {
+		what += " (there's also " + strings.Join(d.Like, " and ") + ")"
+	}
+	return d.Name + ": " + what
+}

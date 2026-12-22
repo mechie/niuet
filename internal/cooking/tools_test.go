@@ -1,0 +1,362 @@
+package cooking
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
+)
+
+// assistant calls the tools as Alex's, through a connection (1), or as
+// another caller's.
+type assistant struct {
+	*testing.T
+	s *Store
+	c web.Caller
+}
+
+func newAssistant(t *testing.T) *assistant {
+	t.Helper()
+	s := newStore(t)
+	if _, err := s.House.DB.Exec(`INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
+		INSERT INTO oauth_grants (id, user_id, client_id, scope, resource, created_at, expires_at) VALUES
+			(1, 1, 'c', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z')`); err != nil {
+		t.Fatal(err)
+	}
+	return &assistant{t, s, web.Caller{By: house.By{User: 1, Grant: 1}, Name: "Alex", URL: "https://niuet.example.ts.net"}}
+}
+
+func (a *assistant) try(tool, args string) (string, error) {
+	a.Helper()
+	for _, t := range Tools(a.s.House, a.c) {
+		if t.Name == tool {
+			return t.Call(a.Context(), json.RawMessage(args))
+		}
+	}
+	a.Fatalf("no tool %s", tool)
+	return "", nil
+}
+
+func (a *assistant) call(tool, args string) string {
+	a.Helper()
+	out, err := a.try(tool, args)
+	if err != nil {
+		a.Fatalf("%s %s: %v", tool, args, err)
+	}
+	return out
+}
+
+func (a *assistant) says(tool, args, want string) {
+	a.Helper()
+	if got := a.call(tool, args); got != want {
+		a.Errorf("%s %s:\n%s\nwant:\n%s", tool, args, got, want)
+	}
+}
+
+func (a *assistant) refuses(tool, args, why string) {
+	a.Helper()
+	out, err := a.try(tool, args)
+	var v *house.ValidationError
+	if errors.As(err, &v) {
+		err = errors.New(v.Field + " " + v.Msg)
+	}
+	if err == nil || out != "" || !strings.Contains(err.Error(), why) {
+		a.Errorf("%s %s: %q, %v; want %q", tool, args, out, err, why)
+	}
+}
+
+const addStew = `{"title": "Lentil stew", "source": "https://example.com/stew", "makes": "4-6 servings", "active_minutes": 20, "total_minutes": 75,
+	"ingredients": [
+		{"name": "lentils", "amount": "300 g"},
+		{"name": "water", "amount": "1½ cups", "fixed_because": "the pot needs it"},
+		{"group": "Sofrito", "name": "onion", "amount": "1-2", "note": "chopped"},
+		{"group": "Sofrito", "name": "salt", "amount": "to taste", "optional": true}],
+	"steps": ["Fry the onion.", "Add the rest."], "tips": "Better the next day.",
+	"tags": [{"kind": "meal", "name": "Dinner"}, {"kind": "cuisine", "name": "Catalan"}],
+	"dish": {"vessel": "bowl", "food": "soup", "colour": "brown", "toppings": ["carrot"]}}`
+
+func TestToolSchemas(t *testing.T) {
+	for _, tool := range Tools(nil, web.Caller{}) {
+		if tool.Title == "" || tool.Description == "" || tool.InputSchema["additionalProperties"] != false {
+			t.Errorf("%s: %+v", tool.Name, tool)
+		}
+		if _, err := json.Marshal(tool.InputSchema); err != nil {
+			t.Errorf("%s: %v", tool.Name, err)
+		}
+		reads := slices.Contains([]string{"kitchen_context", "search_recipes", "get_recipe"}, tool.Name)
+		if reads != (tool.Annotations == nil) {
+			t.Errorf("%s: annotations %v", tool.Name, tool.Annotations)
+		}
+		if _, err := tool.Call(t.Context(), json.RawMessage(`{"nope": 1}`)); err == nil {
+			t.Errorf("%s takes anything", tool.Name)
+		}
+	}
+}
+
+func TestRecipeTools(t *testing.T) {
+	a := newAssistant(t)
+	a.says("search_recipes", `{}`, "No recipes match.")
+	a.says("add_recipe", addStew, `Saved R1 Lentil stew (queued) for Alex, with 4 ingredients and 2 steps.
+https://niuet.example.ts.net/cooking/r/1-lentil-stew
+Kept as written, so they don't scale: salt ("to taste").
+Action 1: undo_action takes it back.`)
+	a.says("search_recipes", `{}`, "R1 Lentil stew | queued | never cooked | 75 min | Dinner, Catalan\n")
+	a.says("get_recipe", `{"recipe": 1}`, `R1 Lentil stew (queued)
+https://niuet.example.ts.net/cooking/r/1-lentil-stew
+Version 1
+Makes: 4-6 servings
+Time: 20 min active, 75 min in all
+Tags: Dinner, Catalan
+Source: https://example.com/stew
+
+Ingredients
+- 300 g lentils
+- 1½ cups water (don't scale: the pot needs it)
+Sofrito:
+- 1-2 onion, chopped
+- salt, to taste (optional)
+
+Steps
+1. Fry the onion.
+2. Add the rest.
+
+Tips
+Better the next day.
+`)
+
+	a.refuses("add_recipe", strings.Replace(addStew, `"title": "Lentil stew"`, `"title": "Stew"`, 1), "there's already R1 Lentil stew")
+	if out := a.call("add_recipe", strings.Replace(addStew, `{`, `{"again": true, `, 1)); !strings.Contains(out, "R2 Lentil stew") {
+		t.Error(out)
+	}
+	a.refuses("add_recipe", addStew, "there's already R1 Lentil stew and R2 Lentil stew")
+	a.refuses("add_recipe", `{"title": "x", "makes": "some", "ingredients": [], "steps": []}`, "makes cooking.error.yield")
+	a.refuses("add_recipe", `{"title": "", "ingredients": [], "steps": []}`, "title cooking.error.title")
+	if out := a.call("add_recipe", `{"title": "Bread", "status": "keeper", "ingredients": [{"name": "flour", "amount": "3 cups"}], "steps": []}`); out != `Saved R3 Bread (keeper) for Alex, with 1 ingredients and 0 steps.
+https://niuet.example.ts.net/cooking/r/3-bread
+Action 3: undo_action takes it back.` {
+		t.Error(out)
+	}
+}
+
+// What a recipe doesn't have isn't mentioned.
+func TestRecipeWithLittle(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", `{"title": "Toast"}`)
+	a.says("search_recipes", `{}`, "R1 Toast | queued | never cooked\n")
+	a.says("get_recipe", `{"recipe": 1}`, "R1 Toast (queued)\nhttps://niuet.example.ts.net/cooking/r/1-toast\nVersion 1\n")
+	if s := cookText(Cook{Version: 2}); s != "Some day, version 2" {
+		t.Error(s)
+	}
+}
+
+func TestEditRecipeTool(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", addStew)
+	a.says("edit_recipe", `{"recipe": 1, "version": 1, "reason": "Too thin", "title": "Thick lentil stew", "makes": "5", "total_minutes": 80, "tips": "",
+		"ingredients": [
+			{"name": "lentils", "amount": "400 g"},
+			{"name": "water", "amount": "1½ cups", "fixed_because": "the pot needs it"},
+			{"group": "Base", "name": "onion", "amount": "1-2", "note": "chopped"},
+			{"name": "bay leaf"}],
+		"steps": ["Fry the onion.", "Add the rest.", "Wait."], "tags": [], "dish": {"vessel": "pan", "food": "soup", "colour": "brown"}}`,
+		`Changed R1 Thick lentil stew for Alex, now version 2.
+https://niuet.example.ts.net/cooking/r/1-thick-lentil-stew
+- title: Lentil stew → Thick lentil stew
+- tags: Dinner, Catalan → nothing
+- dish: brown soup bowl carrot → brown soup pan
+- makes: 4-6 servings → 5 servings
+- time: 20 min active, 75 min in all → 20 min active, 80 min in all
+- 300 g lentils → 400 g lentils
+- onion, group: Sofrito → Base
+- new: bay leaf
+- gone: salt, to taste (optional)
+- steps changed: 1
+- tips
+Action 2: undo_action takes it back.`)
+	if out := a.call("get_recipe", `{"recipe": 1}`); !strings.Contains(out, "\nVersion 2: Too thin\n") || strings.Contains(out, "Tips") || strings.Contains(out, "Tags") {
+		t.Error(out)
+	}
+	if out := a.call("get_recipe", `{"recipe": 1, "version": 1}`); !strings.Contains(out, "\nVersion 1 (an old one: the newest is 2)\n") || !strings.Contains(out, "300 g lentils") {
+		t.Error(out)
+	}
+	a.says("edit_recipe", `{"recipe": 1, "status": "archived"}`, `Changed R1 Thick lentil stew for Alex.
+https://niuet.example.ts.net/cooking/r/1-thick-lentil-stew
+- status: queued → archived
+Action 3: undo_action takes it back.`)
+	a.says("edit_recipe", `{"recipe": 1, "version": 2, "tips": ""}`, unchanged)
+	if out := a.call("edit_recipe", `{"recipe": 1, "version": 2, "ingredients": [{"name": "salt", "amount": "some"}]}`); !strings.Contains(out, `salt ("some")`) {
+		t.Error(out)
+	}
+
+	a.refuses("edit_recipe", `{"recipe": 1, "version": 1, "tips": "Mine"}`, "R1 is at version 3 now, not 1")
+	for _, field := range []string{`"makes": "4"`, `"active_minutes": 1`, `"total_minutes": 1`, `"ingredients": []`, `"steps": []`, `"tips": ""`} {
+		a.refuses("edit_recipe", `{"recipe": 1, `+field+`}`, "say which version you're changing")
+	}
+	a.refuses("edit_recipe", `{"recipe": 9}`, "not found")
+	a.refuses("edit_recipe", `{"recipe": 1, "version": 3, "makes": "lots"}`, "makes cooking.error.yield")
+	a.refuses("edit_recipe", `{"recipe": 1, "status": "burnt"}`, "status error.choice")
+	a.refuses("get_recipe", `{"recipe": 9}`, "not found")
+}
+
+func TestLogCookTool(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", addStew)
+	a.says("log_cook", `{"recipe": 1, "date": "2026-02-10", "stars": 4.5, "others": [{"person": "sam", "stars": 3.5}], "by": ["Sam", "me"], "changes": "Less salt", "notes": "Lovely"}`,
+		`Logged a cook of R1 Lentil stew for Alex: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely
+https://niuet.example.ts.net/cooking/r/1-lentil-stew
+- status: queued → keeper
+Action 2: undo_action takes it back.`)
+	a.says("log_cook", `{"recipe": 1, "version": 1, "date": "2026-02-10", "changes": "Less salt", "notes": "Lovely"}`,
+		"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.")
+	a.says("log_cook", `{"recipe": 1, "date": "2026-02-10", "changes": "Less salt", "notes": "Lovely"}`,
+		"That cook of R1 Lentil stew is already there: 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely.")
+	a.s.House.Now = func() time.Time { return time.Date(2026, 2, 20, 23, 0, 0, 0, time.UTC) }
+	if out := a.call("log_cook", `{"recipe": 1}`); !strings.Contains(out, "for Alex: 2026-02-20, version 1, by Alex\n") || strings.Contains(out, "status") {
+		t.Error(out)
+	}
+	// Two in one month aren't one told twice.
+	for range 2 {
+		a.call("log_cook", `{"recipe": 1, "date": "2025-01"}`)
+	}
+	a.call("edit_recipe", `{"recipe": 1, "version": 1, "tips": "x"}`)
+	a.call("add_note", `{"recipe": 1, "text": "Try it with rice"}`)
+	if out := a.call("get_recipe", `{"recipe": 1}`); !strings.HasSuffix(out, `
+Notes
+- 2026-02-20, Alex: Try it with rice
+
+Cooks
+- 2026-02-20, version 1, by Alex
+- 2026-02-10, version 1, by Alex and Sam: ★4.5 Alex, ★3.5 Sam. Changed that day: Less salt. Lovely
+- 2025-01, version 1, by Alex
+- 2025-01, version 1, by Alex
+`) {
+		t.Error(out)
+	}
+	a.says("search_recipes", `{"min_stars": 4}`, "R1 Lentil stew | keeper | cooked 4×, last 2026-02-20 | ★4 for version 1, now at 2 | 75 min | Dinner, Catalan\n")
+	a.says("search_recipes", `{"min_stars": 4.5}`, "No recipes match.")
+	a.says("search_recipes", `{"text": "lentil", "with": ["onion"], "without": ["beef"], "tags": ["dinner"], "status": ["keeper"], "not_cooked_since": "2026-03"}`,
+		"R1 Lentil stew | keeper | cooked 4×, last 2026-02-20 | ★4 for version 1, now at 2 | 75 min | Dinner, Catalan\n")
+	for _, none := range []string{`"text": "beef"`, `"with": ["beef"]`, `"without": ["onion"]`, `"tags": ["lunch"]`, `"status": ["queued"]`, `"not_cooked_since": "2026-02"`} {
+		a.says("search_recipes", `{`+none+`}`, "No recipes match.")
+	}
+
+	a.refuses("search_recipes", `{"min_stars": 9}`, "rating cooking.error.rating")
+	a.refuses("search_recipes", `{"not_cooked_since": "May"}`, "not_cooked_since cooking.error.date")
+	a.refuses("log_cook", `{"recipe": 1, "date": "May"}`, "date cooking.error.date")
+	a.refuses("log_cook", `{"recipe": 1, "stars": 4.2}`, "rating cooking.error.rating")
+	a.refuses("log_cook", `{"recipe": 1, "others": [{"person": "Sam", "stars": 0}]}`, "rating cooking.error.rating")
+	a.refuses("log_cook", `{"recipe": 1, "others": [{"person": "Kim", "stars": 3}]}`, `nobody here is called "Kim": there's Alex and Sam`)
+	a.refuses("log_cook", `{"recipe": 1, "by": ["Kim"]}`, "nobody here")
+	a.refuses("log_cook", `{"recipe": 9}`, "not found")
+	a.refuses("log_cook", `{"recipe": 1, "version": 7}`, "not found")
+	a.refuses("add_note", `{"recipe": 9, "text": "x"}`, "not found")
+}
+
+func TestKitchenTools(t *testing.T) {
+	a := newAssistant(t)
+	a.says("kitchen_context", `{}`, "Nothing is written down about this kitchen yet. Ask what matters, and offer to save it with update_kitchen.")
+	a.says("update_kitchen", `{
+		"stock": [{"name": "Olive oil", "tier": "always"}, {"name": "Cumin", "tier": "always", "category": "Spices", "note": "ground"}, {"name": "Miso", "tier": "usually"}, {"name": "Red miso", "tier": "sometimes"}],
+		"tastes": [{"person": "Sam", "subject": "Hazelnuts", "strength": "never", "note": "allergic"}, {"person": "me", "subject": "Liver", "strength": "never"}, {"person": "me", "subject": "Lamb", "strength": "avoid"}, {"subject": "Soup", "strength": "loves"}],
+		"equipment": [{"name": "Wok"}, {"name": "Thermometer", "have": false, "note": "say what to look for"}],
+		"house_notes": [{"topic": "Batches", "text": "Cook for four."}]}`,
+		"Olive oil: added, always; Cumin: added, always; Miso: added, usually; Red miso: added, sometimes (there's also Miso); "+
+			"Hazelnuts: added, never; Liver: added, never; Lamb: added, avoid; Soup: added, loves; Wok: added; Thermometer: added; Batches: added. "+
+			"For Alex. Action 1: undo_action takes it back.")
+	a.says("update_kitchen", `{"stock": [{"name": "miso", "out": true}]}`, "Miso: out right now. For Alex. Action 2: undo_action takes it back.")
+	a.says("kitchen_context", `{}`, `Never give them (hard limits)
+- Alex: Liver
+- Sam: Hazelnuts (allergic)
+
+Avoid, unless they ask for it
+- Alex: Lamb
+
+Loves
+- Everyone: Soup
+
+In the kitchen. What isn't listed isn't there, but for fresh vegetables, fruit, meat and fish: ask about those
+Always there:
+- Olive oil
+- Spices: Cumin (ground)
+Sometimes there:
+- Red miso
+- Out of these right now: Miso
+
+Equipment
+- They have: Wok
+- They don't have: Thermometer (say what to look for)
+
+How this house does things
+- Batches: Cook for four.
+`)
+	// The hard limits come with every recipe, read or written.
+	const never = "\nNever give them: Alex: Liver. Sam: Hazelnuts (allergic)."
+	for _, tc := range [][2]string{
+		{"search_recipes", `{}`}, {"add_recipe", addStew}, {"search_recipes", `{}`}, {"get_recipe", `{"recipe": 1}`}, {"edit_recipe", `{"recipe": 1, "status": "keeper"}`},
+		{"log_cook", `{"recipe": 1}`}, {"add_note", `{"recipe": 1, "text": "x"}`},
+	} {
+		if out := a.call(tc[0], tc[1]); !strings.HasSuffix(out, never) {
+			t.Errorf("%s: %s", tc[0], out)
+		}
+	}
+
+	for args, want := range map[string]string{
+		`{"stock": [{"name": "cumin", "tier": "sometimes"}]}`:                                                        "Cumin: always to sometimes.",
+		`{"stock": [{"name": "Red miso", "rename": "Dark miso", "note": "x"}]}`:                                      "Dark miso: changed.",
+		`{"stock": [{"name": "olive oil", "remove": true}, {"name": "Miso", "out": false}]}`:                         "Olive oil: removed; Miso: there again.",
+		`{"tastes": [{"person": "Household", "subject": "soup", "remove": true}]}`:                                   "Soup: removed.",
+		`{"tastes": [{"person": "me", "subject": "lamb", "rename": "Mutton"}]}`:                                      "Mutton: changed.",
+		`{"equipment": [{"name": "wok", "remove": true}, {"name": "Thermometer", "rename": "Probe", "have": true}]}`: "Wok: removed; Probe: changed.",
+		`{"house_notes": [{"topic": "batches", "rename": "Batch size"}, {"topic": "Lunch", "text": "Two boxes"}]}`:   "Batch size: changed; Lunch: added.",
+	} {
+		if out := a.call("update_kitchen", args); !strings.HasPrefix(out, want+" For Alex. Action ") {
+			t.Errorf("%s: %s", args, out)
+		}
+	}
+	a.call("update_kitchen", `{"house_notes": [{"topic": "Lunch", "remove": true}]}`)
+	a.says("update_kitchen", `{"stock": [{"name": "Miso", "tier": "usually"}]}`, unchanged)
+	a.refuses("update_kitchen", `{}`, "nothing to change")
+	a.refuses("update_kitchen", `{"stock": [{"name": "white miso", "out": true}]}`, `"white miso" isn't on the list. Did they mean Miso?`)
+	a.refuses("update_kitchen", `{"stock": [{"name": "tea", "out": true}]}`, `"tea" isn't on the list. To add it, say its tier or strength`)
+	a.refuses("update_kitchen", `{"stock": [{"name": "tea", "tier": "never"}]}`, "tier error.choice")
+	a.refuses("update_kitchen", `{"tastes": [{"person": "Kim", "subject": "tea", "strength": "loves"}]}`, "nobody here")
+}
+
+func TestParseYield(t *testing.T) {
+	for s, want := range map[string]Yield{
+		"":               {},
+		"4":              {Low: 4},
+		"4 servings":     {Low: 4},
+		"1 person":       {Low: 1},
+		"4-6 people":     {Low: 4, High: 6},
+		"6 racions":      {Low: 6},
+		"12 muffins":     {Low: 12, Unit: "muffins"},
+		"2 pots of jam":  {Low: 2, Unit: "pots of jam"},
+		"1-2 cans":       {Low: 1, High: 2, Unit: "cans"},
+		"2 big portions": {Low: 2, Unit: "big portions"},
+		"1½ l stock":     {Low: 1.5, Unit: "l stock"},
+	} {
+		if got, ok := ParseYield(s); !ok || got != want {
+			t.Errorf("%q: %+v, %v", s, got, ok)
+		}
+	}
+	if y, ok := ParseYield("a few"); ok {
+		t.Errorf("%+v", y)
+	}
+	if s := yieldText(Yield{Low: 12, Unit: "muffins"}); s != "12 muffins" {
+		t.Error(s)
+	}
+}
+
+func TestPath(t *testing.T) {
+	for title, want := range map[string]string{"Pa amb tomàquet!": "/cooking/r/4-pa-amb-tomaquet", "!": "/cooking/r/4"} {
+		if got := Path(4, title); got != want {
+			t.Errorf("%s: %s", title, got)
+		}
+	}
+}

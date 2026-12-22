@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/mechie/butaca/kit/mcp"
+
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 )
 
@@ -30,6 +33,11 @@ type Section struct {
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)
+	// Tools are what an assistant can do here, for whoever it acts for;
+	// nil: nothing. One without Annotations only reads.
+	Tools func(*house.House, Caller) []mcp.Tool
+	// Instructions tell an assistant when to use them.
+	Instructions string
 }
 
 // A Tab is one of the places in the bottom bar.

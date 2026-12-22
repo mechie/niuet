@@ -46,6 +46,9 @@ func (h *House) now() time.Time {
 	return time.Now()
 }
 
+// Today is now, on the server's clock and in its time zone.
+func (h *House) Today() time.Time { return h.now() }
+
 // By is who does something, and through what.
 type By struct {
 	User  int64 // 0: the app itself, for an import
