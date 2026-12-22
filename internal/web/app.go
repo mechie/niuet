@@ -60,6 +60,7 @@ type App struct {
 	kinds    map[string]bool
 	mux      *http.ServeMux // every page, once it's known who asks
 	quiet    []string
+	kept     [][2]string // each a tab's path and its section's Kept
 	grants   *oauth.Grants
 	handler  http.Handler
 }
@@ -67,11 +68,14 @@ type App struct {
 // New builds the app. It fails when two sections clash, or one's
 // templates don't parse.
 func New(cfg Config) (*App, error) {
-	a := &App{Config: cfg, kinds: map[string]bool{}, types: pageTypes(cfg.Sections)}
+	a := &App{Config: cfg, kinds: map[string]bool{}, kept: [][2]string{}, types: pageTypes(cfg.Sections)}
 	catalogs := []i18n.Catalog{Messages}
 	for _, s := range cfg.Sections {
 		catalogs = append(catalogs, s.Messages)
 		a.tabs = append(a.tabs, s.Tabs...)
+		if s.Kept != "" {
+			a.kept = append(a.kept, [2]string{s.Tabs[0].Path, s.Kept})
+		}
 		a.quiet = append(a.quiet, s.Quiet...)
 		for _, k := range s.Kinds {
 			a.kinds[k] = true

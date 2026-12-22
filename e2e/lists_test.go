@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -32,4 +33,61 @@ func TestShoppingList(t *testing.T) {
 			s.wantText(`#items .ticked li a`, "Oat milk")
 		})
 	}
+}
+
+// What one person does shows on the other's open list.
+func TestListsShared(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	before := step(s, "history", chromedp.Evaluate[int](`history.length`))
+	other.tap(`#items [aria-label="Tick Carrots"]`)
+	other.eventually("it's ticked", other.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	s.eventually("it's ticked here too", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	if after := step(s, "history", chromedp.Evaluate[int](`history.length`)); after != before {
+		t.Errorf("the history went from %d to %d pages", before, after)
+	}
+	// The field stays ready for the next.
+	for _, text := range []string{"Oat milk", "Figs"} {
+		step(s, "add "+text, chromedp.SendKeys(chromedp.CSS(`#add input`), text+kb.Enter))
+		s.eventually(text+" is on it", s.shows(`#items [aria-label="Tick `+text+`"]`))
+	}
+	other.eventually("they're there too", other.shows(`#items [aria-label="Tick Figs"]`))
+}
+
+// In the shop, without signal: the lists open, and what's ticked is sent
+// when there's signal again, even if the app was closed meanwhile.
+func TestListsOffline(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.open("/lists/1")
+	s.eventually("the other lists to be kept", func(ctx context.Context) bool {
+		n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`caches.open("niuet-pages").then(c => c.keys()).then(k => k.length)`, chromedp.EvalAwaitPromise))
+		return err == nil && n == 4
+	})
+	s.offline(func() {
+		s.tap(`#items [aria-label="Tick Carrots"]`)
+		s.eventually("it's ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+		s.open("/lists")
+		s.wantText("h1", "Market")
+		s.eventually("still ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.tap(`#items [aria-label="Tick Tomatoes"]`)
+		s.tap(`#items [aria-label="Untick Tomatoes"]`) // no, not that one
+		s.open("/lists/2")
+		s.wantText("h1", "Hardware store")
+		s.open("/cooking")
+		s.wantText("h1", "Can't reach home")
+	})
+	s.open("/lists/1")
+	s.eventually("the tick is sent", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	other.eventually("it's ticked for the other too", other.shows(`#items .ticked [aria-label="Untick Carrots"]`))
 }

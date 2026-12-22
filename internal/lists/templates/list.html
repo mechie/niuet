@@ -5,7 +5,6 @@
     <div class="card">
       <a href="/lists/new">{{icon "plus"}}{{t "lists.new"}}</a>
       {{if $d.List.ID}}<a href="{{$d.URL}}/name">{{icon "edit"}}{{t "lists.rename"}}</a>
-      {{if $d.Ticked}}<form method="post" action="{{$d.URL}}/clear"><button>{{icon "check"}}{{t "lists.clear"}}</button></form>{{end}}
       {{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/archive"><button>{{icon "archive"}}{{t "lists.archive"}}</button></form>{{end}}{{end}}
       <a href="/lists/archived">{{icon "archive"}}{{t "lists.archived"}}</a>
       {{if $d.List.ID}}<form method="post" action="{{$d.URL}}/delete"><button class="remove">{{icon "trash"}}{{t "lists.delete"}}</button></form>{{end}}
@@ -13,8 +12,8 @@
   </details>
 </div>{{end}}
 {{define "row"}}{{$i := .Item}}<li>
-  <form method="post" action="{{.URL}}/items/{{$i.ID}}/tick"><button name="on" value="{{if $i.Ticked}}no{{else}}yes{{end}}" aria-label="{{if $i.Ticked}}{{t "lists.untick" $i.Text}}{{else}}{{t "lists.tick" $i.Text}}{{end}}"><span>{{if $i.Ticked}}{{icon "check"}}{{end}}</span></button></form>
-  <a href="{{.URL}}/items/{{$i.ID}}">{{$i.Text}}</a>
+  <form method="post" action="{{.URL}}/items/{{$i.ID}}/tick" data-tick><button name="on" value="{{if $i.Ticked}}no{{else}}yes{{end}}" aria-label="{{if $i.Ticked}}{{t "lists.untick" $i.Text}}{{else}}{{t "lists.tick" $i.Text}}{{end}}" data-yes="{{t "lists.tick" $i.Text}}" data-no="{{t "lists.untick" $i.Text}}" data-key="tick-{{$i.ID}}"><span>{{icon "check"}}</span></button></form>
+  <a href="{{.URL}}/items/{{$i.ID}}" data-key="item-{{$i.ID}}">{{$i.Text}}</a>
   {{with $i.By}}<span class="who" role="img" aria-label="{{t "lists.added_by" .}}">{{initial .}}</span>{{end}}
 </li>{{end}}
 {{define "content"}}
@@ -22,16 +21,18 @@
 {{if not $d.List.ID}}
 {{template "empty" dict "Art" "nest" "Text" (t "lists.none") "Head" false "URL" "/lists/new" "Action" (t "lists.new")}}
 {{else}}
-{{if gt (len $d.Lists) 1}}<nav class="chips" id="lists" aria-label="{{t "lists.which"}}">{{range $d.Lists}}<a class="chip" href="/lists/{{.ID}}"{{if eq .ID $d.List.ID}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+{{if gt (len $d.Lists) 1}}<nav class="chips" id="lists" data-near aria-label="{{t "lists.which"}}">{{range $d.Lists}}<a class="chip" href="/lists/{{.ID}}"{{if eq .ID $d.List.ID}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{if $d.List.Archived}}<div class="card padded foot"><span>{{t "lists.is_archived"}}</span><form method="post" action="{{$d.URL}}/unarchive"><button>{{t "lists.unarchive"}}</button></form></div>{{end}}
+<p class="card padded" role="status" data-unsent hidden>{{t "lists.no_signal"}}</p>
+<div data-poll="{{$d.URL}}" data-swap="items lists" hidden></div>
 <div id="items" class="todo">
   {{if $d.Open}}<ul class="card" aria-label="{{t "lists.open"}}">{{range $d.Open}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
   {{else if $d.Ticked}}{{template "empty" dict "Art" "all-done" "Text" (t "lists.all_done") "Head" false "URL" "" "Action" ""}}
-  <form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>
   {{else}}{{template "empty" dict "Art" "nest" "Text" (t "lists.empty") "Head" false "URL" "" "Action" ""}}{{end}}
-  {{if $d.Ticked}}<ul class="card ticked" aria-label="{{t "lists.ticked"}}">{{range $d.Ticked}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>{{end}}
+  {{if $d.Ticked}}<ul class="card ticked" aria-label="{{t "lists.ticked"}}">{{range $d.Ticked}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
+  <form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>{{end}}
 </div>
-{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add">
+{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-stay="#items ul:not(.ticked) li:last-child">
   <label class="search">{{icon "plus"}}<span class="unseen">{{t "lists.add_to" $d.List.Name}}</span>
     <input name="text" placeholder="{{t "lists.add_to" $d.List.Name}}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" required></label>
   <button class="unseen">{{t "lists.add"}}</button>

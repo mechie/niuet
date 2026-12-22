@@ -20,6 +20,15 @@
 //   data-timer="n" hidden button shown here: a tap starts a timer of n
 //                  seconds in the data-timers element, which rings until
 //                  it's tapped (its texts are data-stop and data-done)
+//   data-poll="/url"  keeps the elements data-swap names as they are on
+//                  that page, while this is in the page
+//   data-tick      form of one button that says what something should be
+//                  (value yes or no; data-yes and data-no are its labels).
+//                  It's so at once, and is sent when there's signal
+//   data-unsent    hidden text for while there's none
+//   data-stay="sel"  form that stays where it is once sent, emptied, with
+//                  what sel finds in view
+//   data-near      links to pages worth having without signal (pwa.go)
 //   data-key       names an element across a swap, to keep the focus on it,
 //                  and a tapped link that the swap under way is to redraw
 //   data-top       link whose swap is another page's worth: shown from its
@@ -149,11 +158,6 @@
   };
   others(document);
 
-  // swap asks for a page and puts only its elements with these ids in
-  // this one. Of two asked for at once, the last one counts.
-  // Links tapped meanwhile that it's to change (by data-key) wait for their
-  // new address.
-  var asking, tapped, parts = "", taps = [];
   // A swap puts its text in new elements, which a screen reader may not
   // read out, so what it should say goes through one that stays.
   var said;
@@ -163,6 +167,34 @@
     said.setAttribute("aria-live", "polite");
     document.body.append(said);
   }
+
+  // draw puts a page's elements with these ids in this one.
+  var draw = function (text, ids) {
+    var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
+    var focused = document.activeElement, focus = focused && focused.dataset.key;
+    ids.split(" ").forEach(function (id) {
+      var was = document.getElementById(id), now = page.getElementById(id);
+      if (!was || !now || was.isEqualNode(now)) return;
+      was.replaceWith(now);
+      others(now);
+      timers(now);
+      var say = now.querySelector("[data-say]"), old = was.querySelector("[data-say]");
+      var says = function (s) { return s && (s.dataset.say || s.textContent); };
+      if (said && say && says(say) !== says(old)) said.textContent = says(say);
+      if (focus && was.contains(focused)) {
+        // At the last of them there's only the way back, beside what's said.
+        var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
+          (say && say.parentNode.querySelector("a[data-key]"));
+        if (again) again.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  // swap asks for a page and puts only its elements with these ids in
+  // this one. Of two asked for at once, the last one counts.
+  // Links tapped meanwhile that it's to change (by data-key) wait for their
+  // new address.
+  var asking, tapped, parts = "", taps = [];
   var swap = function (url, ids, preview, top) {
     if (asking) asking.abort();
     var mine = (asking = new AbortController());
@@ -171,24 +203,7 @@
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {
-      var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
-      var focused = document.activeElement, focus = focused && focused.dataset.key;
-      ids.split(" ").forEach(function (id) {
-        var was = document.getElementById(id), now = page.getElementById(id);
-        if (!was || !now) return;
-        was.replaceWith(now);
-        others(now);
-        var say = now.querySelector("[data-say]"), old = was.querySelector("[data-say]");
-        var says = function (s) { return s && (s.dataset.say || s.textContent); };
-        if (said && say && says(say) !== says(old)) said.textContent = says(say);
-        timers(now);
-        if (focus && was.contains(focused)) {
-          // At the last of them there's only the way back, beside what's said.
-          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
-            (say && say.parentNode.querySelector("a[data-key]"));
-          if (again) again.focus({ preventScroll: true });
-        }
-      });
+      draw(text, ids);
       if (!preview) history.replaceState(history.state, "", url);
       root.classList.remove("loading");
       if (top) scrollTo(0, 0);
@@ -404,6 +419,93 @@
     run(t);
   });
 
+  // What's ticked shows at once and is sent when it can be, in the order
+  // it was ticked: it waits in localStorage, so also after closing the
+  // app. The server is told what each thing should be, not to change it,
+  // so sending one twice does no harm.
+  var ticks = {}, sending = false, pressed = false;
+  var stored = function () {
+    try {
+      ticks = JSON.parse(localStorage.getItem("ticks")) || {};
+    } catch (e) {}
+  };
+  var store = function () {
+    try {
+      localStorage.setItem("ticks", JSON.stringify(ticks));
+    } catch (e) {}
+  };
+  var showTicks = function () {
+    each(document.querySelectorAll("form[data-tick]"), function (f) {
+      var on = ticks[f.getAttribute("action")], b = f.querySelector("button");
+      if (!on) return;
+      b.value = on === "yes" ? "no" : "yes";
+      b.setAttribute("aria-label", b.dataset[b.value]);
+    });
+  };
+  var signal = function (there) {
+    each(document.querySelectorAll("[data-unsent]"), function (e) { e.hidden = there; });
+  };
+  var soon = function (ms) { // for a request: poor signal can leave one hanging
+    var c = new AbortController();
+    setTimeout(function () { c.abort(); }, ms);
+    return c.signal;
+  };
+  // send sends what waits, one at a time, and then sees what's new.
+  var send = function (then) {
+    if (sending) return;
+    var url = Object.keys(ticks)[0];
+    if (!url) {
+      look(then);
+      return;
+    }
+    var on = ticks[url];
+    sending = true;
+    fetch(url, {
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: new URLSearchParams({ on: on }), signal: soon(10000),
+    }).then(function (r) {
+      // Refused, or on something that's gone, it won't do better later.
+      if (!r.ok && r.status !== 404 && r.status !== 409 && r.status !== 422) throw new Error(r.status);
+      if (ticks[url] === on) delete ticks[url];
+      store();
+      sending = false;
+      send(then);
+    }).catch(function () {
+      sending = false;
+      signal(false);
+    });
+  };
+  // look draws again what the page keeps up to date. It waits for a finger
+  // to leave the screen: a tap on what's replaced under it is lost.
+  var look = function (then) {
+    var kept = document.querySelector("[data-poll]");
+    if (!kept) return;
+    fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: soon(10000) }).then(function (r) {
+      return r.ok ? r.text() : Promise.reject(new Error(r.status));
+    }).then(function (text) {
+      signal(true);
+      if (pressed) return;
+      draw(text, kept.dataset.swap);
+      showTicks();
+      if (then) then();
+    }).catch(function () { signal(false); });
+  };
+  if (document.querySelector("[data-poll]")) {
+    stored();
+    showTicks();
+    window.addEventListener("storage", stored);
+    document.addEventListener("pointerdown", function () { pressed = true; });
+    ["pointerup", "pointercancel"].forEach(function (up) {
+      document.addEventListener(up, function () { setTimeout(function () { pressed = false; }, 50); });
+    });
+    var seen = function () {
+      if (document.visibilityState === "visible") send();
+    };
+    setInterval(seen, 5000);
+    window.addEventListener("online", seen);
+    window.addEventListener("pageshow", seen);
+    document.addEventListener("visibilitychange", seen);
+  }
+
   // The screen stays on; the browser lets go of it whenever the page is
   // hidden.
   if (document.querySelector("[data-awake]") && navigator.wakeLock) {
@@ -430,6 +532,16 @@
   document.addEventListener("submit", function (ev) {
     var form = ev.target;
     if (ev.defaultPrevented) return;
+    if (form.dataset.tick !== undefined) {
+      ev.preventDefault();
+      var action = form.getAttribute("action");
+      delete ticks[action]; // so that it's the last
+      ticks[action] = form.querySelector("button").value;
+      store();
+      showTicks();
+      send();
+      return;
+    }
     if (form.dataset.sent) {
       ev.preventDefault();
       if (form.dataset.autosave !== undefined) form.dataset.again = "1";
@@ -474,6 +586,15 @@
       // An error, or an answer that isn't the app's (the proxy's, while the
       // app starts again), wouldn't leave anything of what was written.
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
+      if (to && form.dataset.stay !== undefined) {
+        ready(form, button);
+        form.reset();
+        send(function () {
+          var added = document.querySelector(form.dataset.stay);
+          if (added) added.scrollIntoView({ block: "nearest" });
+        });
+        return;
+      }
       if (to) {
         go(new URL(to, location.href));
         return;
@@ -484,13 +605,11 @@
         document.close();
       });
     }).catch(function (err) {
-      delete form.dataset.sent;
       delete form.dataset.again;
       each(form.querySelectorAll("[data-save]"), function (b) {
         b.hidden = false; // to try again
       });
-      busy(button, false);
-      root.classList.remove("loading");
+      ready(form, button);
       var t = document.createElement("div");
       t.className = "toast";
       t.dataset.hook = "toast";
@@ -501,6 +620,13 @@
       document.querySelector("main").prepend(t);
       float(t);
     });
+  }
+
+  // ready lets a form be sent again.
+  function ready(form, button) {
+    delete form.dataset.sent;
+    busy(button, false);
+    root.classList.remove("loading");
   }
 
   function go(to) {
@@ -557,6 +683,12 @@
   });
 
   if ("serviceWorker" in navigator) {
+    // The other lists are a tap away in the shop too.
+    if (navigator.serviceWorker.controller) {
+      each(document.querySelectorAll("[data-near] a:not([aria-current])"), function (a) {
+        fetch(a.href, { credentials: "same-origin" }).catch(function () {});
+      });
+    }
     navigator.serviceWorker.register(pages.createScriptURL("/sw.js"), { updateViaCache: "none" }).catch(function () {});
   }
 })();
