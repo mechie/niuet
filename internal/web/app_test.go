@@ -480,6 +480,17 @@ func TestNewRefuses(t *testing.T) {
 	fails("web: store:", func(s *web.Section) { s.Templates.(fstest.MapFS)["_bad.html"] = &fstest.MapFile{Data: []byte("{{")} })
 }
 
+// A section can have the phone offer the app for photos.
+func TestShareTarget(t *testing.T) {
+	t.Parallel()
+	webtest.New(t).Get("/manifest.webmanifest").OK(200).Lacks("share_target")
+	webtest.New(t, web.Section{Name: "a"}, web.Section{Name: "b", Share: "/b/shared"}).Get("/manifest.webmanifest").OK(200).
+		Has(`"share_target":{"action":"/b/shared","enctype":"multipart/form-data","method":"POST","params":{"files":[{"accept":["image/*"],"name":"photos"}]}}`)
+	if _, err := web.New(web.Config{Sections: []web.Section{{Name: "a", Share: "/a"}, {Name: "b", Share: "/b"}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Error("two sections take shared photos")
+	}
+}
+
 func TestPWA(t *testing.T) {
 	t.Parallel()
 	c := webtest.New(t)

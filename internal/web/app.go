@@ -63,6 +63,7 @@ type App struct {
 	kinds    map[string]bool
 	mux      *http.ServeMux // every page, once it's known who asks
 	quiet    []string
+	share    string
 	kept     [][2]string // each a tab's path and its section's Kept
 	grants   *oauth.Grants
 	handler  http.Handler
@@ -81,6 +82,12 @@ func New(cfg Config) (*App, error) {
 		a.tabs = append(a.tabs, s.Tabs...)
 		if s.Kept != "" {
 			a.kept = append(a.kept, [2]string{s.Tabs[0].Path, s.Kept})
+		}
+		if s.Share != "" {
+			if a.share != "" {
+				return nil, fmt.Errorf("web: both %s and %s take shared photos", a.share, s.Share)
+			}
+			a.share = s.Share
 		}
 		a.quiet = append(a.quiet, s.Quiet...)
 		for _, k := range s.Kinds {

@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"image/jpeg"
 	"io"
 	"io/fs"
 	"net/http"
@@ -48,7 +49,9 @@ func (f File) Thumb() string { return Path + thumb(f.Name) }
 // names are those Save gives: random, so that an address says nothing.
 var names = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg$`)
 
-func thumb(name string) string { return strings.TrimSuffix(name, ".jpg") + "-t.jpg" }
+const thumbSuffix = "-t.jpg"
+
+func thumb(name string) string { return strings.TrimSuffix(name, ".jpg") + thumbSuffix }
 
 // Save keeps a picture: made small, upright, and without anything else
 // its file said, such as where it was taken.
@@ -66,6 +69,20 @@ func (s *Files) Save(from io.Reader) (File, error) {
 		return File{}, err
 	}
 	return f, nil
+}
+
+// File is the picture kept under name.
+func (s *Files) File(name string) (File, error) {
+	if !names.MatchString(name) || strings.HasSuffix(name, thumbSuffix) {
+		return File{}, fs.ErrNotExist
+	}
+	f, err := os.Open(filepath.Join(s.Dir, name)) // #nosec G703 -- it matched names
+	if err != nil {
+		return File{}, err
+	}
+	defer f.Close()
+	cfg, err := jpeg.DecodeConfig(f)
+	return File{Name: name, W: cfg.Width, H: cfg.Height}, err
 }
 
 // put writes a picture under another name, of its own, and gives it the
@@ -117,6 +134,48 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFileFS(w, r, os.DirFS(s.Dir), name) // #nosec G703 -- it matched names
 }
+
+// Prune deletes pictures nothing ever had, such as ones shared to the app
+// and never said what of, a day after they came. Those that something had
+// are in the change log, where an undo finds them. It returns how many
+// files it deleted.
+func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
+	files, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	had := map[string]bool{}
+	rows, err := db.Collect(ctx, d, func(r *sql.Rows, row *string) error { return r.Scan(row) },
+		`SELECT after FROM change_log WHERE before IS NULL AND after LIKE '%.jpg%'`)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		for _, name := range mentioned.FindAllString(row, -1) {
+			had[name], had[thumb(name)] = true, true
+		}
+	}
+	n := 0
+	for _, f := range files {
+		if had[f.Name()] || !names.MatchString(f.Name()) {
+			continue
+		}
+		if info, err := f.Info(); err != nil || now.Sub(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.Dir, f.Name())); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// mentioned finds the names in a logged row.
+var mentioned = regexp.MustCompile(`\b[a-z2-7]{26}\.jpg\b`)
 
 // Copy puts what's in the folder from and not in to there, or there but
 // not whole: photos are added and never change, so a backup of them only

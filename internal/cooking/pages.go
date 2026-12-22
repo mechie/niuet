@@ -43,6 +43,7 @@ var pageTypes = map[string]reflect.Type{
 	"dish":     reflect.TypeFor[dishPage](),
 	"note":     reflect.TypeFor[notePage](),
 	"photo":    reflect.TypeFor[photoPage](),
+	"shared":   reflect.TypeFor[sharedPage](),
 	"steps":    reflect.TypeFor[stepsPage](),
 	"kitchen":  reflect.TypeFor[kitchenPage](),
 	"item":     reflect.TypeFor[itemPage](),
@@ -104,6 +105,7 @@ func routes(a *web.App, mux web.Router) {
 	p.cookRoutes(mux)
 	p.writeRoutes(mux)
 	p.photoRoutes(mux)
+	p.shareRoutes(mux)
 	p.kitchenRoutes(mux)
 	mux.HandleFunc("GET /cooking/r/{recipe}/steps", p.steps)
 }

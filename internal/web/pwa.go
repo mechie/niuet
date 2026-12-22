@@ -32,6 +32,12 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 			icon("/static/icon-mono-512.png", "512x512", "monochrome"),
 		},
 	}
+	if a.share != "" { // Android offers the app when a photo is shared; iPhones don't
+		m["share_target"] = map[string]any{
+			"action": a.share, "method": http.MethodPost, "enctype": "multipart/form-data",
+			"params": map[string]any{"files": []map[string]any{{"name": "photos", "accept": []string{"image/*"}}}},
+		}
+	}
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "no-cache")
 	json.NewEncoder(w).Encode(m)
