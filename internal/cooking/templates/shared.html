@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Photos}}
+<div class="shots">{{range $d.Photos}}<img src="{{.Thumb}}" alt="" width="104" height="104">{{end}}</div>
+<form method="post" action="/cooking/shared/keep" id="keep">{{range $d.Photos}}<input type="hidden" name="photo" value="{{.Name}}">{{end}}</form>
+{{with $d.Cooks}}
+<section class="part">
+  <h2>{{t "cooking.lately"}}</h2>
+  <ul class="card recipes">
+    {{range .}}<li><button form="keep" name="to" value="cook:{{.ID}}">
+      {{template "small" dict "Of" .Of "Id" (printf "c%d" .ID)}}
+      <span><span class="name">{{.Of.Title}}</span>
+      <span class="meta">{{if .On}}<span>{{date .On}}</span>{{else}}<span>{{t "cooking.some_day"}}</span>{{end}}{{with .Who}}<span>{{.}}</span>{{end}}</span></span>
+    </button></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+<section class="part">
+  <h2>{{t "cooking.of_recipe"}}</h2>
+  <form method="get" action="/cooking/shared" role="search" class="search" data-swap="found" data-live>
+    {{icon "search"}}{{range $d.Photos}}<input type="hidden" name="photo" value="{{.Name}}">{{end}}
+    <input type="search" name="q" value="{{$d.Text}}" aria-label="{{t "cooking.search"}}" autocomplete="off" enterkeyhint="search">
+  </form>
+  <div id="found">
+  {{if $d.Rows}}<ul class="card recipes">
+    {{range $d.Rows}}<li><button form="keep" name="to" value="recipe:{{.ID}}">
+      {{template "small" dict "Of" . "Id" (printf "r%d" .ID)}}
+      <span><span class="name">{{.Title}}</span></span>
+    </button></li>
+    {{end}}
+  </ul>{{else}}{{template "empty" dict "Art" "not-found" "Text" (t "cooking.none") "Head" false "URL" ""}}{{end}}
+  </div>
+</section>
+{{else}}
+<p class="lead">{{t "cooking.share_which"}}</p>
+<form method="post" action="/cooking/shared" enctype="multipart/form-data" class="stack" data-autosave>
+  {{template "pick" true}}
+  <button class="primary" data-save>{{t "action.save"}}</button>
+</form>
+{{end}}
+{{end}}

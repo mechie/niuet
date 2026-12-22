@@ -134,6 +134,10 @@ var en = map[string]string{
 	"cooking.cover":        "Use it as the recipe's picture",
 	"cooking.uncover":      "Use the drawing again",
 	"cooking.remove_photo": "Remove this photo",
+	"cooking.share":        "What is it of?",
+	"cooking.share_which":  "Pick the photos, and then what they're of.",
+	"cooking.lately":       "Cooked lately",
+	"cooking.of_recipe":    "A recipe",
 
 	"cooking.add":                 "Add a recipe",
 	"cooking.add_anyway":          "Add it anyway",

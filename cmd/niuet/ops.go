@@ -211,8 +211,8 @@ func healthcheck(ctx context.Context, cfg config) error {
 	return nil
 }
 
-// chores keeps the query planner's statistics fresh and forgets expired
-// sign-ins, at startup and every day after.
+// chores keeps the query planner's statistics fresh, and forgets expired
+// sign-ins and photos nothing has, at startup and every day after.
 func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
@@ -222,6 +222,11 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 		}
 		if err := app.PruneConnections(ctx); err != nil && ctx.Err() == nil {
 			log.Warn("forgetting expired sign-ins", "err", err)
+		}
+		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("deleting photos nothing has", "err", err)
+		} else if n > 0 {
+			log.Info("deleted photos nothing has", "files", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -43,6 +43,7 @@ var tourExtra = []string{
 	"/cooking/r/2/steps?step=4",
 	"/cooking/cooks/5", // rated by both, and only the month is known
 	"/cooking/cooks/3", // rated, of an old version
+	"/cooking/shared",  // where a phone shares photos to, with none
 	"/cooking/kitchen/tastes/item",
 	"/cooking/kitchen/notes/item",
 	"/notes?q=rhubarb", // nothing found

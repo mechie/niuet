@@ -213,8 +213,9 @@ img.dish { border-radius: 24%; object-fit: cover; }
 .stars .off { fill: var(--star-empty); }
 .recipes { padding: 0 14px; }
 .recipes > li + li { border-top: 1px solid var(--line); }
-.recipes a { display: flex; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
-.recipes a > span { display: grid; gap: 5px; min-width: 0; }
+.recipes :is(a, button) { display: flex; align-items: center; gap: 14px; padding: 13px 0; color: inherit; text-decoration: none; }
+.recipes button { width: 100%; justify-content: flex-start; border: 0; border-radius: 0; text-align: left; }
+.recipes :is(a, button) > span { display: grid; gap: 5px; min-width: 0; }
 .recipes .name { font-size: 1rem; font-weight: 600; line-height: 1.25; }
 .recipes .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-size: 0.875rem; }
 

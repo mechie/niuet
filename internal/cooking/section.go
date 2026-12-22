@@ -14,6 +14,7 @@ func Section() web.Section {
 			{Path: home, Label: "cooking.recipes", Icon: "recipes"},
 			{Path: kitchenTab, Label: "cooking.kitchen", Icon: "kitchen"},
 		},
+		Share:    share,
 		Messages: Messages,
 		Kinds: []string{
 			"recipe.add", "recipe.edit", "recipe.details", "recipe.archive", "recipe.unarchive", "recipe.restore", "recipe.delete",
