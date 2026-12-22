@@ -26,7 +26,11 @@
 {{define "heading"}}{{""}}{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$v := .Data.Version}}
-<a class="button primary" href="{{$d.Made}}">{{icon "check"}}{{t "cooking.made_it"}}</a>
+<div class="start" id="start">
+  {{if $d.Start}}<a class="button primary" href="{{$d.Start}}">{{t "cooking.start"}}</a>
+  <a class="button round" href="{{$d.Made}}" aria-label="{{t "cooking.made_it"}}" data-hook="made">{{icon "check"}}</a>
+  {{else}}<a class="button primary" href="{{$d.Made}}" data-hook="made">{{icon "check"}}{{t "cooking.made_it"}}</a>{{end}}
+</div>
 {{if $d.Old}}
 <a class="card link" href="{{$d.URL}}" data-hook="newest">{{icon "history"}}<span><strong>{{t "cooking.version" $v.Number}}</strong><span class="meta">{{t "cooking.newest_is" $d.Current}}</span></span>{{icon "chevron"}}</a>
 {{else if gt $d.Current 1}}
@@ -39,9 +43,9 @@
   <div class="heading">
     <h2>{{t "cooking.ingredients"}}</h2>
     <div class="servings">
-      {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
+      {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients start" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
       <span data-say>{{$d.Makes}}</span>
-      {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
+      {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients start" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
     </div>
   </div>
   <div class="card padded">

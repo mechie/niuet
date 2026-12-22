@@ -23,6 +23,7 @@ type Page struct {
 	Error string // a translated message for the whole form
 	Field string // the form field the error is about
 	Form  url.Values
+	Full  bool // dark, and without the tabs: for reading from across the kitchen
 
 	User    house.User
 	Lang    string
@@ -60,7 +61,10 @@ func (a *App) writePage(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	rc := a.reqCtx(r)
 	now := a.Today(r)
-	p.User, p.Lang, p.Version, p.Assets, p.Tabs = rc.user, rc.printer.Lang, a.Version, assetVersion, a.tabs
+	p.User, p.Lang, p.Version, p.Assets = rc.user, rc.printer.Lang, a.Version, assetVersion
+	if p.Tabs = a.tabs; p.Full {
+		p.Tabs, p.User.Theme = nil, "dark"
+	}
 	p.Today, p.URL = fuzzy.DayOf(now), r.URL
 	if r.Method == http.MethodGet {
 		p.Toast, p.TZ = a.takeToast(w, r), now.Location().String()

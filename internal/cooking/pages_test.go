@@ -255,7 +255,7 @@ func TestScaling(t *testing.T) {
 			if end := `data-key="` + key; want == "-" {
 				page.Lacks(end)
 			} else {
-				page.Has(`href="` + base + want + `" data-swap="ingredients" ` + end)
+				page.Has(`href="` + base + want + `" data-swap="ingredients start" ` + end)
 			}
 		}
 		if got := amounts(page); c.amounts != "" && got != c.amounts {
