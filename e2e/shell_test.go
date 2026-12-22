@@ -89,7 +89,7 @@ func TestSettingsOffline(t *testing.T) {
 	})
 	s.offline(func() {
 		s.tap(darkTheme)
-		s.eventually("the save button to show", s.shows(`[data-save] button`))
+		s.eventually("the save button to show", s.shows(`[data-save]:not([hidden]) button`))
 	})
 	s.tapToLoad(`[data-save] button`)
 	s.eventually("it's saved", s.shows(`html[data-theme=dark]`))
