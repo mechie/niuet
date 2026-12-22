@@ -3,8 +3,13 @@ package webtest
 import (
 	"html/template"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/mechie/niuet/internal/i18n"
+	"github.com/mechie/niuet/internal/web"
 )
 
 // CheckPages would pass on anything if the walk stopped short: these are
@@ -17,7 +22,9 @@ func TestPageErrors(t *testing.T) {
 		By   map[string]row
 		One  *row
 	}
-	has := func(id string) bool { return id == "yes" || id == "eggs.other" }
+	has := func(id string) bool {
+		return slices.Contains([]string{"yes", "eggs.one", "eggs.other", "ducks.other"}, id)
+	}
 	funcs := template.FuncMap{"t": func(string) string { return "" }, "tn": func(string, int) string { return "" }, "first": func(rs []row) row { return rs[0] }}
 	for body, bad := range map[string]string{
 		`{{.Data.One.Name}}{{range .Data.Rows}}{{.Name}}{{end}}{{$.Title}}`: "",
@@ -37,6 +44,8 @@ func TestPageErrors(t *testing.T) {
 		`{{if .Data.One}}{{t "nope"}}{{end}}`:                                "no message nope",
 		`{{$x := t "nope"}}`:                                                 "no message nope",
 		`{{tn "yes" 2}}`:                                                     "no plural message yes",
+		`{{tn "ducks" 1}}`:                                                   "no plural message ducks",
+		`{{define "part"}}{{t "nope"}}{{.Any}}{{end}}{{template "part"}}`:    "no message nope",
 	} {
 		set := template.Must(template.New("layout").Funcs(funcs).Parse(body))
 		errs := strings.Join(pageErrors(set, funcs, reflect.TypeFor[data](), has), "; ")
@@ -57,4 +66,20 @@ func TestCheckPagesShell(t *testing.T) {
 		t.Fatal("no pages")
 	}
 	CheckPages(t, c.App)
+}
+
+// Two sections can each have a function of the same name.
+func TestCheckPagesOwnFuncs(t *testing.T) {
+	t.Parallel()
+	section := func(name, page string, sum any) web.Section {
+		return web.Section{
+			Name: name, Pages: map[string]reflect.Type{"page": nil},
+			Templates: fstest.MapFS{"page.html": {Data: []byte(`{{define "content"}}` + page + `{{end}}`)}},
+			Funcs:     func(*i18n.Printer) template.FuncMap { return template.FuncMap{"sum": sum} },
+		}
+	}
+	CheckPages(t, New(t,
+		section("a", `{{(sum).Name}}`, func() struct{ Name string } { return struct{ Name string }{} }),
+		section("b", `{{(sum).Count}}`, func() struct{ Count int } { return struct{ Count int }{} }),
+	).App)
 }

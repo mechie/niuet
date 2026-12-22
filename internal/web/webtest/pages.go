@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"html/template"
 	"maps"
+	"path"
 	"reflect"
 	"slices"
 	"testing"
 	"text/template/parse"
 
+	"github.com/mechie/niuet/internal/i18n/i18ntest"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -17,16 +19,26 @@ import (
 // that every field they name exists on the type it is named on, starting
 // from the page's Data as its section's Pages gives it. Rendering finds a
 // mistyped field only on the branch it takes; this finds it on all of
-// them. A message they name must exist too.
+// them. A message they name must exist too, and in every language.
 func CheckPages(t *testing.T, app *web.App) {
 	t.Helper()
-	funcs := web.Funcs(app.English(), nil)
+	funcs := map[string]template.FuncMap{} // a section's, by its pages
 	for _, s := range app.Sections {
-		maps.Copy(funcs, web.Funcs(app.English(), &s))
+		for name := range s.Pages {
+			funcs[path.Join(s.Name, name)] = web.Funcs(app.English(), &s)
+		}
+		for _, p := range i18ntest.Problems(s.Messages) {
+			t.Errorf("%s: %s", s.Name, p)
+		}
 	}
+	shells := web.Funcs(app.English(), nil)
 	pages, types := app.Pages(), app.PageTypes()
 	for _, name := range slices.Sorted(maps.Keys(pages)) {
-		for _, e := range pageErrors(pages[name], funcs, types[name], app.English().Has) {
+		fm := funcs[name]
+		if fm == nil {
+			fm = shells
+		}
+		for _, e := range pageErrors(pages[name], fm, types[name], app.English().Has) {
 			t.Errorf("%s: %s", name, e)
 		}
 	}
@@ -67,10 +79,7 @@ func (c *dataCheck) errorf(n parse.Node, format string, args ...any) {
 }
 
 func (c *dataCheck) template(name string, dot reflect.Type) {
-	if dot == nil {
-		return
-	}
-	key := name + " " + dot.String()
+	key := fmt.Sprint(name, " ", dot)
 	if c.seen[key] {
 		return
 	}
@@ -154,7 +163,7 @@ func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope) reflect.Type {
 			switch {
 			case id.Ident == "t" && !c.message(msg.Text):
 				c.errorf(cmd, "no message %s", msg.Text)
-			case id.Ident == "tn" && !c.message(msg.Text+".other"):
+			case id.Ident == "tn" && !(c.message(msg.Text+".one") && c.message(msg.Text+".other")):
 				c.errorf(cmd, "no plural message %s", msg.Text)
 			}
 		}

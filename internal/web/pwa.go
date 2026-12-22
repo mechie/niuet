@@ -64,7 +64,14 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).catch(() => caches.match("/offline")));
+    e.respondWith(fetch(req).then((res) => {
+      // Saving the settings ends here: the page for no signal looks and
+      // reads as they say.
+      if (new URL(req.url).pathname === "/settings") {
+        e.waitUntil(caches.open(CACHE).then((c) => c.add("/offline")).catch(() => {}));
+      }
+      return res;
+    }, () => caches.match("/offline")));
     return;
   }
   if (new URL(req.url).pathname.startsWith("/static/")) {

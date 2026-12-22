@@ -443,6 +443,7 @@ func TestNewRefuses(t *testing.T) {
 	fails("message nav.main is in two catalogs", func(s *web.Section) { s.Messages["en"]["nav.main"] = "x" })
 	fails("no message act.shelf.drop", func(s *web.Section) { s.Kinds = append(s.Kinds, "shelf.drop") })
 	fails("web: page store/nope", func(s *web.Section) { s.Pages["nope"] = nil })
+	fails("two sections have a page settings", func(s *web.Section) { s.Name, s.Pages["settings"] = "", nil })
 	fails("web: store:", func(s *web.Section) { s.Templates.(fstest.MapFS)["_bad.html"] = &fstest.MapFile{Data: []byte("{{")} })
 }
 

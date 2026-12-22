@@ -61,6 +61,9 @@ func FromParts(year, month, day string) (Date, error) {
 		}
 		return "", nil
 	}
+	if len(year) != 4 { // "2024-02" and "3" would read as the 3rd
+		return "", fmt.Errorf("%w: year %q", ErrInvalid, year)
+	}
 	s := year
 	if month != "" {
 		m, err := strconv.Atoi(month)

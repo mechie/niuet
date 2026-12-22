@@ -102,6 +102,9 @@ func parsePages(b *i18n.Bundle, sections []Section) (map[string]map[string]*temp
 			}
 			for name := range s.Pages {
 				full := path.Join(s.Name, name)
+				if out[lang][full] != nil {
+					return nil, fmt.Errorf("web: two sections have a page %s", full)
+				}
 				page, err := t.Clone()
 				if err != nil {
 					return nil, err

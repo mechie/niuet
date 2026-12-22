@@ -64,8 +64,8 @@ A section is a `web.Section`, listed in `cmd/niuet/serve.go`. Each page is
 a file in its `templates/` that defines `content`, may replace the
 layout's other blocks (`_layout.html`), and has its data's type in
 `Pages`. Handlers answer through the `*web.App` they're given: `Render`,
-`Fail` (which knows the house's errors), `FormError`, `Toast` and
-`Redirect`.
+`Fail` (which knows the house's errors), `FormError` and `Toast`. They
+redirect with `web.Redirect`.
 
 To look at it, run it and send the header Tailscale Serve would:
 

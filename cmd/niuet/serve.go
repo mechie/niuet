@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -28,8 +29,10 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-		return err
+	for _, dir := range []string{cfg.DataDir, cfg.BackupDir} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
 	}
 	d, err := db.Open(ctx, cfg.dbPath())
 	if err != nil {
@@ -105,7 +108,7 @@ func healthChecks(cfg config, log *slog.Logger) *health.Checker {
 }
 
 // listen opens addr, a TCP host:port or unix:/path. A socket file left
-// behind by a crash is replaced. The socket is group-writable so a proxy in
+// behind by a crash is replaced; one that something answers on isn't. The socket is group-writable so a proxy in
 // another container sharing its folder can connect.
 func listen(addr string) (net.Listener, error) {
 	path, ok := strings.CutPrefix(addr, "unix:")
@@ -113,6 +116,10 @@ func listen(addr string) (net.Listener, error) {
 		return net.Listen("tcp", addr)
 	}
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSocket != 0 {
+		if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+			c.Close()
+			return nil, fmt.Errorf("%s: something is already listening there", path)
+		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
 		}

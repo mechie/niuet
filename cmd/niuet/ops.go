@@ -148,7 +148,12 @@ func healthcheck(ctx context.Context, cfg config) error {
 		}}
 		host = "niuet"
 	} else {
-		_, port, _ := net.SplitHostPort(cfg.Addr)
+		addr, port, _ := net.SplitHostPort(cfg.Addr)
+		if ip := net.ParseIP(addr); addr != "" && (ip == nil || !ip.IsUnspecified()) { // else every address
+			host = addr
+		} else if ip != nil && ip.To4() == nil {
+			host = "::1"
+		}
 		host = net.JoinHostPort(host, port)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/healthz", nil)

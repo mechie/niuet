@@ -106,7 +106,7 @@ func TestMigrateSnapshotSQL(t *testing.T) {
 	}
 
 	// Asking for help, or a mistake, runs nothing.
-	for _, args := range [][]string{{"migrate", "-h"}, {"migrate", "now"}, {"migrate", "-force"}, {"snapshot", "-h"}, {"snapshot", "x"}} {
+	for _, args := range [][]string{{"serve", "-h"}, {"healthcheck", "-h"}, {"migrate", "-h"}, {"migrate", "now"}, {"migrate", "-force"}, {"snapshot", "-h"}, {"snapshot", "x"}} {
 		if code, out, errOut := runCmd(t, args...); code != 2 || out != "" || !strings.Contains(errOut, "usage: niuet "+args[0]) {
 			t.Errorf("%v: %d %q %q", args, code, out, errOut)
 		}
@@ -357,6 +357,28 @@ func TestHealthcheck(t *testing.T) {
 	}
 }
 
+// The health check asks where the app listens.
+func TestHealthcheckHost(t *testing.T) {
+	testEnv(t)
+	for _, tc := range [][2]string{{"127.0.0.1:0", "127.0.0.1"}, {"127.0.0.2:0", "127.0.0.2"}, {"[::1]:0", "::1"}, {"[::1]:0", "::"}, {"127.0.0.1:0", "0.0.0.0"}, {"127.0.0.1:0", ""}} {
+		listens, addr := tc[0], tc[1]
+		ln, err := net.Listen("tcp", listens)
+		if err != nil {
+			t.Logf("no %s here: %v", listens, err)
+			continue
+		}
+		srv := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
+		go srv.Serve(ln)
+		_, port, _ := net.SplitHostPort(ln.Addr().String())
+		t.Setenv("NIUET_INSECURE_TCP", "1")
+		t.Setenv("NIUET_ADDR", net.JoinHostPort(addr, port))
+		if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+			t.Errorf("listening on %s for %q: %s", ln.Addr(), addr, errOut)
+		}
+		srv.Close()
+	}
+}
+
 // A port other machines can reach is a login for anyone: refused unless
 // asked for.
 func TestLoadConfigExposedAddr(t *testing.T) {
@@ -443,6 +465,14 @@ func TestListenUnix(t *testing.T) {
 		t.Errorf("healthcheck over the socket: %d %s", code, errOut)
 	}
 
+	// Another one starting leaves this one its socket.
+	if _, err := listen("unix:" + path); err == nil || !strings.Contains(err.Error(), "already listening") {
+		t.Errorf("listened where something does: %v", err)
+	}
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+		t.Errorf("the first one lost its socket: %d %s", code, errOut)
+	}
+
 	// Not a socket: refuse rather than delete someone's file.
 	file := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(file, []byte("keep"), 0o644)
@@ -476,6 +506,9 @@ func TestHealthChecks(t *testing.T) {
 // told to stop.
 func TestServe(t *testing.T) {
 	dataDir, backupDir := testEnv(t)
+	dataDir, backupDir = filepath.Join(dataDir, "new"), filepath.Join(backupDir, "new") // which it makes
+	t.Setenv("NIUET_DATA_DIR", dataDir)
+	t.Setenv("NIUET_BACKUP_DIR", backupDir)
 	path := filepath.Join(t.TempDir(), "niuet.sock")
 	t.Setenv("NIUET_ADDR", "unix:"+path)
 	t.Setenv("NIUET_ALLOWED_LOGINS", "sam@example.com, alex@example.com")

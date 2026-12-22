@@ -2,6 +2,7 @@ package fuzzy
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -20,7 +21,7 @@ func FuzzFromParts(f *testing.F) {
 		if again, err := Parse(string(d)); err != nil || again != d {
 			t.Fatalf("FromParts(%q, %q, %q) = %q, which parses as %q, %v", year, month, day, d, again, err)
 		}
-		if y, _ := strconv.Atoi(year[len(year)-4:]); d.Year() < 1000 || d.Year() > 2999 || (len(year) == 4 && d.Year() != y) {
+		if y, _ := strconv.Atoi(strings.TrimSpace(year)); d.Year() < 1000 || d.Year() > 2999 || d.Year() != y {
 			t.Fatalf("FromParts(%q, %q, %q) = %q: year %d", year, month, day, d, d.Year())
 		}
 		if d.Compare(d) != 0 || d.Before(d) {

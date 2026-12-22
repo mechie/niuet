@@ -28,9 +28,11 @@ func Problems(c i18n.Catalog) []string {
 	problem := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	en := c[i18n.Default]
 	for id := range en {
-		if base, ok := strings.CutSuffix(id, ".one"); ok {
-			if _, ok := en[base+".other"]; !ok {
-				problem("%s has no .other", id)
+		for _, pair := range [][2]string{{".one", ".other"}, {".other", ".one"}} {
+			if base, ok := strings.CutSuffix(id, pair[0]); ok {
+				if _, ok := en[base+pair[1]]; !ok {
+					problem("%s has no %s", id, pair[1])
+				}
 			}
 		}
 	}
@@ -69,19 +71,21 @@ func Problems(c i18n.Catalog) []string {
 	return out
 }
 
-var verb = regexp.MustCompile(`%(?:\[(\d+)\])?([a-z%])`)
+// verb is a flag, a width and a precision, an argument's number, and what
+// it's printed as.
+var verb = regexp.MustCompile(`%([-+# 0]*\d*(?:\.\d*)?)(?:\[(\d+)\])?([a-zA-Z%])`)
 
 // sampleArgs builds distinct arguments for the English format ref, and
 // the text each should produce.
 func sampleArgs(ref string) (args []any, wants []string) {
 	next := 0
 	for _, m := range verb.FindAllStringSubmatch(ref, -1) {
-		if m[2] == "%" {
+		if m[3] == "%" {
 			continue
 		}
 		i := next
-		if m[1] != "" {
-			i, _ = strconv.Atoi(m[1])
+		if m[2] != "" {
+			i, _ = strconv.Atoi(m[2])
 			i--
 		}
 		next = i + 1
@@ -89,12 +93,18 @@ func sampleArgs(ref string) (args []any, wants []string) {
 			args = append(args, nil)
 			wants = append(wants, "")
 		}
-		if m[2] == "d" {
+		switch m[3] {
+		case "d", "b", "o", "O", "x", "X", "c", "U":
 			args[i] = 9001 + i
-		} else {
+		case "e", "E", "f", "F", "g", "G":
+			args[i] = 9001.5 + float64(i)
+		case "t":
+			args[i] = true
+		default:
 			args[i] = fmt.Sprintf("<arg%d>", i+1)
 		}
-		wants[i] = fmt.Sprint(args[i])
+		// Without the padding, which each language can have its own of.
+		wants[i] = strings.TrimSpace(fmt.Sprintf("%"+m[1]+m[3], args[i]))
 	}
 	return args, wants
 }

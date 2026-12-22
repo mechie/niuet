@@ -23,6 +23,10 @@ func TestProblems(t *testing.T) {
 		"wrong verb":   {i18n.Catalog{"en": {"a": "%s"}, "ca": {"a": "%d"}}, []string{`ca: a: bad format: "%!d(string=<arg1>)"`}},
 		"lost argument": {i18n.Catalog{"en": {"a": "%s %s"}, "ca": {"a": "%[1]s %[1]s"}},
 			[]string{`ca: a doesn't use argument <arg2>: "<arg1> <arg1>"`}},
+		"no singular": {i18n.Catalog{"en": {"a.other": "A"}, "ca": {"a.other": "A"}}, []string{"a.other has no .one"}},
+		"other verbs": {i18n.Catalog{"en": {"a": "%.1f, %t, %02d, %x"}, "ca": {"a": "%[4]x %5[3]d %[2]t %6.1[1]f"}}, nil},
+		"lost number": {i18n.Catalog{"en": {"a": "Count: %02d"}, "ca": {"a": "Total"}},
+			[]string{`ca: a: bad format: "Total%!(EXTRA int=9001)"`}},
 		"unknown locale": {i18n.Catalog{"en": {}, "xx": {}}, []string{"xx isn't a supported locale"}},
 	} {
 		if got := Problems(tc.c); !slices.Equal(got, tc.want) {

@@ -39,6 +39,7 @@ func TestFromParts(t *testing.T) {
 		{"2019", "13", "", "", false},
 		{"2019", "2", "30", "", false},
 		{"2019", "x", "", "", false},
+		{"2019-02", "3", "", "", false},
 	}
 	for _, c := range cases {
 		got, err := FromParts(c.y, c.m, c.d)

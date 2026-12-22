@@ -89,6 +89,7 @@
     if (ev.defaultPrevented) return;
     if (form.dataset.sent) {
       ev.preventDefault();
+      if (form.dataset.autosave !== undefined) form.dataset.again = "1";
       return;
     }
     form.dataset.sent = "1";
@@ -107,13 +108,19 @@
   function post(form, button) {
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
-    fetch(form.getAttribute("action"), {
+    fetch(form.getAttribute("action") || location.href, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" },
       body: form.enctype === "multipart/form-data" ? data : new URLSearchParams(data),
     }).then(function (r) {
       try {
         sessionStorage.setItem("changed", String(Date.now()));
       } catch (e) {}
+      if (form.dataset.again) { // it changed while it was being sent
+        delete form.dataset.again;
+        delete form.dataset.sent;
+        form.requestSubmit();
+        return;
+      }
       var to = r.headers.get("Niuet-Go");
       if (to) {
         go(new URL(to, location.href));
@@ -126,6 +133,10 @@
       });
     }).catch(function () {
       delete form.dataset.sent;
+      delete form.dataset.again;
+      each(form.querySelectorAll("[data-save]"), function (b) {
+        b.hidden = false; // to try again
+      });
       busy(button, false);
       root.classList.remove("loading");
       var t = document.createElement("div");
