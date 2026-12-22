@@ -259,6 +259,34 @@ func TestTimeZone(t *testing.T) {
 	}
 }
 
+// The app opens where it was left, as the browser says.
+func TestReopen(t *testing.T) {
+	t.Parallel()
+	c := newShelves(t)
+	c.Get("/shelves").OK(200).Has(` data-at="/shelves">`)
+	c.Get("/settings").OK(200).Lacks("data-at")
+	c.Get("/nowhere").OK(404).Lacks("data-at")
+	for _, tc := range []struct{ at, tab, to string }{
+		{"%2Fshelves%3Fq%3Da%2520b", "", "/shelves?q=a%20b"},
+		{"/history", "/shelves", "/history"},
+		{"", "/shelves", "/shelves"},
+		{"", "/history", "/shelves"}, // not a tab
+		{"//evil.example", "", "/shelves"},
+		{"%2F", "", "/shelves"},
+		{"%zz", "", "/shelves"},
+	} {
+		c.Cookies["at"], c.Cookies["tab"] = tc.at, tc.tab
+		c.Get("/").To(tc.to)
+	}
+	// A page that's gone is tried once.
+	c.Cookies["at"] = "/nowhere"
+	c.Get("/").To("/nowhere")
+	if v, ok := c.Cookies["at"]; ok {
+		t.Errorf("still at %q", v)
+	}
+	c.Get("/").To("/shelves")
+}
+
 func TestSection(t *testing.T) {
 	t.Parallel()
 	c := newShelves(t)

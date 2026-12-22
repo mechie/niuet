@@ -145,3 +145,26 @@ func TestTimeZone(t *testing.T) {
 	s.open("/")
 	s.eventually("the page in the device's zone", s.shows(`html[data-tz="Pacific/Auckland"]`))
 }
+
+// The app opens on the page it was left on, without signal too, if that's
+// one it keeps.
+func TestReopen(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/notes/2")
+	s.open("/")
+	s.wantText("h1", "Weekend trip")
+	s.open("/lists/2")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.open("/lists/2")
+	s.offline(func() {
+		s.open("/")
+		s.eventually("the list", s.shows(`body[data-at="/lists"]`))
+		s.wantText("h1", "Hardware store")
+	})
+	step(s, "forget the page, not the tab", chromedp.Evaluate[string](`document.cookie = "at=; Path=/; Max-Age=0"`))
+	s.open("/")
+	s.eventually("the lists", s.shows(`body[data-at="/lists"]`))
+}

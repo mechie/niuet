@@ -21,7 +21,7 @@
 <script src="/static/waiting.js?v={{.Assets}}" defer></script>
 <script src="/static/app.js?v={{.Assets}}" defer></script>
 </head>
-<body data-offline="{{t "offline.form"}}" data-failed="{{t "error.form"}}">
+<body data-offline="{{t "offline.form"}}" data-failed="{{t "error.form"}}"{{with .At}} data-at="{{.}}"{{end}}>
 {{block "header" .}}<header class="top">
   {{with .Back}}<a class="back" href="{{.URL}}">{{icon "back"}}<span class="clip">{{.Label}}</span></a>{{else}}<span></span>{{end}}
   {{block "actions" .}}{{end}}

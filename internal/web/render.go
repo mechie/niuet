@@ -33,6 +33,7 @@ type Page struct {
 	Toast   *toast // what the last tap did, shown once
 	Today   fuzzy.Date
 	URL     *url.URL
+	At      string // Tab, on a page the app can open again at (home); else empty
 	// TZ is the time zone Today was computed in, for app.js to check on
 	// pages it may redraw (GETs); empty otherwise.
 	TZ string
@@ -68,6 +69,9 @@ func (a *App) writePage(w http.ResponseWriter, r *http.Request, status int, name
 	p.Today, p.URL = fuzzy.DayOf(now), r.URL
 	if r.Method == http.MethodGet {
 		p.Toast, p.TZ = a.takeToast(w, r), now.Location().String()
+		if status == http.StatusOK {
+			p.At = p.Tab
+		}
 	}
 	if p.Form == nil && r.Method == http.MethodPost {
 		p.Form = r.PostForm

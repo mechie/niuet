@@ -14,7 +14,9 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,13 +157,40 @@ func (a *App) Routes(mux Router) {
 	mux.HandleFunc("POST /history/{id}/undo", a.undo)
 }
 
-// home is the first tab, once there is one.
+// Where someone was, as app.js writes it down: the page, for a few hours,
+// and its tab.
+const (
+	atCookie  = "at"
+	tabCookie = "tab"
+)
+
+// home goes to where someone left the app: a phone closes it behind their
+// back, and it opens here. Without that, it's the first tab.
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
-	if len(a.tabs) > 0 {
-		SeeOther(w, r, a.tabs[0].Path)
+	if len(a.tabs) == 0 {
+		a.Render(w, r, http.StatusOK, "home", &Page{})
 		return
 	}
-	a.Render(w, r, http.StatusOK, "home", &Page{})
+	if at := left(r, atCookie); at != "" && at != "/" && localPath(at) {
+		// Once: the page writes itself down again, unless it's gone.
+		http.SetCookie(w, &http.Cookie{Name: atCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+		SeeOther(w, r, at)
+		return
+	}
+	to := a.tabs[0].Path
+	if tab := left(r, tabCookie); slices.ContainsFunc(a.tabs, func(t Tab) bool { return t.Path == tab }) {
+		to = tab
+	}
+	SeeOther(w, r, to)
+}
+
+func left(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	s, _ := url.QueryUnescape(c.Value)
+	return s
 }
 
 // healthz answers "ok", or 503 and the names of the failing checks.
