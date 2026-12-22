@@ -2,10 +2,12 @@ package cooking
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
@@ -174,7 +176,13 @@ type itemPage struct {
 	Choices                    []choice
 	Categories                 []string // there already
 	People                     []house.User
+	// Shown is what it said when the form was opened, by field: a field
+	// still saying it isn't a change. Empty for a new one.
+	Shown map[string]string
 }
+
+// shownFields are the fields a form says what it showed of.
+var shownFields = []string{"tier", "strength", "have", "category", "note", "text"}
 
 func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now string, refused error) {
 	p := s.Printer(r)
@@ -261,12 +269,29 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
+	d.Shown = map[string]string{"note": d.Note}
+	switch field, _ := choices(s.Printer(r), d.Part, now); d.Part {
+	case "stock":
+		d.Shown[field], d.Shown["category"] = now, d.Category
+	case "notes":
+		d.Shown = map[string]string{"text": d.Text}
+	default:
+		d.Shown[field] = now
+	}
 	s.itemForm(w, r, d, now, nil)
 }
 
 // kitchenSent is the change a form asks for: was names what it changes,
-// and what the form doesn't have stays as it is.
+// and what the form doesn't have, or has as it was shown, stays as it is,
+// whatever someone else has made of it since.
 func kitchenSent(part string, f url.Values) KitchenChange {
+	f = maps.Clone(f)
+	lines := strings.NewReplacer("\r\n", "\n")
+	for _, k := range shownFields {
+		if f.Has("shown_"+k) && lines.Replace(f.Get(k)) == lines.Replace(f.Get("shown_"+k)) {
+			f.Del(k)
+		}
+	}
 	who, _ := strconv.ParseInt(f.Get("who"), 10, 64)
 	name, rename := f.Get("was"), f.Get("name")
 	isNew := name == ""
@@ -319,6 +344,14 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 	if v := (*house.ValidationError)(nil); errors.As(err, &v) && f.Has("name") {
 		d := itemPage{Part: part, Was: f.Get("was"), Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
 		d.Who, _ = strconv.ParseInt(f.Get("who"), 10, 64)
+		for _, k := range shownFields {
+			if f.Has("shown_" + k) {
+				if d.Shown == nil {
+					d.Shown = map[string]string{}
+				}
+				d.Shown[k] = f.Get("shown_" + k)
+			}
+		}
 		field, _ := choices(s.Printer(r), part, "")
 		s.itemForm(w, r, d, f.Get(field), err)
 		return
