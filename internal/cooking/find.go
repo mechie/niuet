@@ -21,6 +21,7 @@ type Query struct {
 	Tags    []string // it has all of these
 	Status  []Status // it has one of these; none: any but archived
 	Rating  Score    // it's rated this or more
+	Within  int      // it takes this many minutes or fewer; 0: any time
 	// NotSince leaves out what was cooked on this date or after.
 	NotSince fuzzy.Date
 }
@@ -61,6 +62,7 @@ func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
 	for _, f := range all {
 		if len(q.Status) == 0 && f.Status == Archived || len(q.Status) > 0 && !slices.Contains(q.Status, f.Status) ||
 			f.Rating < float64(q.Rating) ||
+			q.Within > 0 && (f.Total == 0 || f.Total > q.Within) ||
 			q.NotSince != "" && f.LastCooked != "" && !f.LastCooked.Before(q.NotSince) {
 			continue
 		}

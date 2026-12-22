@@ -1,0 +1,104 @@
+{{define "header"}}
+<header class="hero{{with .Data.Dish.Colour}} tint-{{.}}{{end}}">
+  <div class="top">
+    {{with .Back}}<a class="back" href="{{.URL}}">{{icon "back"}}<span class="clip">{{.Label}}</span></a>{{end}}
+  </div>
+  <div class="what">
+    {{dish .Data.Dish "dish"}}
+    <div>
+      <h1>{{.Title}}</h1>
+      <p class="meta">{{with .Data.Rating}}{{stars .}}{{end}}<span>{{if .Data.Cooks}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
+      {{with .Data.Version}}{{if .Total}}<p class="meta">{{minutes .Total}}{{if .Active}}{{if ne .Active .Total}}, {{t "cooking.active" (minutes .Active)}}{{end}}{{end}}</p>{{else if .Active}}<p class="meta">{{minutes .Active}}</p>{{end}}{{end}}
+    </div>
+  </div>
+</header>{{end}}
+{{/* The title is in the header above; an empty template would leave the layout's own. */}}
+{{define "heading"}}{{""}}{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$v := .Data.Version}}
+{{if $d.Old}}
+<a class="card link" href="{{$d.URL}}" data-hook="newest">{{icon "history"}}<span><strong>{{t "cooking.version" $v.Number}}</strong><span class="meta">{{t "cooking.newest_is" $d.Current}}</span></span>{{icon "chevron"}}</a>
+{{else if gt $d.Current 1}}
+<a class="card link" href="{{$d.URL}}/versions">{{icon "history"}}<span><span><strong>{{t "cooking.version" $v.Number}}</strong>, {{if $d.Times}}{{tn "cooking.cooked_times" $d.Times}}{{else}}{{t "cooking.not_cooked"}}{{end}}</span>
+  {{if $v.Reason}}<span class="meta">{{$v.Reason}}</span>{{else if $v.Restores}}<span class="meta">{{t "cooking.went_back" $v.Restores}}</span>{{end}}</span>{{icon "chevron"}}</a>
+{{end}}
+
+{{if $d.Groups}}
+<section id="ingredients" class="part">
+  <div class="heading">
+    <h2>{{t "cooking.ingredients"}}</h2>
+    <div class="servings">
+      {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
+      <span aria-live="polite">{{$d.Makes}}</span>
+      {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
+    </div>
+  </div>
+  <div class="card padded">
+    {{range $d.Groups}}
+    {{with .Name}}<h3>{{.}}</h3>{{end}}
+    <ul class="ingredients">
+      {{range .Items}}
+      <li><span class="much">{{template "amount" .}}</span><span>{{.Name}}{{with .Note}}<span class="meta">, {{.}}</span>{{end}}{{if .Optional}} <span class="meta">({{t "cooking.optional"}})</span>{{end}}
+        {{- if .Fixed}}<span class="why meta">{{with .WhyFixed}}{{t "cooking.fixed" .}}{{else}}{{t "cooking.fixed_no_why"}}{{end}}</span>{{end}}</span></li>
+      {{end}}
+    </ul>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{if $d.Steps}}
+<section class="part">
+  <h2>{{t "cooking.steps"}}</h2>
+  <ol class="card padded steps">
+    {{range $d.Steps}}<li><p>{{range .}}{{if .Other}}<span data-other="{{.Other}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
+
+{{if not (or $d.Groups $d.Steps)}}<p class="lead">{{t "cooking.nothing"}}</p>{{end}}
+
+{{with $v.Tips}}
+<section class="part">
+  <h2>{{t "cooking.tips"}}</h2>
+  <p class="card padded prose">{{.}}</p>
+</section>
+{{end}}
+
+{{with $d.CookRows}}
+<section class="part">
+  <h2>{{tn "cooking.cooks" (len .)}}</h2>
+  <ul class="plain">
+    {{range .}}
+    <li class="card padded cook">
+      <p class="title">{{if .On}}{{date .On}}{{else}}{{t "cooking.some_day"}}{{end}}</p>
+      {{range .Ratings}}<p class="score">{{stars .Score}}{{with .Who}}<span>{{.}}</span>{{end}}</p>{{end}}
+      {{with .Changes}}<p>{{t "cooking.changed_then" .}}</p>{{end}}
+      {{with .Notes}}<p class="prose">{{.}}</p>{{end}}
+      <p class="meta">{{t "cooking.version" .Version}}{{with .Who}} · {{.}}{{end}}</p>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{with $d.Notes}}
+<section class="part">
+  <h2>{{t "cooking.notes"}}</h2>
+  <ul class="plain">
+    {{range .}}<li class="card padded cook"><p class="prose">{{.Text}}</p>{{with .Who}}<p class="meta">{{.}}</p>{{end}}</li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{if or $d.Source $d.Tags}}
+<section class="part">
+  <h2>{{t "cooking.about"}}</h2>
+  {{if $d.Link}}<p class="from">{{icon "link"}}<a href="{{$d.Link}}" target="_blank" rel="noreferrer">{{$d.LinkName}}</a></p>
+  {{else if $d.Source}}<p class="from">{{t "cooking.source" $d.Source}}</p>{{end}}
+  {{with $d.Tags}}<div class="chips wrap">{{range .}}<a class="chip" href="/cooking?tag={{.Name}}">{{.Name}}</a>{{end}}</div>{{end}}
+</section>
+{{end}}
+{{end}}

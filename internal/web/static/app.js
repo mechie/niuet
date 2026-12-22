@@ -9,6 +9,11 @@
 //   data-copy="id" hidden button shown here: copies that field, then
 //                  says data-copied for a moment; if the browser won't
 //                  copy, selects it and shows its data-copy-failed="id"
+//   data-swap="ids"  link, or form that asks for a page: only the elements
+//                  with those ids change to the new page's
+//   data-live      such a form, sent as someone types
+//   data-key       names an element across a swap, to keep the focus on it
+//   data-other="…" text that a tap changes for this, and back
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
 //
@@ -107,6 +112,83 @@
         field.focus();
         field.select();
       });
+    });
+  });
+
+  // An amount turns into the other system's when it's tapped, and stays
+  // so when the page around it is swapped.
+  var turned = {};
+  var others = function (within) {
+    each(within.querySelectorAll("[data-other]"), function (s) {
+      var b = document.createElement("button");
+      var texts = [s.textContent, s.dataset.other], key = s.dataset.key;
+      var on = key !== undefined && turned[key];
+      b.type = "button";
+      b.className = "other";
+      b.textContent = texts[on ? 1 : 0];
+      b.addEventListener("click", function () {
+        on = !on;
+        if (key !== undefined) turned[key] = on;
+        b.textContent = texts[on ? 1 : 0];
+      });
+      s.replaceWith(b);
+    });
+  };
+  others(document);
+
+  // swap asks for a page and puts only its elements with these ids in
+  // this one. Of two asked for at once, the last one counts.
+  var asking;
+  var swap = function (url, ids) {
+    if (asking) asking.abort();
+    var mine = (asking = new AbortController());
+    root.classList.add("loading");
+    fetch(url, { credentials: "same-origin", signal: mine.signal }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.text();
+    }).then(function (text) {
+      var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
+      var focus = document.activeElement && document.activeElement.dataset.key;
+      ids.split(" ").forEach(function (id) {
+        var was = document.getElementById(id), now = page.getElementById(id);
+        if (!was || !now) return;
+        was.replaceWith(now);
+        others(now);
+        if (focus && !now.contains(document.activeElement)) {
+          var again = now.querySelector('a[data-key="' + CSS.escape(focus) + '"]');
+          if (again) again.focus({ preventScroll: true });
+        }
+      });
+      history.replaceState(history.state, "", url);
+      root.classList.remove("loading");
+    }).catch(function (err) {
+      if (err.name === "AbortError") return;
+      location.assign(url); // the browser says what's wrong
+    });
+  };
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-swap]");
+    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    swap(a.href, a.dataset.swap);
+  });
+  each(document.querySelectorAll("form[data-live]"), function (form) {
+    var timer;
+    var ask = function () {
+      clearTimeout(timer);
+      var url = new URL(form.action);
+      new FormData(form).forEach(function (v, k) {
+        if (v) url.searchParams.set(k, v);
+      });
+      swap(url.href, form.dataset.swap);
+    };
+    form.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(ask, 200);
+    });
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      ask();
     });
   });
 

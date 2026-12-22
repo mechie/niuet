@@ -5,8 +5,13 @@ import "github.com/mechie/niuet/internal/web"
 // Section is the section as the shell takes it.
 func Section() web.Section {
 	return web.Section{
-		Name:     "cooking",
-		Messages: Messages,
+		Name:      "cooking",
+		Templates: templates(),
+		Pages:     pageTypes,
+		Funcs:     funcs,
+		Routes:    routes,
+		Tabs:      []web.Tab{{Path: home, Label: "cooking.recipes", Icon: "recipes"}},
+		Messages:  Messages,
 		Kinds: []string{
 			"recipe.add", "recipe.edit", "recipe.details", "recipe.archive", "recipe.unarchive", "recipe.restore", "recipe.delete",
 			"recipe.note", "recipe.note.edit", "recipe.note.delete",
