@@ -326,7 +326,10 @@ func (g *groups) write(b *strings.Builder) {
 // case the assistant hasn't read the kitchen's.
 func (t *tools) limits(ctx context.Context) string {
 	never, err := t.Never(ctx)
-	if err != nil || len(never) == 0 {
+	if err != nil {
+		return "\nWhat they must never be given couldn't be read: call kitchen_context before you suggest or adapt anything."
+	}
+	if len(never) == 0 {
 		return ""
 	}
 	by := newGroups()
@@ -894,21 +897,30 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		changesText(was, now) + t.done(action) + t.limits(ctx), nil
 }
 
-// person finds someone by name.
+// person finds someone by name, or by a first name that only they have.
 func (t *tools) person(ctx context.Context, name string) (house.User, error) {
 	users, err := t.House.Users(ctx)
 	if err != nil {
 		return house.User{}, err
 	}
 	var names []string
+	var first []house.User
 	for _, u := range users {
-		first, _, _ := strings.Cut(u.Name, " ")
-		if strings.EqualFold(line(name), "me") && u.ID == t.c.By.User || words.Fold(name) == words.Fold(u.Name) || words.Fold(name) == words.Fold(first) {
+		if strings.EqualFold(line(name), "me") && u.ID == t.c.By.User || words.Fold(name) == words.Fold(u.Name) {
 			return u, nil
+		}
+		if f, _, _ := strings.Cut(u.Name, " "); words.Fold(name) == words.Fold(f) {
+			first = append(first, u)
 		}
 		names = append(names, u.Name)
 	}
-	return house.User{}, fmt.Errorf("nobody here is called %q: there's %s", name, strings.Join(names, " and "))
+	switch len(first) {
+	case 0:
+		return house.User{}, fmt.Errorf("nobody here is called %q: there's %s", name, strings.Join(names, " and "))
+	case 1:
+		return first[0], nil
+	}
+	return house.User{}, fmt.Errorf("more than one person here is called %q: there's %s", name, strings.Join(names, " and "))
 }
 
 func (t *tools) note(ctx context.Context, raw json.RawMessage) (string, error) {
