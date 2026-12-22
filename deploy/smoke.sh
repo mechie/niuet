@@ -41,9 +41,15 @@ echo "smoke: healthy"
 [ "$(docker inspect -f '{{.Config.User}}' "$name")" = "nonroot:nonroot" ] || fail "not running as nonroot"
 docker exec "$name" niuet sql "SELECT max(version) AS v FROM schema_migrations" | grep -qx "$migrations" ||
 	fail "not migrated to version $migrations"
-# TZ applies: the nightly snapshot is scheduled in the zone's time.
-docker logs "$name" 2>&1 | grep '"snapshot: next run"' | grep -Eq '\+0[12]:00' ||
-	fail "the nightly snapshot isn't scheduled in TZ's time"
+# TZ applies: the nightly snapshot is scheduled in the zone's time, once
+# the one taken at startup is done.
+i=0
+until next=$(docker logs "$name" 2>&1 | grep '"snapshot: next run"'); do
+	i=$((i + 1))
+	[ "$i" -lt 30 ] || fail "no nightly snapshot scheduled after 30s"
+	sleep 1
+done
+echo "$next" | grep -Eq '\+0[12]:00' || fail "the nightly snapshot isn't scheduled in TZ's time"
 echo "smoke: migrated to $migrations, TZ applied"
 
 # A snapshot, as the image's user, into the backups volume.
