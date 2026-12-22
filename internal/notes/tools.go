@@ -179,18 +179,20 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 	if action == 0 {
 		return "Nothing changed: it was already so.", nil
 	}
-	n, err := t.Note(ctx, in.Note, 0)
-	if err != nil {
-		return "", err
-	}
-	out := fmt.Sprintf("%s note %d, %s, for %s: version %d", verb, n.ID, n.Title, t.c.Name, n.Number)
-	if n.Pinned {
-		out += ", pinned"
-	}
-	if n.Archived {
-		out += ", archived"
-	}
-	return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
+	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
+		n, err := t.Note(ctx, in.Note, 0)
+		if err != nil {
+			return "", err
+		}
+		out := fmt.Sprintf("%s note %d, %s, for %s: version %d", verb, n.ID, n.Title, t.c.Name, n.Number)
+		if n.Pinned {
+			out += ", pinned"
+		}
+		if n.Archived {
+			out += ", archived"
+		}
+		return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
+	}), nil
 }
 
 // unlike refuses a title that a note has.
