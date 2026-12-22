@@ -46,14 +46,19 @@ func show(p *i18n.Printer, v float64, unit string) string {
 	if units[unit].system != metric {
 		whole, part := math.Modf(v)
 		for _, g := range glyphs {
-			if math.Abs(part-g.v) > .005 {
+			if math.Abs(part-g.v) > .005 || whole == 0 && g.s == "" {
 				continue
 			}
-			if whole == 0 && g.s != "" {
+			if whole == 0 {
 				return g.s
 			}
 			return strconv.Itoa(int(whole)) + g.s
 		}
 	}
-	return p.Number(math.Round(v*100) / 100)
+	// Two decimals, or as many as it takes to show some of a little.
+	tens := 100.
+	for v > 0 && math.Round(v*tens) == 0 {
+		tens *= 10
+	}
+	return p.Number(math.Round(v*tens) / tens)
 }

@@ -139,11 +139,18 @@ func TestShow(t *testing.T) {
 		"12":              {"12", "12"},
 		"0.625":           {"⅝", "⅝"},
 		"0.375 l":         {"0.38 l", "0,38 l"},
+		"0.004 kg":        {"0.004 kg", "0,004 kg"},
+		"0.0004 kg":       {"0.0004 kg", "0,0004 kg"},
+		"0.004 tsp":       {"0.004 tsp", "0,004 culleradeta"},
+		"2.004 tsp":       {"2 tsp", "2 culleradetes"},
 	} {
 		a := Parse(text)
 		if got := [2]string{a.Show(en), a.Show(ca)}; got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+	if got := Number(en, 0); got != "0" {
+		t.Errorf("nothing: %s", got)
 	}
 	if got := Number(en, 4.5); got != "4½" {
 		t.Errorf("number %s", got)
@@ -243,6 +250,10 @@ func TestConvert(t *testing.T) {
 		"60 ml":        "¼ cup",
 		"100 ml":       "7 tbsp",
 		"100-120 ml":   "½ cup",
+		"1-100 ml":     "¼–20 tsp",
+		"1/16-5 cups":  "15–1180 ml",
+		"10 g-1 kg":    "10 g-1 kg",
+		"10-1000 g":    "⅓–35 oz",
 		"120 ml":       "½ cup",
 		"240 ml":       "1 cup",
 		"240-241 ml":   "1 cup",
@@ -297,6 +308,15 @@ func TestTemperatures(t *testing.T) {
 		"63 °C":                              "[63 °C|145 °F]",
 		"350–355 °F":                         "[350–355 °F|180 °C]",
 		"30 C":                               "30 C",
+		"100.25 °C":                          "[100.25 °C|212 °F]",
+		"54,5 °C":                            "[54,5 °C|130 °F]",
+		"98.6F":                              "98.6F",
+		"1.250 °C, .25 °C or 200,250 °C":     "1.250 °C, .25 °C or 200,250 °C",
+		"Freeze at -18 °C.":                  "Freeze at [-18 °C|0 °F].",
+		"−20–-18 °C":                         "[−20–-18 °C|-4–0 °F]",
+		"Oven-180 °C, oven – 180 °C":         "Oven-[180 °C|350 °F], oven – [180 °C|350 °F]",
+		"-180C and x350F":                    "[-180C|-292 °F] and x350F",
+		"5-10 °C, 100-1000 °F":               "5-10 °C, 100-1000 °F",
 		"100 g of 70% cacao, 200 Cals, 5 °C": "100 g of 70% cacao, 200 Cals, 5 °C",
 	} {
 		var got, back strings.Builder

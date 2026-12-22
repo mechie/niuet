@@ -4,6 +4,8 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A Part is a piece of a text: plain, or a temperature with what it is in
@@ -13,9 +15,13 @@ type Part struct {
 	Other string // "": plain
 }
 
-// temperature is a number or a range in °C or °F. The degree sign can be
-// missing after three digits: "350F".
-var temperature = regexp.MustCompile(`\b(\d{2,3})(?: ?([-–]) ?(\d{2,3}))?(?: ?(?:°|º|degrees|graus) ?([CF])| ?([CF]))\b`)
+// temperature is a number or a range in °C or °F, with all the digits,
+// points and signs of each, so that one that isn't a temperature isn't
+// read in part. The degree sign can be missing after three digits: "350F".
+var temperature = regexp.MustCompile(`([-−–]?[\d.,]*\d)(?: ?[-–] ?([-−]?[\d.,]*\d))?(?: ?(?:°|º|degrees|graus) ?([CF])| ?([CF]))\b`)
+
+// degree is a temperature's number: its sign, whole part and decimals.
+var degree = regexp.MustCompile(`^([-−–]?)(\d{2,3})(?:[.,](\d{1,2}))?$`)
 
 // Temperatures splits text at the temperatures in it. Joining the Texts
 // gives text back.
@@ -34,34 +40,52 @@ func Temperatures(text string) []Part {
 			}
 			return text[m[2*i]:m[2*i+1]]
 		}
-		scale := group(4)
-		if scale == "" {
-			if scale = group(5); len(group(1)) < 3 {
+		start := m[0]
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		word := unicode.IsLetter(before) || unicode.IsDigit(before) || before == '_'
+		low := degree.FindStringSubmatch(group(1))
+		if low != nil && low[1] != "" && word {
+			// A dash after a word, "oven-180 °C", is no minus.
+			start += len(low[1])
+			low[1], word = "", false
+		}
+		scale := group(3)
+		short := scale == ""
+		if short {
+			scale = group(4)
+		}
+		if low == nil || word || short && len(low[2]) < 3 {
+			continue
+		}
+		other := degrees(low, scale)
+		if group(2) != "" {
+			high := degree.FindStringSubmatch(group(2))
+			if high == nil {
 				continue
 			}
-		}
-		other := degrees(group(1), scale)
-		if high := group(3); high != "" {
 			if h := degrees(high, scale); h != other {
 				other += "–" + h
 			}
 		}
-		plain(m[0])
+		plain(start)
 		to := " °C"
 		if scale == "C" {
 			to = " °F"
 		}
-		out = append(out, Part{Text: text[m[0]:m[1]], Other: other + to})
+		out = append(out, Part{Text: text[start:m[1]], Other: other + to})
 		at = m[1]
 	}
 	plain(len(text))
 	return out
 }
 
-// degrees converts a temperature. An oven's is rounded to where its dial
+// degrees converts a temperature, a match of degree. An oven's is rounded to where its dial
 // has marks; one below, as for meat or sugar, only to a whole degree.
-func degrees(s, scale string) string {
-	v, _ := strconv.ParseFloat(s, 64) // two or three digits
+func degrees(n []string, scale string) string {
+	v, _ := strconv.ParseFloat(n[2]+"."+n[3], 64) // only digits
+	if n[1] != "" {
+		v = -v
+	}
 	step := 1.
 	if scale == "F" {
 		if v >= 300 {

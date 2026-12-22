@@ -150,7 +150,9 @@ func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, r
 			return house.ErrChanged
 		}
 		a.Kind = "recipe.edit"
-		out.Version++
+		if out.Version, err = a.Next(ctx, "cooking_revisions", "recipe_id", recipe); err != nil {
+			return err
+		}
 		return saveVersion(ctx, a, recipe, Version{Number: out.Version, Content: c, Reason: line(reason)})
 	})
 	if err != nil {
@@ -173,7 +175,9 @@ func (s *Store) Restore(ctx context.Context, by house.By, recipe int64, version 
 		if version == r.Current {
 			return nil
 		}
-		out.Version++
+		if out.Version, err = a.Next(ctx, "cooking_revisions", "recipe_id", recipe); err != nil {
+			return err
+		}
 		return saveVersion(ctx, a, recipe, Version{Number: out.Version, Content: r.Version.Content, Restores: version})
 	})
 	if err != nil {
@@ -309,7 +313,7 @@ func saveDetails(ctx context.Context, a *house.Act, recipe int64, d Details) err
 func saveVersion(ctx context.Context, a *house.Act, recipe int64, v Version) error {
 	res, err := a.ExecContext(ctx, `INSERT INTO cooking_revisions (recipe_id, number, previous_id, restores_id,
 			yield_low, yield_high, yield_unit, active_minutes, total_minutes, steps, tips, author_id, reason, created_at)
-		VALUES (?1, ?2, (SELECT id FROM cooking_revisions WHERE recipe_id = ?1 AND number = ?2 - 1),
+		VALUES (?1, ?2, (SELECT id FROM cooking_revisions WHERE recipe_id = ?1 ORDER BY number DESC LIMIT 1),
 			(SELECT id FROM cooking_revisions WHERE recipe_id = ?1 AND number = ?3), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`,
 		recipe, v.Number, v.Restores, null(v.Yield.Low), null(v.Yield.High), v.Yield.Unit, null(v.Active), null(v.Total),
 		list(v.Steps), v.Tips, null(a.By.User), v.Reason, stamp(a))

@@ -22,10 +22,11 @@ CREATE TABLE cooking_recipes (
 -- A recipe's text at one point: a change adds one and never edits one.
 -- The current one has the highest number.
 CREATE TABLE cooking_revisions (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     recipe_id  INTEGER NOT NULL REFERENCES cooking_recipes(id),
-    number     INTEGER NOT NULL CHECK (number > 0), -- 1, 2, … in the recipe
-    -- The one before it, so that one can't be undone from under it.
+    number     INTEGER NOT NULL CHECK (number > 0), -- from 1; an undone one's isn't used again
+    -- The one before it, so that one can't be undone from under it, nor
+    -- brought back once another took its place.
     previous_id INTEGER REFERENCES cooking_revisions(id),
     restores_id INTEGER REFERENCES cooking_revisions(id), -- the earlier one it is a copy of
     -- What it makes: a number or a range of servings, or of yield_unit
@@ -44,7 +45,7 @@ CREATE TABLE cooking_revisions (
     CHECK ((number = 1) = (previous_id IS NULL)),
     CHECK (yield_low IS NOT NULL OR (yield_high IS NULL AND yield_unit = ''))
 ) STRICT;
-CREATE INDEX cooking_revisions_previous ON cooking_revisions(previous_id);
+CREATE UNIQUE INDEX cooking_revisions_previous ON cooking_revisions(previous_id);
 CREATE INDEX cooking_revisions_restores ON cooking_revisions(restores_id);
 
 CREATE TABLE cooking_ingredients (
