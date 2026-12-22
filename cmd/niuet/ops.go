@@ -19,6 +19,8 @@ import (
 
 	"github.com/mechie/niuet/internal/backup"
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/export"
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
@@ -94,6 +96,49 @@ func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "pruned", p)
 	}
 	return errors.Join(err, copyPhotos(stdout, backup.PhotosIn(cfg.BackupDir), cfg.photosDir()))
+}
+
+func exportCmd(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), `usage: niuet export [-o FILE]
+
+Writes a zip of everything in the house: recipes with their versions and
+cooks, the kitchen, lists and notes as Markdown, the photos, and all the
+data as JSON. It goes to standard output unless -o names a new file. The app
+can be running.
+`)
+	}
+	name := fs.String("o", "", "the file to write")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	d, err := openExisting(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	write := func(w io.Writer) error {
+		return export.Write(ctx, w, &house.House{DB: d}, &photos.Files{Dir: cfg.photosDir()}, web.Exports(sections()), version)
+	}
+	if *name == "" {
+		return write(stdout)
+	}
+	f, err := os.OpenFile(*name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the operator's own flag
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(write(f), f.Close()); err != nil {
+		os.Remove(*name)
+		return err
+	}
+	fmt.Fprintln(stdout, *name)
+	return nil
 }
 
 // openExisting opens the database at path, which db.Open would create if

@@ -34,6 +34,7 @@ func Section() web.Section {
 			"item.add", "item.tick", "item.untick", "item.edit", "item.move", "item.remove", "lists.update",
 		},
 		Quiet:        []string{"item.tick", "item.untick"},
+		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
 	}

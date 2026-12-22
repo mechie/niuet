@@ -1,0 +1,178 @@
+package cooking
+
+import (
+	"context"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/mechie/niuet/internal/house"
+)
+
+// Export writes the kitchen, and each recipe with all its versions, to
+// read without the app.
+func Export(ctx context.Context, h *house.House, file func(name, text string) error) error {
+	s := &Store{House: h}
+	k, err := s.Kitchen(ctx)
+	if err != nil {
+		return err
+	}
+	if err := file("kitchen.md", kitchenMarkdown(k)); err != nil {
+		return err
+	}
+	all, err := s.Find(ctx, Query{Status: Statuses()})
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(all, func(a, b Summary) int { return int(a.ID - b.ID) })
+	for _, sum := range all {
+		r, err := s.Recipe(ctx, sum.ID, 0)
+		if err != nil {
+			return err
+		}
+		versions, err := s.Versions(ctx, sum.ID)
+		if err != nil {
+			return err
+		}
+		if err := file("recipes/"+path.Base(Path(r.ID, r.Title))+".md", recipeMarkdown(r, versions)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func kitchenMarkdown(k Kitchen) string {
+	var b strings.Builder
+	b.WriteString("# Kitchen\n")
+	part := func(title string, by *groups) {
+		if len(by.order) > 0 {
+			b.WriteString("\n## " + title + "\n\n")
+			by.write(&b)
+		}
+	}
+	for _, s := range []struct{ strength, title string }{
+		{"never", "Never"}, {"avoid", "Avoid"}, {"loves", "Loves"},
+	} {
+		by := newGroups()
+		for _, t := range k.Tastes {
+			if t.Strength == s.strength {
+				by.add(who(t), noted(t.Subject, t.Note))
+			}
+		}
+		part(s.title, by)
+	}
+	for _, tier := range Tiers {
+		by := newGroups()
+		for _, i := range k.Stock {
+			if i.Tier != tier {
+				continue
+			}
+			name := noted(i.Name, i.Note)
+			if i.Out {
+				name += " [out]"
+			}
+			by.add(i.Category, name)
+		}
+		part(strings.ToUpper(tier[:1])+tier[1:]+" there", by)
+	}
+	by := newGroups()
+	for _, e := range k.Equipment {
+		have := "There is"
+		if !e.Have {
+			have = "There isn't"
+		}
+		by.add(have, noted(e.Name, e.Note))
+	}
+	part("Equipment", by)
+	by = newGroups()
+	for _, n := range k.Notes {
+		by.add(n.Topic, indent(n.Text, 2))
+	}
+	part("How this house does things", by)
+	return b.String()
+}
+
+func recipeMarkdown(r Recipe, versions []Version) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# R%d %s\n\n- Status: %s\n", r.ID, r.Title, statusText(r.Status))
+	if r.Source != "" {
+		fmt.Fprintf(&b, "- Source: %s\n", r.Source)
+	}
+	if len(r.Tags) > 0 {
+		fmt.Fprintf(&b, "- Tags: %s\n", tagNames(r.Tags))
+	}
+	shots(&b, "", r.Photos)
+	for _, v := range versions {
+		fmt.Fprintf(&b, "\n## Version %d\n\nWritten %s%s", v.Number, v.At.Format("2006-01-02"), comma(v.Author))
+		if v.Reason != "" {
+			fmt.Fprintf(&b, ": %s", v.Reason)
+		}
+		if v.Restores > 0 {
+			fmt.Fprintf(&b, ". It goes back to version %d", v.Restores)
+		}
+		b.WriteString(".\n")
+		facts := "\n"
+		if y := yieldText(v.Yield); y != "" {
+			facts += "- Makes: " + y + "\n"
+		}
+		if t := timeText(v.Content); t != "" {
+			facts += "- Time: " + t + "\n"
+		}
+		if facts != "\n" {
+			b.WriteString(facts)
+		}
+		section := "\x00"
+		for i, g := range v.Ingredients {
+			if i == 0 {
+				b.WriteString("\n### Ingredients\n")
+			}
+			if g.Section != section {
+				if section = g.Section; section != "" {
+					fmt.Fprintf(&b, "\n%s:\n", section)
+				}
+				b.WriteString("\n")
+			}
+			b.WriteString("- " + ingredientText(g) + "\n")
+		}
+		for i, s := range v.Steps {
+			if i == 0 {
+				b.WriteString("\n### Steps\n\n")
+			}
+			fmt.Fprintf(&b, "%d. %s\n", i+1, indent(s, 3))
+		}
+		if v.Tips != "" {
+			b.WriteString("\n### Tips\n\n" + v.Tips + "\n")
+		}
+	}
+	for i, c := range r.Cooks {
+		if i == 0 {
+			b.WriteString("\n## Cooks\n\n")
+		}
+		b.WriteString("- " + indent(cookText(c), 2) + "\n")
+		shots(&b, "  ", c.Photos)
+	}
+	for i, n := range r.Notes {
+		if i == 0 {
+			b.WriteString("\n## Notes\n\n")
+		}
+		fmt.Fprintf(&b, "- %s%s: %s\n", n.At.Format("2006-01-02"), comma(n.Who), indent(n.Text, 2))
+	}
+	return b.String()
+}
+
+// indent keeps every line of a text in its item of a list, whose mark is
+// so wide.
+func indent(s string, by int) string {
+	return strings.ReplaceAll(s, "\n", "\n"+strings.Repeat(" ", by))
+}
+
+func shots(b *strings.Builder, margin string, ps []Photo) {
+	for _, p := range ps {
+		what := p.Caption
+		if what == "" {
+			what = "Photo"
+		}
+		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, strings.NewReplacer("[", "(", "]", ")").Replace(what), p.Name)
+	}
+}

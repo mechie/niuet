@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -318,6 +319,54 @@ func TestRestoreLacksPhotos(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "\nrestored ") || !strings.HasSuffix(out, "\nmissing abcdefghijklmnopqrstuvwxyz.jpg\nmissing abcdefghijklmnopqrstuvwxyz-t.jpg\n") ||
 		!strings.Contains(errOut, "the database is restored, but 2 photo files it names are neither in ") {
 		t.Errorf("restore: %d %q %q", code, out, errOut)
+	}
+}
+
+func TestExportCmd(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	name := filepath.Join(t.TempDir(), "all.zip")
+	if code, _, _ := runCmd(t, "export", "-o", name); code != 1 {
+		t.Errorf("exported a missing database: %d", code)
+	}
+	if _, err := os.Stat(name); err == nil {
+		t.Error("it left a file")
+	}
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	if code, out, errOut := runCmd(t, "export", "x"); code != 2 || out != "" || !strings.Contains(errOut, "usage: niuet export") {
+		t.Errorf("%d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := runCmd(t, "export", "-o", name); code != 0 || out != name+"\n" {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	written, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := runCmd(t, "export")
+	for _, b := range []string{string(written), out} {
+		z, err := zip.NewReader(strings.NewReader(b), int64(len(b)))
+		if err != nil || code != 0 {
+			t.Fatalf("%d, %v", code, err)
+		}
+		if _, err := z.Open("kitchen.md"); err != nil {
+			t.Error(err)
+		}
+	}
+	// It never writes over a file, and one it couldn't finish goes.
+	if code, _, _ := runCmd(t, "export", "-o", name); code != 1 {
+		t.Errorf("wrote over a file: %d", code)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "photos"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(t.TempDir(), "broken.zip")
+	if code, _, _ := runCmd(t, "export", "-o", broken); code != 1 {
+		t.Errorf("exported without the photos: %d", code)
+	}
+	if _, err := os.Stat(broken); err == nil {
+		t.Error("it left half a file")
 	}
 }
 

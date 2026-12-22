@@ -60,6 +60,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if err = noArgs("snapshot", rest, stderr); err == nil {
 			err = snapshot(ctx, cfg, stdout)
 		}
+	case "export":
+		err = exportCmd(ctx, cfg, rest, stdout, stderr)
 	case "sql":
 		err = sqlCmd(ctx, cfg, rest, stdout, stderr)
 	case "restore":
