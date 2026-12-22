@@ -42,8 +42,8 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
 - Niuet takes one nightly at `NIUET_SNAPSHOT_TIME`, one at startup if the
   newest is over a day old, and one before applying any migration.
-- A file named `niuet-YYYYMMDD-HHMMSS.sqlite3` is always a complete
-  snapshot that was opened and checked before it took that name.
+- A file named `niuet-YYYYMMDD-HHMMSSZ.sqlite3` (in UTC) is always a
+  complete snapshot that was opened and checked before it took that name.
 - Only the image's user (uid 65532) can read them. On a Linux host, give
   it the folder (`chown 65532:65532 <backups dir>`) and run your backup
   tool as root.
@@ -57,7 +57,7 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 2. Restore with a one-off container on the same volumes:
 
    ```
-   docker compose run --rm --no-deps niuet restore niuet-YYYYMMDD-HHMMSS.sqlite3
+   docker compose run --rm --no-deps niuet restore niuet-YYYYMMDD-HHMMSSZ.sqlite3
    ```
 
    It checks the snapshot, moves the current database into
