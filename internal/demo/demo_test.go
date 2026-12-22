@@ -80,6 +80,8 @@ var features = map[string]string{
 	"note on each paper":                  `SELECT count(DISTINCT colour) = 3 FROM notes_notes`,
 	"pinned note":                         `SELECT count(*) > 0 FROM notes_notes WHERE pinned`,
 	"archived note":                       `SELECT count(*) > 0 FROM notes_notes WHERE archived`,
+	"note with photos":                    `SELECT count(*) > 2 FROM notes_photos`,
+	"photo of a note, with a caption":     `SELECT count(*) > 0 FROM notes_photos WHERE caption <> ''`,
 	"note that changed":                   `SELECT count(*) > 0 FROM notes_versions WHERE number > 1`,
 	"note that's only a title":            `SELECT count(*) > 0 FROM notes_versions v WHERE text = '' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
 	"note with lists, a quote and a link": `SELECT count(*) > 0 FROM notes_versions v WHERE char(10) || text LIKE '%' || char(10) || '- _%' AND char(10) || text LIKE '%' || char(10) || '1. _%' AND char(10) || text LIKE '%' || char(10) || '> _%' AND text LIKE '%[_%](https://_%)%' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,

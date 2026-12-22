@@ -120,7 +120,23 @@ func (t *tools) full(n Note) string {
 	if n.Archived {
 		about = append(about, "archived")
 	}
-	return n.Title + "\n" + strings.Join(about, ", ") + "\n" + t.link(n) + "\n\n" + n.Text
+	return n.Title + "\n" + strings.Join(about, ", ") + "\n" + t.link(n) + "\n\n" + n.Text + t.shots(n.Photos)
+}
+
+// shots are links to photos: an assistant can't see one, and the user can.
+func (t *tools) shots(ps []Photo) string {
+	if len(ps) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nPhotos, for the user to open")
+	for _, p := range ps {
+		b.WriteString("\n- " + t.c.URL + p.Page())
+		if p.Caption != "" {
+			b.WriteString(": " + p.Caption)
+		}
+	}
+	return b.String()
 }
 
 func (t *tools) link(n Note) string { return t.c.URL + noteURL(n.ID) }

@@ -129,7 +129,8 @@ says which version it read. The title is part of a version, unlike a
 recipe's: a note is what it says. One written without a title takes its
 first line for it, so that jotting something down takes no more than
 typing it. Text is Markdown, the little of it `kit/markdown` reads, shown
-as written where it reads none.
+as written where it reads none. Photos are the note's, not a version's:
+going back to an earlier text loses none.
 
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and

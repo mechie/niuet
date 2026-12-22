@@ -495,7 +495,7 @@ func (t *tools) text(r Recipe) string {
 		b.WriteString("\nPhotos, for the user to open\n")
 	}
 	for _, p := range shots {
-		b.WriteString("- " + t.c.URL + photoURL(p.ID))
+		b.WriteString("- " + t.c.URL + p.Page())
 		if p.Caption != "" {
 			b.WriteString(": " + p.Caption)
 		}
