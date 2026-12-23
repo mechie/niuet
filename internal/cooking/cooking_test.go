@@ -628,6 +628,36 @@ func TestUndoKeepsCooks(t *testing.T) {
 	}
 }
 
+// A recipe can come back after another was added: none of its rows' places
+// are taken.
+func TestUndoDeleteAfterAdd(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	id := add(t, s, stew, stewText)
+	if _, _, err := s.LogCook(ctx, sam, id, CookLog{By: []int64{1, 2}, Ratings: []Rating{{User: 2, Score: 8}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddNote(ctx, alex, id, "Freezes well"); err != nil {
+		t.Fatal(err)
+	}
+	before := recipe(t, s, id, 0)
+	gone, err := s.Delete(ctx, alex, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := add(t, s, Details{Title: "Soup", Tags: []Tag{{"meal", "Lunch"}}}, Content{Ingredients: ingredients("1 leek")})
+	if _, _, err := s.LogCook(ctx, alex, other, CookLog{By: []int64{1}, Ratings: []Rating{{User: 1, Score: 9}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddNote(ctx, alex, other, "Good cold"); err != nil {
+		t.Fatal(err)
+	}
+	undo(t, s, gone)
+	if after := recipe(t, s, id, 0); !reflect.DeepEqual(after, before) {
+		t.Errorf("came back as\n%+v\nwant\n%+v", after, before)
+	}
+}
+
 func TestDelete(t *testing.T) {
 	s := newStore(t)
 	ctx := t.Context()

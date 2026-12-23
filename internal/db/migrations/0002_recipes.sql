@@ -1,8 +1,7 @@
 -- Cooking: recipes, their versions, and how each cook of them went. The
 -- rules these can't state are in internal/cooking.
 
--- A recipe's ID is its number, which people use ("R4"), so one is never
--- given out twice.
+-- A recipe's ID is its number, which people use ("R4").
 CREATE TABLE cooking_recipes (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,
     title  TEXT NOT NULL CHECK (title <> ''),
@@ -49,7 +48,7 @@ CREATE UNIQUE INDEX cooking_revisions_previous ON cooking_revisions(previous_id)
 CREATE INDEX cooking_revisions_restores ON cooking_revisions(restores_id);
 
 CREATE TABLE cooking_ingredients (
-    id          INTEGER PRIMARY KEY,
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
     revision_id INTEGER NOT NULL REFERENCES cooking_revisions(id),
     position    INTEGER NOT NULL,
     section     TEXT NOT NULL DEFAULT '', -- the group it's under: "Sauce"
@@ -83,7 +82,7 @@ CREATE TABLE cooking_cooks (
 CREATE INDEX cooking_cooks_revision ON cooking_cooks(revision_id);
 
 CREATE TABLE cooking_cook_people (
-    id      INTEGER PRIMARY KEY,
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
     cook_id INTEGER NOT NULL REFERENCES cooking_cooks(id),
     user_id INTEGER NOT NULL REFERENCES users(id),
     UNIQUE (cook_id, user_id)
@@ -91,7 +90,7 @@ CREATE TABLE cooking_cook_people (
 
 -- What someone thought of a cook, one each.
 CREATE TABLE cooking_ratings (
-    id      INTEGER PRIMARY KEY,
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
     cook_id INTEGER NOT NULL REFERENCES cooking_cooks(id),
     user_id INTEGER REFERENCES users(id), -- NULL: nobody said whose (an import)
     score   INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10) -- in half stars
@@ -100,7 +99,7 @@ CREATE UNIQUE INDEX cooking_ratings_person ON cooking_ratings(cook_id, coalesce(
 
 -- Comments on a recipe that aren't about one cook.
 CREATE TABLE cooking_recipe_notes (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     recipe_id  INTEGER NOT NULL REFERENCES cooking_recipes(id),
     user_id    INTEGER REFERENCES users(id),
     text       TEXT NOT NULL CHECK (text <> ''),
@@ -109,7 +108,7 @@ CREATE TABLE cooking_recipe_notes (
 CREATE INDEX cooking_recipe_notes_recipe ON cooking_recipe_notes(recipe_id);
 
 CREATE TABLE cooking_tags (
-    id        INTEGER PRIMARY KEY,
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
     recipe_id INTEGER NOT NULL REFERENCES cooking_recipes(id),
     kind      TEXT NOT NULL CHECK (kind IN ('cuisine', 'equipment', 'diet', 'meal', 'other')),
     name      TEXT NOT NULL CHECK (name <> '') COLLATE NOCASE,

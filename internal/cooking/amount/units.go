@@ -106,10 +106,16 @@ func spoons(v float64) float64 {
 	return atLeast(whole+best, v, fractions[1])
 }
 
-// fine rounds grams and millilitres: to halves under ten.
+// fine rounds grams and millilitres: to halves under ten, and as close as
+// a scale for spices goes where a half would be a good part of it.
 func fine(v float64) float64 {
-	if v < 10 {
-		return atLeast(math.Round(v*2)/2, v, .5)
+	switch {
+	case v < 1:
+		return atLeast(math.Round(v*20)/20, v, .05)
+	case v < 3:
+		return math.Round(v*10) / 10
+	case v < 10:
+		return math.Round(v*2) / 2
 	}
 	return math.Round(v)
 }
@@ -188,7 +194,7 @@ func scale(v float64) float64 {
 		step = 5
 	}
 	if v < 3 {
-		return fine(v)
+		return atLeast(math.Round(v*2)/2, v, .5)
 	}
 	return math.Round(v/step) * step
 }
