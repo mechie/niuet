@@ -23,7 +23,7 @@ services:
     container_name: niuet
     restart: unless-stopped
     environment:
-      - TZ=<your time zone> # e.g. Europe/Madrid; names and schedules snapshots
+      - TZ=<your time zone> # e.g. Europe/Madrid; schedules snapshots and says which day each is of (their names are in UTC)
       - NIUET_ADDR=unix:/run/niuet/niuet.sock
       - NIUET_ALLOWED_LOGINS=<tailnet login> # copy from the first refused request's log line
     volumes:

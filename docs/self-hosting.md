@@ -31,9 +31,9 @@ them and add their login to `NIUET_ALLOWED_LOGINS`.
 
 Point the compose file's `image:` at the new version and run `docker
 compose up -d niuet`. Niuet takes a snapshot before it changes the
-schema. To roll back, go back to the previous image, and if a migration
-ran, restore the snapshot it took: a version refuses to open a database
-migrated by a newer one.
+schema, `niuet-<time>-before-update.sqlite3`. To roll back, go back to the
+previous image in the compose file, and if a migration ran, restore that
+snapshot: a version refuses to open a database migrated by a newer one.
 
 ## Backups
 
@@ -42,13 +42,15 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
 - Niuet takes one nightly at `NIUET_SNAPSHOT_TIME`, one at startup if the
   newest is over a day old, and one before applying any migration.
-- A file named `niuet-YYYYMMDD-HHMMSSZ.sqlite3` (in UTC) is always a
+- A file named `niuet-YYYYMMDD-HHMMSSZ.sqlite3` (in UTC; with
+  `-before-update` for that last kind) is always a
   complete snapshot that was opened and checked before it took that name.
 - Only the image's user (uid 65532) can read them. On a Linux host, give
   it the folder (`chown 65532:65532 <backups dir>`) and run your backup
   tool as root.
 - Niuet keeps the newest snapshot of each of the last 14 days that have
-  one and of each of the last 12 months, and deletes the others. It never
+  one and of each of the last 12 months, and those taken before an update
+  in the same 14 days, and deletes the others. It never
   touches files that aren't named like snapshots.
 
 ### Restoring
@@ -63,8 +65,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    It checks the snapshot, moves the current database into
    `/data/replaced-<time>/` and copies the snapshot in. It refuses
    while anything has the database open; if that one is too broken to
-   ask, add `-force`.
-3. Start it again with `docker compose start niuet`, check that `docker
+   ask, put `-force` before the file's name.
+3. Start it again with `docker compose up -d niuet` (`start` would bring
+   back the image it had), check that `docker
    ps` shows it healthy, and open the app.
 
 Niuet never removes the `replaced-*` folders; delete them once you're

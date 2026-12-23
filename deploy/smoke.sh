@@ -16,6 +16,7 @@ cleanup() {
 	docker volume rm "$name-data" "$name-backups" "$name-run" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+trap 'exit 1' HUP INT TERM # sh may not run the one above when a signal ends it
 
 fail() {
 	echo "smoke: $*" >&2
