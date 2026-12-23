@@ -5,7 +5,7 @@
 -- bringing back a name something else has now.
 
 CREATE TABLE cooking_tastes (
-    id       INTEGER PRIMARY KEY,
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id  INTEGER REFERENCES users(id), -- NULL: the whole household's
     strength TEXT NOT NULL CHECK (strength IN ('never', 'avoid', 'loves')), -- avoid: unless they ask for it
     subject  TEXT NOT NULL CHECK (subject <> ''), -- "raw onion"
@@ -17,7 +17,7 @@ CREATE UNIQUE INDEX cooking_tastes_subject ON cooking_tastes(coalesce(user_id, 0
 -- What's usually in the kitchen. What isn't listed isn't there, but for
 -- fresh food, which nobody writes down.
 CREATE TABLE cooking_stock (
-    id       INTEGER PRIMARY KEY,
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
     name     TEXT NOT NULL COLLATE NOCASE CHECK (name <> ''),
     folded   TEXT NOT NULL UNIQUE CHECK (folded <> ''),
     category TEXT NOT NULL DEFAULT '', -- as typed: "Spices"
@@ -27,7 +27,7 @@ CREATE TABLE cooking_stock (
 ) STRICT;
 
 CREATE TABLE cooking_equipment (
-    id     INTEGER PRIMARY KEY,
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
     name   TEXT NOT NULL COLLATE NOCASE CHECK (name <> ''),
     folded TEXT NOT NULL UNIQUE CHECK (folded <> ''),
     have   INTEGER NOT NULL CHECK (have IN (0, 1)), -- 0: worth knowing they don't
@@ -37,7 +37,7 @@ CREATE TABLE cooking_equipment (
 -- How things are done here: batch sizes, lunch boxes, how an assistant
 -- should answer.
 CREATE TABLE cooking_house_notes (
-    id     INTEGER PRIMARY KEY,
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
     topic  TEXT NOT NULL COLLATE NOCASE CHECK (topic <> ''),
     folded TEXT NOT NULL UNIQUE CHECK (folded <> ''),
     text   TEXT NOT NULL CHECK (text <> '')
