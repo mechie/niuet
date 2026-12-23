@@ -125,6 +125,7 @@ var ca = map[string]string{
 	"cooking.who":          "Qui ha cuinat",
 	"cooking.remove_cook":  "Treu aquesta cuinada",
 
+	"cooking.repick":       "Torna a triar les fotos, que no s'han desat.",
 	"cooking.photos":       "Fotos",
 	"cooking.add_photo":    "Afegeix una foto",
 	"cooking.photo_of":     "Foto de %s",

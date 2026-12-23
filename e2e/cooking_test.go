@@ -252,6 +252,33 @@ func TestPhotoOfCook(t *testing.T) {
 	s.open("/cooking/r/5/cook")
 	step(s, "pick a photo", chromedp.SetUploadFiles(chromedp.CSS(`input[type=file]`), []string{bigPhoto(t)}))
 	s.eventually("a small one", s.shows(`#picked canvas`))
+
+	// Others picked before the first are read replace them, and what's
+	// see-through is white, as it will be kept.
+	step(s, "pick one that takes a while, then another", chromedp.Evaluate[bool](`(function () {
+		var c = document.createElement("canvas"), real = window.createImageBitmap, late;
+		c.width = c.height = 30;
+		window.createImageBitmap = function (f) {
+			if (f.name !== "slow.png") return real(f).then(function (b) { setTimeout(late); return b; });
+			return new Promise(function (done) { late = done; }).then(function () { return real(f); });
+		};
+		return new Promise(function (done) {
+			c.toBlob(function (b) {
+				["slow.png", "quick.png"].forEach(function (name) {
+					var picked = new DataTransfer(), input = document.querySelector("input[type=file]");
+					picked.items.add(new File([b], name, { type: "image/png" }));
+					input.files = picked.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				setTimeout(function () { window.createImageBitmap = real; done(true); }, 500);
+			});
+		});
+	})()`, chromedp.EvalAwaitPromise))
+	if got := step(s, "what shows", chromedp.Evaluate[string](`Array.from(document.querySelectorAll("#picked canvas"), function (c) {
+		return c.getAttribute("aria-label") + " " + c.getContext("2d").getImageData(9, 9, 1, 1).data.join();
+	}).join("; ")`)); got != "quick.png 255,255,255,255" {
+		t.Errorf("picked: %s", got)
+	}
 	s.tapToLoad(`button.primary`)
 	s.eventually("it on the cook", s.shows(`.cook .shots img`))
 }

@@ -124,8 +124,9 @@ happy with the restore.
 
 Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
 database doesn't answer, the newest snapshot is older than
-`NIUET_HEALTH_BACKUP_HOURS`, or the data or backup folder's disk is short
-of room (`NIUET_HEALTH_MIN_FREE_MB`). For an hour after it
-starts it says nothing of the snapshots, so that a late one can be taken
-first. The answer names the check, and the app's log says why. A restart doesn't fix the disk or whatever keeps
+`NIUET_HEALTH_BACKUP_HOURS`, photos as old as that aren't in the backup
+folder, or the data or backup folder's disk is short of room
+(`NIUET_HEALTH_MIN_FREE_MB`). For an hour after it starts it says nothing of
+the backups, so that a late one can be made first. The answer names the
+check, and the app's log says why. A restart doesn't fix the disk or whatever keeps
 backups from being made, so alert on the state rather than restarting on it.

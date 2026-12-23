@@ -2,8 +2,9 @@ package web
 
 import (
 	"errors"
-	"io"
+	"mime/multipart"
 	"net/http"
+	"slices"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
@@ -11,6 +12,12 @@ import (
 
 // mostPhotos is how many can be sent at once.
 const mostPhotos = 12
+
+// SentPhotos says whether a form came with any in a field. One that's
+// shown again has lost them.
+func SentPhotos(r *http.Request, field string) bool {
+	return r.MultipartForm != nil && slices.ContainsFunc(r.MultipartForm.File[field], func(h *multipart.FileHeader) bool { return h.Size > 0 })
+}
 
 // SavePhotos keeps the pictures sent in a multipart form's field, or
 // refuses them all. Whoever asks drops them again if what they're for
@@ -33,12 +40,8 @@ func (a *App) SavePhotos(r *http.Request, field string) ([]photos.File, error) {
 			a.Photos.Drop(out...)
 			return nil, err
 		}
-		body, err := io.ReadAll(f)
+		kept, err := a.Photos.Save(f)
 		f.Close()
-		var kept photos.File
-		if err == nil {
-			kept, err = a.Photos.Save(body)
-		}
 		if err != nil {
 			a.Photos.Drop(out...)
 			switch {

@@ -584,6 +584,8 @@
       size(c, img);
       on.imageSmoothingQuality = "high";
       var k = Math.max(c.width / img.width, c.height / img.height);
+      on.fillStyle = "#fff"; // behind what's see-through, or a JPEG has it black
+      on.fillRect(0, 0, c.width, c.height);
       on.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
       img.close();
       return c;
@@ -602,11 +604,13 @@
     }).catch(function () { return file; });
   };
   each(document.querySelectorAll("input[data-picked]"), function (input) {
-    var box = document.getElementById(input.dataset.picked);
+    var box = document.getElementById(input.dataset.picked), last;
     var show = function () {
+      var now = last = {};
       box.replaceChildren();
       each(input.files, function (file) {
         paint(file, function (c) { c.width = c.height = 208; }).then(function (c) {
+          if (now !== last) return; // others were picked meanwhile
           c.setAttribute("role", "img");
           c.setAttribute("aria-label", file.name);
           box.append(c);

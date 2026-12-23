@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	_ "image/png" // a decoder for image.Decode
+	"io"
 	"iter"
 	"runtime/debug"
 	"sync"
@@ -30,16 +31,20 @@ const (
 	maxSide    = 1 << 15
 )
 
-// decodeMu lets one photo be decoded at a time, so that several sent
-// together don't take several times the memory.
+// decodeMu lets one photo be read and decoded at a time, so that several
+// sent together don't take several times the memory.
 var decodeMu sync.Mutex
 
 // shrink turns an image (JPEG, PNG or WebP) into the two that are kept,
 // both JPEG and with nothing in them but the picture.
-func shrink(body []byte) (photo, thumb []byte, size image.Point, err error) {
+func shrink(from io.Reader) (photo, thumb []byte, size image.Point, err error) {
 	decodeMu.Lock()
 	defer decodeMu.Unlock()
 	defer debug.FreeOSMemory()
+	body, err := io.ReadAll(from)
+	if err != nil {
+		return nil, nil, size, err
+	}
 	img, err := load(body)
 	if err != nil {
 		return nil, nil, size, err
@@ -81,11 +86,22 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 	switch {
 	case format == "jpeg":
 		return jpegBytesPerPixel(body)
-	case cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model:
-		return 8
+	case format == "png":
+		need := 4.
+		if cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model {
+			need = 8
+		}
+		if interlaced(body) { // its seven passes are images too
+			need *= 2
+		}
+		return need
 	}
-	return 4 // or 8, for an interlaced PNG, which no phone makes
+	return 4
 }
+
+// interlaced says whether a PNG is, which the header it starts with ends
+// in.
+func interlaced(png []byte) bool { return len(png) > 28 && png[28] != 0 }
 
 // jpegBytesPerPixel works out from its header what image/jpeg needs for a
 // JPEG: a byte for each sample a pixel has after subsampling, 4 more for

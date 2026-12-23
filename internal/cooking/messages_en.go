@@ -125,6 +125,7 @@ var en = map[string]string{
 	"cooking.who":          "Who cooked",
 	"cooking.remove_cook":  "Remove this cook",
 
+	"cooking.repick":       "Pick the photos again: they weren't kept.",
 	"cooking.photos":       "Photos",
 	"cooking.add_photo":    "Add a photo",
 	"cooking.photo_of":     "Photo of %s",

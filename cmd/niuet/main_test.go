@@ -573,6 +573,25 @@ func TestListenUnix(t *testing.T) {
 	}
 }
 
+func TestTempIn(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, "tmp", "multipart-1")
+	if err := errors.Join(os.Mkdir(filepath.Dir(left), 0o700), os.WriteFile(left, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", "/elsewhere")
+	if err := tempIn(dir); err != nil || os.TempDir() != "/elsewhere" {
+		t.Errorf("set: in %s (%v)", os.TempDir(), err)
+	}
+	t.Setenv("TMPDIR", "")
+	if err := tempIn(dir); err != nil || os.TempDir() != filepath.Dir(left) {
+		t.Errorf("not set: in %s (%v)", os.TempDir(), err)
+	}
+	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) > 0 {
+		t.Errorf("an earlier run's are still there: %v (%v)", files, err)
+	}
+}
+
 func TestHealthChecks(t *testing.T) {
 	cfg := config{DataDir: t.TempDir(), BackupDir: t.TempDir(), HealthBackupAge: time.Hour, HealthMinFree: 1}
 	log := slog.New(slog.DiscardHandler)
@@ -582,7 +601,7 @@ func TestHealthChecks(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(cfg); !slices.Equal(got, []string{"backups", "disk"}) {
+	if got := names(cfg); !slices.Equal(got, []string{"backups", "photo backups", "disk"}) {
 		t.Errorf("both on: %q", got)
 	}
 	cfg.HealthBackupAge, cfg.HealthMinFree = 0, 0

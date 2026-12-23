@@ -54,7 +54,9 @@ func TestRecipePhotos(t *testing.T) {
 	const page = "/cooking/photos/2"
 	b.Get(page).OK(200).Has(second.URL(), `width="40" height="30"`, "alex, 1 Mar 2026", "Use it as the recipe", `href="`+at+`"`).Lacks("Use the drawing")
 	b.Post(page, url.Values{"caption": {" Out of  the oven "}}).To(at)
-	b.Get(page).Has(`alt="Out of the oven"`, `value="Out of the oven"`)
+	b.Get(page).Has(`alt="Out of the oven"`, `name="caption" value="Out of the oven"`, `name="was" value="Out of the oven"`)
+	b.Post(page, url.Values{"was": {""}, "caption": {""}}).To(at) // opened before that, and saved as it was
+	b.Get(page).Has(`alt="Out of the oven"`)
 	b.Post(page, url.Values{"cover": {"yes"}}).To(at)
 	b.Get(at).Has("Changed the picture of Buns", `<img class="dish" src="`+second.Thumb(), `alt="Out of the oven"`)
 	b.Get(page).Has("Use the drawing again").Lacks("Use it as")
@@ -122,7 +124,8 @@ func TestCookPhotos(t *testing.T) {
 
 	// Refused for whatever reason, no photo is left behind.
 	before := b.kept(t)
-	b.Send(at+"/cook", url.Values{"on": {"soon"}}, "photos", picture(t)).OK(422).Has("That isn&#39;t a date.")
+	b.Send(at+"/cook", url.Values{"on": {"soon"}}, "photos", picture(t)).OK(422).Has("That isn&#39;t a date.", "Pick the photos again")
+	b.Send(at+"/cook", url.Values{"on": {"soon"}}, "photos", nil).OK(422).Lacks("Pick the photos again")
 	b.Send(at+"/cook", url.Values{"notes": {"Mine"}}, "photos", []byte("no")).OK(422).Has("can open", "Mine")
 	b.Send(cook, url.Values{"on": {"soon"}}, "photos", picture(t)).OK(422)
 	b.Send(cook, url.Values{"notes": {"Mine"}}, "photos", []byte("no")).OK(422).Has("can open", "Mine")

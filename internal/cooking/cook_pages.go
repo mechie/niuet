@@ -40,6 +40,7 @@ type cookPage struct {
 	Scores   []Score
 	Versions []int // newest first
 	People   []house.User
+	Repick   bool // photos were picked, and the form lost them
 	Fuzzy    bool // the date isn't a whole one, which a date field can't show
 }
 
@@ -111,7 +112,7 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 		s.Fail(w, r, err)
 		return
 	}
-	d := cookPage{Key: rand.Text(), Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people, Photos: c.Photos}
+	d := cookPage{Key: rand.Text(), Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people, Photos: c.Photos, Repick: web.SentPhotos(r, "photos")}
 	on, err := fuzzy.Parse(string(l.On))
 	d.Fuzzy = err != nil || on != "" && on.Precision() != fuzzy.Day
 	if c.ID != 0 {

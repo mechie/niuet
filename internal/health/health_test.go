@@ -261,6 +261,33 @@ func TestBackups(t *testing.T) {
 	}
 }
 
+func TestPhotos(t *testing.T) {
+	t.Parallel()
+	dir, backup := t.TempDir(), t.TempDir()
+	ch := Photos(backup, dir, 36*time.Hour, t0)
+	const name = "abcdefghijklmnopqrstuvwxyz.jpg"
+	file := filepath.Join(dir, name)
+	if err := errors.Join(os.WriteFile(file, []byte("x"), 0o600), os.Chtimes(file, t0, t0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ch, t0.Add(36*time.Hour)); err != nil {
+		t.Errorf("the next copy may not have been yet: %v", err)
+	}
+	if err := run(ch, t0.Add(36*time.Hour+time.Second)); err == nil || !strings.Contains(err.Error(), "1 photo files older than 36h0m0s") {
+		t.Errorf("not copied: %v", err)
+	}
+	restarted := Photos(backup, dir, 36*time.Hour, t0.Add(48*time.Hour))
+	if err := run(restarted, t0.Add(48*time.Hour+BackupGrace-1)); err != nil {
+		t.Errorf("within the grace: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(backup, name), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ch, t0.Add(72*time.Hour)); err != nil {
+		t.Errorf("copied: %v", err)
+	}
+}
+
 func TestBackupsInLocalTime(t *testing.T) {
 	t.Parallel()
 	madrid, err := time.LoadLocation("Europe/Madrid")

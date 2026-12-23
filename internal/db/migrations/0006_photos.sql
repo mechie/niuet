@@ -2,7 +2,7 @@
 -- folder (internal/photos).
 
 CREATE TABLE cooking_photos (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     recipe_id  INTEGER NOT NULL REFERENCES cooking_recipes(id),
     cook_id    INTEGER REFERENCES cooking_cooks(id), -- the cook of that recipe it's of; NULL: none
     file       TEXT NOT NULL UNIQUE CHECK (file <> ''), -- its name in the folder
