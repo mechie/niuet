@@ -98,9 +98,13 @@
       }).then(function (to) {
         if (to) location.replace(to);
       }).catch(function () {});
+    } else if (location.pathname !== "/" && location.pathname !== "/offline") {
+      // The server forgot it as it said to go here, which didn't work.
+      remember("at", location.pathname + location.search, 10800);
     }
-  } else if (!document.body.dataset.at && cookie("at") === location.pathname + location.search) {
+  } else if (root.dataset.tz !== undefined && !document.body.dataset.at && cookie("at") === location.pathname + location.search) {
     // Gone: the page left for "/" writes itself down again as it closes.
+    // Not the answer to a form, which has no data-tz: that page is there.
     remember("at", "", 0);
   }
 

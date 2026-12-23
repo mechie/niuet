@@ -227,8 +227,9 @@ reads: "Added %s".
 ### The app opens where it was left (2026-12-22)
 A phone closes an app it hasn't shown for a while, and going out of a
 recipe to answer a message shouldn't lose the place in it. For three hours
-the app opens on the same page, and after that on the same tab: by then
-it's another errand. The browser remembers it, in cookies, so each phone
+the app opens on the same page, if it's one of a tab's (not the settings
+or the history), and after that on the same tab: by then it's another
+errand. The browser remembers it, in cookies, so each phone
 has its own; without JavaScript, or on a new phone, it opens on the first
 tab. Without signal it goes there too, since the page may be a list that's
 kept.

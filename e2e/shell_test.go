@@ -177,6 +177,24 @@ func TestReopen(t *testing.T) {
 	})
 	s.open("/")
 	s.wantText("h1", "Weekend trip")
+	// Signal that goes just after the server said where to: it's tried again.
+	s.offline(func() {
+		s.open("/notes/3")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+	})
+	s.open("/")
+	if at := s.path(); at != "/notes/3" {
+		t.Errorf("with signal again it opens on %s", at)
+	}
+	// A form that's refused is still where it was left.
+	s.open("/notes/new")
+	s.expectError(s.base + "/notes/new")
+	s.tap(`button.primary`)
+	s.eventually("why it's refused", s.shows(`[aria-invalid], .error`))
+	s.open("/")
+	if at := s.path(); at != "/notes/new" {
+		t.Errorf("after a refused form it opens on %s", at)
+	}
 	step(s, "forget the page, not the tab", chromedp.Evaluate[string](`document.cookie = "at=; Path=/; Max-Age=0"`))
 	s.open("/")
 	s.eventually("the notes", s.shows(`body[data-at="/notes"]`))
