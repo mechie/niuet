@@ -144,6 +144,10 @@ func TestRateCook(t *testing.T) {
 			if !shown(".cat-happy") || !shown(".dog-happy") || shown(".cat-yuck") {
 				t.Error("four and a half stars don't show in their faces")
 			}
+			// Taking the stars off with the keyboard keeps it there.
+			step(s, "to no rating", chromedp.SendKeys(chromedp.CSS(`.halves input[value="1"]`), kb.ArrowLeft))
+			s.eventually("no rating has the focus", s.shows(`.halves input[value="0"]:checked:focus`))
+			s.tap(`.halves label:nth-of-type(9)`)
 			step(s, "write a note", chromedp.SendKeys(chromedp.CSS(`textarea[name=notes]`), "Lovely."))
 			s.tapToLoad(`button.primary`)
 			s.wantText(`.cook .prose`, "Lovely.")

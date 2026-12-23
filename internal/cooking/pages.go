@@ -81,6 +81,7 @@ func routes(a *web.App, mux web.Router) {
 type pages struct {
 	*web.App
 	*Store
+	sent sentForms
 }
 
 // recipeID reads the number a recipe's address starts with: "4-slug".

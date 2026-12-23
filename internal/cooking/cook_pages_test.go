@@ -4,11 +4,16 @@ import (
 	"fmt"
 	"html"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
 
@@ -43,6 +48,48 @@ func TestLogCook(t *testing.T) {
 	b.Post("/cooking/r/1/cook", url.Values{"version": {"9"}}).OK(404)
 	b.Get("/cooking/r/9/cook").OK(404)
 	b.Post("/cooking/r/9/cook", url.Values{}).OK(404)
+}
+
+// The same form sent again, because its answer was lost, is the same cook;
+// one with something else on it isn't, nor is another form's.
+func TestLogCookTwice(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Buns"}, Content{})
+	at := Path(id, "Buns")
+	keys := regexp.MustCompile(`name="key" value="([^"]+)"`)
+	form := url.Values{"on": {"2026-02-27"}, "by": {"1"}, "rating": {"9"}, "version": {"1"},
+		"key": {keys.FindStringSubmatch(b.Get(at + "/cook").OK(200).Body.String())[1]}}
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Get(at).OK(200).Has("Cooked once", "Cooked Buns", "Undo")
+	form.Set("rating", "8")
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Get(at).OK(200).Has("Cooked 2 times")
+	other := keys.FindStringSubmatch(b.Get(at + "/cook").OK(200).Body.String())[1]
+	if other == form.Get("key") {
+		t.Error("two forms have the same key")
+	}
+	form.Set("key", other)
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Get(at).OK(200).Has("Cooked 3 times")
+
+	var f sentForms
+	sent := func(key string) *sentForm {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.PostForm = url.Values{"key": {key}}
+		return f.of(r)
+	}
+	first, none := sent("0"), sent("")
+	if sent("0") != first || sent("") == none {
+		t.Error("a form isn't itself, or one without a key is another")
+	}
+	for i := range sentKept {
+		sent(fmt.Sprint(i + 1))
+	}
+	if len(f.saved) != sentKept || len(f.order) != sentKept || sent(fmt.Sprint(sentKept)) == first || sent("0") == first {
+		t.Errorf("%d forms remembered", len(f.saved))
+	}
 }
 
 // A version that was undone can't have been made.
@@ -146,16 +193,53 @@ func TestEditCookTogether(t *testing.T) {
 	}
 	// And then the same one.
 	page := sams.Post(cook, form(url.Values{"notes": {"Lovely & soft."}})).OK(409)
-	page.Has("Someone has changed this since you opened it", "<p>Dense.\nRise longer.</p>", ">Lovely &amp; soft.</textarea>", ">Rye</textarea>",
-		`value="2025-06-02"`, `value="2" checked>sam`, `value="8" checked`).Lacks("<p>Rye</p>")
+	page.Has("Someone has changed this since you opened it", "<p>Note: Dense.\nRise longer.</p>", ">Lovely &amp; soft.</textarea>", ">Rye</textarea>",
+		`value="2025-06-02"`, `value="2" checked>sam`, `value="8" checked`).Lacks("Rye</p>")
 	again := form(url.Values{"was": {was(page)}, "on": {"2025-06-02"}, "by": {"1", "2"}, "changes": {"Rye"}, "notes": {"Lovely & soft."}, "rating": {"8"}})
 	sams.Post(cook, again).To(Path(id, "Buns"))
 	if c, _ = b.s.Cook(t.Context(), 1); c.Notes != "Lovely & soft." || c.Changes != "Rye" || len(c.Ratings) != 2 {
 		t.Errorf("after saving over it: %+v", c)
 	}
+	// Only what they changed too is shown, not what you alone did.
+	start := was(b.Get(cook).OK(200))
+	b.Post(cook, form(url.Values{"was": {start}, "on": {"2025-03"}, "version": {"1"}, "by": {}, "notes": {"Lovely & soft."}, "changes": {"Rye"}, "rating": {"5"}})).To(Path(id, "Buns"))
+	sams.Post(cook, form(url.Values{"was": {start}, "on": {"2025-04"}, "by": {"2"}, "notes": {"Mine"}, "changes": {"Rye"}, "rating": {"8"}})).OK(409).
+		Has("<p>When: Mar 2025</p>", "<p>Who cooked: left empty</p>", ">Mine</textarea>").Lacks("Note: Lovely")
 	// A refused one still knows what it started from.
-	if got := was(b.Post(cook, form(url.Values{"on": {"soon"}})).OK(422)); got != opened {
+	refused := b.Post(cook, form(url.Values{"on": {"2025-02-30"}})).OK(422)
+	if got := was(refused); got != opened {
 		t.Errorf("started from %s, not %s", got, opened)
+	}
+	refused.Has(`type="text" name="on" value="2025-02-30"`) // a date field would lose it
+}
+
+// What's said is only what they changed, and to something else than you did.
+func TestTheirs(t *testing.T) {
+	t.Parallel()
+	b, err := i18n.Merge(Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := CookLog{Version: 1, On: "2025", By: []int64{1}, Changes: "a", Notes: "b"}
+	theirCook := Cook{Version: 2, On: "2026", By: []house.User{{ID: 2, Name: "sam"}}, Changes: "c", Notes: "d"}
+	yours := CookLog{Version: 3, On: "2024", Changes: "e", Notes: "f"}
+	all := "Note: d|That day: c|When: 2026|Version 2|Who cooked: sam"
+	asWas := Cook{Version: 1, On: "2025", By: []house.User{{ID: 1, Name: "alex"}}, Changes: "a", Notes: "b"}
+	for _, tt := range []struct {
+		name string
+		c    Cook
+		l    CookLog
+		want string
+	}{
+		{"both", theirCook, yours, all},
+		{"only them", theirCook, was, all},
+		{"only you", asWas, yours, ""},
+		{"both the same", theirCook, theirCook.log(), ""},
+		{"they emptied it", Cook{Version: 1}, yours, "Note: left empty|That day: left empty|When: left empty"},
+	} {
+		if got := strings.Join(theirs(b.For("en"), tt.c, was, tt.l), "|"); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 

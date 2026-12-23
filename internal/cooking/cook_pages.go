@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -28,8 +30,10 @@ type cookPage struct {
 	Cook     int64 // 0: a new one
 	URL      string
 	Log      CookLog
-	Was      string // what the form started from, for cookSave; "": a new cook
-	Newer    *Cook  // what someone wrote meanwhile, that saving again goes over
+	Was      string   // what the form started from, for cookSave; "": a new cook
+	Key      string   // tells a new cook's form from another, for sentForms
+	Newer    bool     // someone wrote something meanwhile, that saving again goes over
+	Theirs   []string // that
 	Mine     Score
 	Others   []Rating // with their names
 	Scores   []Score
@@ -41,12 +45,33 @@ type cookPage struct {
 // Cooked says whether someone is among who cooked.
 func (d cookPage) Cooked(user int64) bool { return slices.Contains(d.Log.By, user) }
 
-// Theirs is what someone wrote that the form says otherwise.
-func (d cookPage) Theirs() (out []string) {
-	for _, t := range [][2]string{{d.Newer.Notes, d.Log.Notes}, {d.Newer.Changes, d.Log.Changes}} {
-		if t[0] != "" && t[0] != t[1] {
-			out = append(out, t[0])
+// theirs is what someone changed in a cook since was that l, a form that
+// started from was too, says otherwise.
+func theirs(p *i18n.Printer, c Cook, was, l CookLog) (out []string) {
+	now := c.log()
+	add := func(label, s string) {
+		if s == "" {
+			s = p.T("cooking.left_empty")
 		}
+		out = append(out, p.T("cooking.now_says", p.T(label), s))
+	}
+	if now.Notes != was.Notes && now.Notes != l.Notes {
+		add("cooking.note", now.Notes)
+	}
+	if now.Changes != was.Changes && now.Changes != l.Changes {
+		if now.Changes == "" {
+			now.Changes = p.T("cooking.left_empty")
+		}
+		out = append(out, p.T("cooking.changed_then", now.Changes))
+	}
+	if now.On != was.On && now.On != l.On {
+		add("cooking.on", p.Date(now.On))
+	}
+	if now.Version != was.Version && now.Version != l.Version {
+		out = append(out, p.T("cooking.version", now.Version))
+	}
+	if !slices.Equal(now.By, was.By) && !slices.Equal(now.By, l.By) {
+		add("cooking.who", names(p, c.By))
 	}
 	return out
 }
@@ -76,8 +101,9 @@ func catFace(s Score) string { cat, _ := faces(s); return cat }
 func dogFace(s Score) string { _, dog := faces(s); return dog }
 
 // cookForm shows the form for l, which is about cook c and started from
-// was, or about a new one of rec; refused is why it wasn't saved.
-func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c Cook, was, l CookLog, refused error) {
+// was, or about a new one of rec; refused is why it wasn't saved, and
+// newer what someone else changed meanwhile.
+func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c Cook, was, l CookLog, refused error, newer ...string) {
 	p, me := s.Printer(r), s.User(r).ID
 	people, err := s.House.Users(r.Context())
 	if err != nil {
@@ -85,12 +111,13 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 		return
 	}
 	d := cookPage{Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people}
-	d.Fuzzy = l.On != "" && l.On.Precision() != fuzzy.Day
+	on, err := fuzzy.Parse(string(l.On))
+	d.Fuzzy = err != nil || on != "" && on.Precision() != fuzzy.Day
 	if c.ID != 0 {
 		from, _ := json.Marshal(was) // it always marshals
 		d.Was = string(from)
 	} else {
-		d.URL = fmt.Sprintf("/cooking/r/%d/cook", rec.ID)
+		d.URL, d.Key = fmt.Sprintf("/cooking/r/%d/cook", rec.ID), rand.Text()
 	}
 	versions, err := s.Versions(r.Context(), rec.ID)
 	if err != nil {
@@ -121,7 +148,7 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 	}
 	status := http.StatusOK
 	if errors.Is(refused, house.ErrChanged) {
-		d.Newer, status, refused = &c, http.StatusConflict, nil
+		d.Newer, d.Theirs, status, refused = true, newer, http.StatusConflict, nil
 		page.Data = d
 	}
 	if refused != nil {
@@ -172,6 +199,14 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	sent := s.sent.of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.saved {
+		s.toast(w, r, sent.action)
+		web.Redirect(w, r, Path(rec.ID, rec.Title))
+		return
+	}
 	l, err := s.cookSent(r, nil)
 	if err != nil {
 		s.Fail(w, r, err)
@@ -182,6 +217,7 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		s.cookRefused(w, r, rec, Cook{}, CookLog{}, l, err)
 		return
 	}
+	sent.saved, sent.action = true, action
 	s.toast(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }
@@ -242,7 +278,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		l, _ = l.over(was, c.log())
-		s.cookForm(w, r, rec, c, c.log(), l, house.ErrChanged)
+		s.cookForm(w, r, rec, c, c.log(), l, house.ErrChanged, theirs(s.Printer(r), c, was, l)...)
 		return
 	}
 	if err != nil {

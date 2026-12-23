@@ -283,7 +283,8 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .halves label:has(input:checked) svg, .halves label:has(~ label [data-cat]:checked) svg { fill: var(--star); }
 .halves label:focus-within { border-radius: var(--r-sm); outline: 2px solid var(--accent); }
 .halves .none { grid-column: 1 / -1; justify-self: center; visibility: hidden; min-width: var(--tap); min-height: var(--tap); display: grid; place-items: center; color: var(--accent); font-size: 0.9375rem; font-weight: 600; }
-.halves:has([data-cat]:checked) .none { visibility: visible; }
+/* Kept while it has the focus, which it would lose by hiding. */
+.halves:has([data-cat]:checked) .none, .halves .none:focus-within { visibility: visible; }
 .other-score { justify-content: center; }
 
 /* What the last tap did, with its Undo. Without JavaScript it stays in
