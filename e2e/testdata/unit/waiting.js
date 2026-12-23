@@ -92,6 +92,7 @@ test("two pages don't send the same twice", async () => {
   const a = phone({ locks: navigator.locks, answer: () => first }), b = phone({ locks: navigator.locks, storage: a.storage });
   a.w.put("/a", { on: "yes" });
   const sent = [a.w.send(), b.w.send()];
+  while (!a.asked.length) await settle(); // the browser gives the lock when it gets to it
   await settle();
   equal([a.asked.length, b.asked.length], [1, 0], "asked");
   b.w.put("/a", { on: "no" });
