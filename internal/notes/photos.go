@@ -68,13 +68,19 @@ func (s *Store) AddPhotos(ctx context.Context, by house.By, id int64, files []ph
 	})
 }
 
-// Caption changes what is said about a photo.
-func (s *Store) Caption(ctx context.Context, by house.By, id, of int64, caption string) (action int64, err error) {
+// Caption changes what is said about a photo, from what it was: if
+// someone else changed it since, it's refused with house.ErrChanged.
+func (s *Store) Caption(ctx context.Context, by house.By, id, of int64, was, caption string) (action int64, err error) {
+	caption = words.Line(caption)
 	return s.onPhotos(ctx, by, "note.photo.edit", id, func(a *house.Act) error {
-		if _, err := photo(ctx, a, id, of); err != nil {
+		p, err := photo(ctx, a, id, of)
+		if err != nil || p.Caption == caption {
 			return err
 		}
-		_, err := a.ExecContext(ctx, `UPDATE notes_photos SET caption = ?2 WHERE id = ?1 AND caption <> ?2`, of, words.Line(caption))
+		if p.Caption != was {
+			return house.ErrChanged
+		}
+		_, err = a.ExecContext(ctx, `UPDATE notes_photos SET caption = ? WHERE id = ?`, caption, of)
 		return err
 	})
 }
@@ -155,10 +161,10 @@ func (s *pages) photoSave(w http.ResponseWriter, r *http.Request) {
 		s.did(w, r, action, err, noteURL(id))
 		return
 	}
+	_, err := s.Photo(r.Context(), id, of)
 	var action int64
-	var err error
-	if caption := r.PostForm.Get("caption"); caption != r.PostForm.Get("was") { // or it would undo what someone else wrote meanwhile
-		action, err = s.Caption(r.Context(), s.By(r), id, of, caption)
+	if was, caption := r.PostForm.Get("was"), r.PostForm.Get("caption"); err == nil && caption != was { // or it would undo what someone else wrote meanwhile
+		action, err = s.Caption(r.Context(), s.By(r), id, of, was, caption)
 	}
 	s.did(w, r, action, err, noteURL(id))
 }
