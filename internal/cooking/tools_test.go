@@ -243,9 +243,18 @@ Action 2: undo_action takes it back.`)
 			t.Fatal(err)
 		}
 	}
-	// Two in one month aren't one told twice.
-	for range 2 {
-		a.call("log_cook", `{"recipe": 1, "date": "2025-01"}`)
+	// Two in one month aren't one told twice, unless it's told again at once.
+	now := time.Date(2026, 2, 20, 23, 0, 0, 0, time.UTC)
+	a.s.House.Now = func() time.Time { return now }
+	for _, tc := range []struct {
+		after time.Duration
+		again bool
+	}{{0, false}, {10 * time.Minute, true}, {time.Second, false}, {time.Minute, true}} {
+		now = now.Add(tc.after)
+		out := a.call("log_cook", `{"recipe": 1, "date": "2025-01"}`)
+		if again := strings.Contains(out, "is already there: 2025-01, version 1, by Alex.\n"); again != tc.again {
+			t.Errorf("told again after %v: %s", tc.after, out)
+		}
 	}
 	a.call("edit_recipe", `{"recipe": 1, "version": 1, "tips": "x"}`)
 	a.call("add_note", `{"recipe": 1, "text": "Try it with rice"}`)
@@ -287,7 +296,7 @@ func TestKitchenTools(t *testing.T) {
 	a.says("update_kitchen", `{
 		"stock": [{"name": "Olive oil", "tier": "always"}, {"name": "Cumin", "tier": "always", "category": "Spices", "note": "ground"}, {"name": "Miso", "tier": "usually"}, {"name": "Red miso", "tier": "sometimes"}],
 		"tastes": [{"person": "Sam", "subject": "Hazelnuts", "strength": "never", "note": "allergic"}, {"person": "me", "subject": "Liver", "strength": "never"}, {"person": "me", "subject": "Lamb", "strength": "avoid"}, {"subject": "Soup", "strength": "loves"}],
-		"equipment": [{"name": "Wok"}, {"name": "Thermometer", "have": false, "note": "say what to look for"}],
+		"equipment": [{"name": "Wok", "have": true}, {"name": "Thermometer", "have": false, "note": "say what to look for"}],
 		"house_notes": [{"topic": "Batches", "text": "Cook for four."}]}`,
 		"Olive oil: added, always; Cumin: added, always; Miso: added, usually; Red miso: added, sometimes (there's also Miso); "+
 			"Hazelnuts: added, never; Liver: added, never; Lamb: added, avoid; Soup: added, loves; Wok: added; Thermometer: added; Batches: added. "+
