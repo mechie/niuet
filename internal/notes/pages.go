@@ -104,8 +104,8 @@ type notesPage struct {
 	URL      string
 	Text     string
 	Archived bool
-	Any      bool      // there's a note at all
-	Columns  [2][]Note // side by side, read across
+	Any      bool // there's a note at all
+	Notes    []Note
 }
 
 func (s *pages) notes(w http.ResponseWriter, r *http.Request) {
@@ -121,10 +121,7 @@ func (s *pages) notes(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	d.Any = len(found) > 0 || d.Text != ""
-	for i, n := range found {
-		d.Columns[i%2] = append(d.Columns[i%2], n)
-	}
+	d.Notes, d.Any = found, len(found) > 0 || d.Text != ""
 	page.Data = d
 	s.Render(w, r, http.StatusOK, "notes/notes", page)
 }
@@ -161,6 +158,7 @@ type writePage struct {
 	URL     string
 	Content Content
 	Colour  string
+	Was     string // the colour when it was opened
 	Colours []string
 	Base    int  // the version it starts from; 0: a new note
 	Newer   bool // someone has saved another since
@@ -194,7 +192,7 @@ func (s *pages) write(w http.ResponseWriter, r *http.Request, n Note, d writePag
 
 func sent(r *http.Request) writePage {
 	base, _ := strconv.Atoi(r.PostForm.Get("base"))
-	return writePage{Content: Content{r.PostForm.Get("title"), r.PostForm.Get("text")}, Colour: r.PostForm.Get("colour"), Base: base}
+	return writePage{Content: Content{r.PostForm.Get("title"), r.PostForm.Get("text")}, Colour: r.PostForm.Get("colour"), Was: r.PostForm.Get("was"), Base: base}
 }
 
 func (s *pages) newSave(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +212,7 @@ func (s *pages) editForm(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.write(w, r, n, writePage{Content: n.Content, Colour: n.Colour, Base: n.Number}, nil)
+	s.write(w, r, n, writePage{Content: n.Content, Colour: n.Colour, Was: n.Colour, Base: n.Number}, nil)
 }
 
 func (s *pages) editSave(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +222,19 @@ func (s *pages) editSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := sent(r)
-	action, err := s.Edit(r.Context(), s.By(r), n.ID, d.Base, func(det *Details, c *Content) { det.Colour, *c = d.Colour, d.Content })
+	action, err := s.Edit(r.Context(), s.By(r), n.ID, d.Base, func(det *Details, c *Content) {
+		*c = d.Content
+		if d.Colour != d.Was || !r.PostForm.Has("was") {
+			det.Colour = d.Colour
+		}
+	})
+	if errors.Is(err, house.ErrChanged) { // maybe since it was read above
+		if n, err = s.Note(r.Context(), n.ID, 0); err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		err = house.ErrChanged
+	}
 	if err != nil {
 		s.write(w, r, n, d, err)
 		return

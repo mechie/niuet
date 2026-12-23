@@ -275,6 +275,7 @@ func TestTools(t *testing.T) {
 	says("search_notes", `{}`, "No notes match.")
 	says("save_note", `{"title": "Plants", "text": "Fern every **two** days."}`,
 		"Saved note 1, Plants, for Alex: version 1.\nhttps://niuet.example.ts.net/notes/1\nAction 1: undo_action takes it back.")
+	fails("save_note", `{"text": "Plants\nWater weekly."}`, "not saved: there's note 1, Plants. Change that one, or send again: true if they want another")
 	says("save_note", `{"text": "Hallway is the warm white.", "pinned": true}`,
 		"Saved note 2, Hallway is the warm white., for Alex: version 1, pinned.\nhttps://niuet.example.ts.net/notes/2\nAction 2: undo_action takes it back.")
 	fails("save_note", `{"title": "plants!", "text": "Cactus."}`, "not saved: there's note 1, Plants. Change that one, or send again: true if they want another")
@@ -296,8 +297,22 @@ func TestTools(t *testing.T) {
 	says("search_notes", `{"text": "fern", "archived": true}`, strings.Replace(full, "2026-03-01", "2026-03-01, pinned, archived", 1))
 	says("search_notes", `{"text": "cactus", "archived": true}`, "No archived notes match.")
 	fails("save_note", `{"title": "Plants"}`, "not saved: there's note 1, Plants, in the archive. Change that one, or send again: true if they want another")
-	if _, err := call("save_note", `{"title": "Plants", "again": true}`); err != nil {
+	for _, args := range []string{`{"title": "Plants", "again": true}`, `{"title": "🪴"}`} {
+		if _, err := call("save_note", args); err != nil {
+			t.Error(err)
+		}
+	}
+	fails("save_note", `{"title": "🪴"}`, "not saved: there's note 4, 🪴. Change that one, or send again: true if they want another")
+	// The day it was written is the household's.
+	s.House.Now = func() time.Time { return time.Date(2026, 3, 2, 0, 30, 0, 0, time.FixedZone("CET", 3600)) }
+	if _, err := s.Edit(t.Context(), sam, 4, 0, func(d *Details, _ *Content) { d.Pinned = true }); err != nil {
 		t.Error(err)
+	}
+	if _, err := s.Edit(t.Context(), sam, 4, 1, func(_ *Details, c *Content) { c.Text = "Dry." }); err != nil {
+		t.Error(err)
+	}
+	if got, err := call("search_notes", `{"note": 4}`); err != nil || !strings.Contains(got, "by Sam on 2026-03-02") {
+		t.Errorf("%s, %v", got, err)
 	}
 	if _, err := call("search_notes", `{"note": 9}`); !errors.Is(err, house.ErrNotFound) {
 		t.Error(err)
@@ -327,6 +342,9 @@ func TestNotePages(t *testing.T) {
 	// Someone has changed it since: what was typed is kept, over the new one.
 	edit("1", "Only the fern").OK(409).Has(`name="base" value="2"`, "Only the fern", "Someone has changed this note")
 	edit("2", "Only the fern").To("/notes/1")
+	// A colour left as it was stays as someone else has made it.
+	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {"Plants"}, "text": {"Only the fern"}, "colour": {"teal"}, "was": {"teal"}}).To("/notes/1")
+	b.Get("/notes/1/edit").Has(`value="straw" checked`, `name="was" value="straw"`)
 	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {""}, "text": {""}}).OK(422).Has("Write something first.", `name="base" value="3"`, `action="/notes/1/edit"`)
 
 	b.Get("/notes/1/versions").OK(200).Has("Version 3", "Newest", `href="/notes/1?version=1"`, `name="version" value="2"`).Lacks(`name="version" value="3"`)
@@ -351,16 +369,16 @@ func TestNotePages(t *testing.T) {
 	}
 }
 
-// Side by side, read across: the second note tops the second column.
-func TestColumns(t *testing.T) {
+// Side by side, and in the page in their order.
+func TestOrder(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())
 	for _, title := range []string{"Third", "Second", "First"} {
 		b.Post("/notes/new", url.Values{"title": {title}})
 	}
 	page := b.Get("/notes").OK(200).Body.String()
-	first, third, second := strings.Index(page, "First"), strings.Index(page, "Third"), strings.Index(page, "Second")
-	if first < 0 || first > third || third > second || strings.Count(page, `class="paper"`) != 3 {
-		t.Errorf("%d, %d, %d in\n%s", first, third, second, page)
+	first, second, third := strings.Index(page, "First"), strings.Index(page, "Second"), strings.Index(page, "Third")
+	if first < 0 || first > second || second > third || strings.Count(page, `class="paper"`) != 3 {
+		t.Errorf("%d, %d, %d in\n%s", first, second, third, page)
 	}
 }
