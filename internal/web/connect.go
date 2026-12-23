@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/mechie/butaca/kit/oauth"
 
@@ -38,6 +39,10 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 		// Browsers hold the redirect that answers the form to
 		// form-action too.
 		if o := req.RedirectOrigin(); o != "" {
+			// A policy can't name an IPv6 address: browsers ignore one.
+			if strings.HasPrefix(o, "http://[") {
+				o = "http:"
+			}
 			w.Header().Set("Content-Security-Policy", policy(" "+o))
 		}
 	}

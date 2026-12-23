@@ -11,7 +11,7 @@ vols="-v $name-data:/data -v $name-backups:/backups -v $name-run:/run/niuet -v $
 # As compose.example.yml runs it.
 flags="--network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --memory 128m"
 copy=$(mktemp)
-# As compose.mcp.example.yml sets it.
+# As compose-mcp.example.yml sets it.
 mcp="-e NIUET_MCP_ADDR=unix:/run/niuet-mcp/mcp.sock -e NIUET_MCP_URL=https://niuet-mcp.example.ts.net -e NIUET_APP_URL=https://niuet.example.ts.net"
 migrations=$(ls "$(dirname "$0")/../internal/db/migrations" | grep -c '\.sql$')
 
