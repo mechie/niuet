@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
 
@@ -359,5 +361,18 @@ func TestDrawings(t *testing.T) {
 	}
 	if b.String() != string(want) {
 		t.Errorf("not drawn as in %s, but\n%s", file, &b)
+	}
+}
+
+func TestNames(t *testing.T) {
+	b, err := i18n.Merge(Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	three := []house.User{{Name: "Alex"}, {Name: "Sam"}, {Name: "Kim"}}
+	for n, want := range []string{"", "Alex", "Alex and Sam", "Alex, Sam and Kim"} {
+		if got := names(b.For("en"), three[:n]); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
 	}
 }
