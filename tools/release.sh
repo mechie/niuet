@@ -99,14 +99,20 @@ checks() {
 		[.name, .status, (.conclusion // ""), .html_url] | @tsv'
 }
 
-# A commit is green when its tests and e2e tests passed and no check
-# failed or is still running.
-green() {
+# tested COMMIT WHAT: its tests and e2e tests ran and passed. Skipped, which
+# is enough for a pull request's rules, isn't.
+tested() {
 	runs=$(checks "$1")
 	for want in test e2e; do
 		printf '%s\n' "$runs" | awk -F '\t' -v n="$want" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' ||
 			die "$2 ($1) has no passing '$want' check: is its CI done and green?"
 	done
+}
+
+# A commit is green when it's tested and no check failed or is still
+# running.
+green() {
+	tested "$1" "$2"
 	bad=$(printf '%s\n' "$runs" | awk -F '\t' '
 		$2 != "completed" || $3 !~ /^(success|neutral|skipped)$/ { print "  " $1 ": " ($3 ? $3 : $2) "  " $4 }')
 	[ -z "$bad" ] || die "$2 ($1) isn't green:
@@ -281,6 +287,7 @@ fi
 # landed on the branch since the pull request's own ran.
 wait_for "$SHA" "test
 e2e" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE first."
+tested "$SHA" "$BASE"
 
 git fetch -q origin "refs/heads/$BASE"
 git cat-file -e "$SHA^{commit}" || die "can't find $SHA after fetching $BASE"
