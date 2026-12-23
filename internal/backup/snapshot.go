@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -94,7 +95,7 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 	if n.Photos == "" {
 		return
 	}
-	copied, deleted, err := Photos(n.Dir, n.Photos, now)
+	copied, deleted, err := Photos(ctx, n.Dir, n.Photos)
 	if err != nil {
 		n.Log.Error("copying photos failed", "err", err)
 	}
@@ -104,18 +105,40 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 }
 
 // Photos copies the new photos in the folder from to the backup folder dir,
-// and deletes its copies of those no snapshot there can need. It returns
+// and deletes its copies of those that are gone and no snapshot there names. It returns
 // how many files it copied and deleted.
-func Photos(dir, from string, now time.Time) (copied, deleted int, err error) {
+func Photos(ctx context.Context, dir, from string) (copied, deleted int, err error) {
 	if copied, err = photos.Copy(PhotosIn(dir), from); err != nil {
 		return copied, 0, err
 	}
-	snaps, err := db.ListSnapshots(dir, now.Location())
-	if err != nil || len(snaps) == 0 {
-		return copied, 0, err
-	}
-	deleted, err = photos.Trim(PhotosIn(dir), from, snaps[len(snaps)-1].Taken, now)
+	deleted, err = photos.Trim(PhotosIn(dir), from, func() (map[string]bool, error) { return named(ctx, dir) })
 	return copied, deleted, err
+}
+
+// named is the files of the photos that the snapshots in dir name.
+func named(ctx context.Context, dir string) (map[string]bool, error) {
+	snaps, err := db.ListSnapshots(dir, time.UTC)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]bool{}
+	for _, s := range snaps {
+		had, err := inSnapshot(ctx, s.Path)
+		if err != nil {
+			return nil, fmt.Errorf("which photos %s has: %w", filepath.Base(s.Path), err)
+		}
+		maps.Copy(all, had)
+	}
+	return all, nil
+}
+
+func inSnapshot(ctx context.Context, path string) (map[string]bool, error) {
+	d, err := db.OpenReadOnly(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	return photos.Had(ctx, d)
 }
 
 func (n *Nightly) nextAfter(t time.Time) time.Time {

@@ -539,21 +539,21 @@ func TestExpire(t *testing.T) {
 func TestTrim(t *testing.T) {
 	t.Parallel()
 	from, to := t.TempDir(), t.TempDir()
-	const there, gone, lately = "abcdefghijklmnopqrstuvwxya.jpg", "abcdefghijklmnopqrstuvwxyb.jpg", "abcdefghijklmnopqrstuvwxyc.jpg"
-	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
-	for name, at := range map[string]time.Time{there: day(-60), gone: day(-60), lately: day(-40), "other.jpg": day(-60)} {
-		file := filepath.Join(to, name)
-		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, at, at)); err != nil {
+	const there, needed, gone = "abcdefghijklmnopqrstuvwxya.jpg", "abcdefghijklmnopqrstuvwxyb.jpg", "abcdefghijklmnopqrstuvwxyc.jpg"
+	for _, file := range []string{
+		filepath.Join(from, there),
+		filepath.Join(to, there), filepath.Join(to, needed), filepath.Join(to, gone), filepath.Join(to, "other.jpg"),
+	} {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(from, there), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	trim := func(from string, oldest time.Time, deleted int, left ...string) {
+	broken := errors.New("broken")
+	var asked int
+	trim := func(from string, fails error, deleted int, left ...string) {
 		t.Helper()
-		if n, err := Trim(to, from, oldest, now); n != deleted || err != nil {
+		n, err := Trim(to, from, func() (map[string]bool, error) { asked++; return map[string]bool{needed: true}, fails })
+		if n != deleted || err != fails {
 			t.Errorf("deleted %d (%v), want %d", n, err, deleted)
 		}
 		files, _ := os.ReadDir(to)
@@ -565,15 +565,29 @@ func TestTrim(t *testing.T) {
 			t.Errorf("left %v, want %v", got, left)
 		}
 	}
-	trim(filepath.Join(from, "lost"), day(-1), 0, there, gone, lately, "other.jpg")
-	trim(from, day(-30), 0, there, gone, lately, "other.jpg") // gone's last day in use may be that one
-	trim(from, day(-29), 1, there, lately, "other.jpg")
-	if fi, err := os.Stat(filepath.Join(to, there)); err != nil || !fi.ModTime().Equal(now) {
-		t.Errorf("what's in use is from %v (%v)", fi.ModTime(), err)
+	trim(filepath.Join(from, "lost"), nil, 0, there, needed, gone, "other.jpg")
+	trim(from, broken, 0, there, needed, gone, "other.jpg")
+	trim(from, nil, 1, there, needed, "other.jpg")
+	if err := os.Remove(filepath.Join(to, needed)); err != nil {
+		t.Fatal(err)
 	}
-	trim(from, day(-1), 1, there, "other.jpg")
-	if n, err := Trim(filepath.Join(to, "none"), from, now, now); n != 0 || err != nil {
-		t.Errorf("no copies: %d, %v", n, err)
+	asked = 0
+	trim(from, nil, 0, there, "other.jpg")
+	if asked != 0 {
+		t.Error("it asked what's needed with nothing to delete")
+	}
+
+	// One that can't be deleted isn't counted: here a full folder took its
+	// name meanwhile.
+	stuck := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stuck, gone), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n, err := Trim(stuck, from, func() (map[string]bool, error) {
+		return nil, errors.Join(os.Remove(filepath.Join(stuck, gone)), os.MkdirAll(filepath.Join(stuck, gone, "full"), 0o700))
+	})
+	if n != 0 || err == nil {
+		t.Errorf("one that stays: deleted %d, %v", n, err)
 	}
 }
 

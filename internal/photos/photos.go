@@ -215,7 +215,7 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	if err != nil {
 		return 0, err
 	}
-	had, err := had(ctx, d)
+	had, err := Had(ctx, d)
 	if err != nil {
 		return 0, err
 	}
@@ -235,9 +235,10 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	return n, nil
 }
 
-// had is the files of the pictures that something has, or had and an undo
+// Had is the files of the pictures that something has, or had and an undo
 // can bring back: those that the household's rows and the change log name.
-func had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
+// d may be a snapshot from before some of the tables.
+func Had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
 	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // none goes from one to the other meanwhile
 	if err != nil {
 		return nil, err
@@ -248,6 +249,9 @@ func had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
 		cols, err := db.Columns(ctx, tx, t)
 		if err != nil {
 			return nil, err
+		}
+		if len(cols) == 0 {
+			continue
 		}
 		in = append(in, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t`)
 	}
@@ -353,15 +357,10 @@ func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 	return out, nil
 }
 
-// renewed is how old a copy gets before Trim makes it new again. Not each
-// night, so that what backs up the backup doesn't see all of them change.
-const renewed = 30 * 24 * time.Hour
-
 // Trim deletes the copies in to of pictures that are no longer in the
-// folder from, once they went before the oldest snapshot was taken: none
-// names them. A copy's age says when it was last seen to be needed. It
-// returns how many it deleted.
-func Trim(to, from string, oldest, now time.Time) (int, error) {
+// folder from and that nothing kept needs, which needed says when there are
+// any. It returns how many it deleted.
+func Trim(to, from string, needed func() (map[string]bool, error)) (int, error) {
 	files, err := kept(to)
 	if err != nil {
 		return 0, err
@@ -369,26 +368,30 @@ func Trim(to, from string, oldest, now time.Time) (int, error) {
 	if _, err := os.Stat(from); err != nil {
 		return 0, nil // more likely lost than emptied
 	}
-	n := 0
+	var gone []string
 	for _, f := range files {
-		file := filepath.Join(to, f.Name())
-		fi, err := f.Info()
-		if err != nil {
+		if _, err := os.Stat(filepath.Join(from, f.Name())); errors.Is(err, fs.ErrNotExist) {
+			gone = append(gone, f.Name())
+		} else if err != nil {
+			return 0, err
+		}
+	}
+	if len(gone) == 0 {
+		return 0, nil
+	}
+	need, err := needed()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, name := range gone {
+		if need[name] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(to, name)); err != nil {
 			return n, err
 		}
-		_, err = os.Stat(filepath.Join(from, f.Name()))
-		switch {
-		case err == nil && now.Sub(fi.ModTime()) > renewed:
-			err = os.Chtimes(file, time.Time{}, now)
-		case errors.Is(err, fs.ErrNotExist) && fi.ModTime().Add(renewed).Before(oldest):
-			err = os.Remove(file)
-			n++
-		case errors.Is(err, fs.ErrNotExist):
-			err = nil
-		}
-		if err != nil {
-			return n, err
-		}
+		n++
 	}
 	return n, nil
 }

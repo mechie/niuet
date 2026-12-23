@@ -5,7 +5,7 @@
   {{range $name, $v := .Fields}}<input type="hidden" name="{{$name}}" value="{{index $v 0}}">
   {{end}}
   <div class="card choices">
-    <label><input type="radio" name="access" value="write" checked><span><strong>{{t "connect.write"}}</strong><span class="meta">{{t "connect.write_hint"}}</span></span></label>
+    <label><input type="radio" name="access" value="write" checked><span><strong>{{t "connect.write"}}</strong><span class="meta">{{t "connect.write_hint"}} {{with $.Data.Undo}}{{tn "history.for_days" .}}{{else}}{{t "connect.undo"}}{{end}}</span></span></label>
     <label><input type="radio" name="access" value="read"><span><strong>{{t "connect.read"}}</strong><span class="meta">{{t "connect.read_hint"}}</span></span></label>
   </div>
   <p class="error">{{t "connect.warning" .RedirectHost}}</p>

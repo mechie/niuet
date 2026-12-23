@@ -85,7 +85,7 @@ func TestAssistant(t *testing.T) {
 		{"gone", `{}`, "error: there's no such thing: it may have been deleted"},
 		{"changed", `{}`, "error: refused: it has changed since. Read it again first"},
 		{"undone", `{}`, "error: that was already undone"},
-		{"forgotten", `{}`, "error: that was too long ago to undo: what it changed is no longer kept"},
+		{"forgotten", `{}`, "error: that was too long ago to undo: the details that takes are no longer kept"},
 		{"other", `{}`, "error: say more"},
 		{"broken", `{}`, "error: something broke in Niuet, and nothing was changed. Its log says what"},
 		{"add_shelf", `{}`, "done"},
