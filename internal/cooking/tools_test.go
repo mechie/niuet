@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,6 +206,29 @@ Action 3: undo_action takes it back.`)
 	a.refuses("edit_recipe", `{"recipe": 1, "version": 3, "makes": "lots"}`, "makes cooking.error.yield")
 	a.refuses("edit_recipe", `{"recipe": 1, "status": "burnt"}`, "status error.choice")
 	a.refuses("get_recipe", `{"recipe": 9}`, "not found")
+}
+
+// The same call sent again before the first is through logs one cook.
+func TestLogCookToolAtOnce(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", addStew)
+	var wg sync.WaitGroup
+	var logged atomic.Int32
+	for range 8 {
+		wg.Go(func() {
+			if out, err := a.try("log_cook", `{"recipe": 1, "date": "2025-06-01"}`); err != nil {
+				t.Error(err)
+			} else if strings.HasPrefix(out, "Logged") {
+				logged.Add(1)
+			}
+		})
+	}
+	if wg.Wait(); logged.Load() != 1 {
+		t.Errorf("sent at once, it's logged %d times", logged.Load())
+	}
+	if out := a.call("log_cook", `{"recipe": 1, "date": "2025-06-01", "notes": "Again"}`); !strings.HasPrefix(out, "Logged") {
+		t.Errorf("one with other notes: %s", out)
+	}
 }
 
 func TestLogCookTool(t *testing.T) {

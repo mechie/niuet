@@ -7,12 +7,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/mechie/butaca/kit/mcp"
 
 	"github.com/mechie/niuet/internal/cooking/amount"
-	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
@@ -894,31 +892,16 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	// The same call again, by a client that didn't hear the answer, isn't
 	// a second cook.
-	if l, err := l.clean(); err == nil {
-		if l.Version == 0 {
-			l.Version = was.Current
-		}
-		if i := slices.IndexFunc(was.Cooks, func(c Cook) bool {
-			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && c.by(l.By)
-		}); i >= 0 {
-			// Two in one month can be two, unless they're told together. The
-			// last one logged is the first here.
-			again := len(l.On) == len("2006-01-02")
-			if !again {
-				var at string
-				if err := t.House.DB.QueryRowContext(ctx, `SELECT created_at FROM cooking_cooks WHERE id = ?`, was.Cooks[i].ID).Scan(&at); err != nil {
-					return "", err
-				}
-				again = at >= db.Time(t.House.Today().Add(-retry))
-			}
-			if again {
-				return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(was.Cooks[i])) + t.limits(ctx), nil
-			}
-		}
-	}
-	cook, action, err := t.LogCook(ctx, t.c.By, in.Recipe, l)
+	cook, action, err := t.logCook(ctx, t.c.By, in.Recipe, l, true)
 	if err != nil {
 		return "", err
+	}
+	if action == 0 {
+		c, err := t.Cook(ctx, cook)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(c)) + t.limits(ctx), nil
 	}
 	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
 		c, err := t.Cook(ctx, cook)
@@ -933,9 +916,6 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 			changesText(was, now) + t.done(action) + t.limits(ctx), nil
 	}), nil
 }
-
-// retry is how long after a call the same one is taken for it again.
-const retry = 10 * time.Minute
 
 // by reports whether these are the ones who cooked it.
 func (c Cook) by(users []int64) bool {
