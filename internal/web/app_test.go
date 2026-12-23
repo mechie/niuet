@@ -288,6 +288,14 @@ func TestSection(t *testing.T) {
 	}
 }
 
+// An undo sends no one off the site.
+func TestUndoBackStaysOnSite(t *testing.T) {
+	t.Parallel()
+	c := newShelves(t)
+	c.Post("/shelves", url.Values{"name": {"Tins"}}).To("/shelves")
+	c.Post("/history/1/undo", url.Values{"back": {"//evil.example"}}).To("/history")
+}
+
 func TestToastOnlyOnPages(t *testing.T) {
 	t.Parallel()
 	c := newShelves(t)
@@ -526,6 +534,13 @@ func TestTailscaleName(t *testing.T) {
 	c.Get("/").OK(200)
 	users, err := c.House.Users(t.Context())
 	if err != nil || len(users) != 1 || users[0].Name != "Núria" {
+		t.Errorf("%+v %v", users, err)
+	}
+	// One that can't be read stays as it came.
+	c = webtest.New(t)
+	c.Headers["Tailscale-User-Name"] = "=?nowhere?q?Alex?="
+	c.Get("/").OK(200)
+	if users, err := c.House.Users(t.Context()); err != nil || len(users) != 1 || users[0].Name != "=?nowhere?q?Alex?=" {
 		t.Errorf("%+v %v", users, err)
 	}
 }

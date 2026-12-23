@@ -147,9 +147,10 @@ func SeeOther(w http.ResponseWriter, r *http.Request, to string) {
 // a backslash as a slash and drop tabs and newlines, so "/\evil.example"
 // and "/\t/evil.example" leave it like "//evil.example". http.Redirect
 // cleans dot segments across the fragment too, so either can come from
-// anywhere in p: "/a/../\evil.example", "/#\t/../\t/evil.example".
+// anywhere in p: "/a/../\evil.example", "/#\t/../\t/evil.example". The
+// second prefix is one of those, named because CodeQL looks for it.
 func localPath(p string) bool {
 	_, err := url.Parse(p)
-	return err == nil && strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") &&
+	return err == nil && strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.HasPrefix(p, `/\`) &&
 		!strings.ContainsFunc(p, func(r rune) bool { return r == '\\' || unicode.IsControl(r) })
 }
