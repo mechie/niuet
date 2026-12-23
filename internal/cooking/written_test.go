@@ -171,3 +171,19 @@ func TestReadSteps(t *testing.T) {
 		}
 	}
 }
+
+// Names that look like groups, or like what else a line can say.
+func TestOddIngredientNames(t *testing.T) {
+	p := printer(t, "en")
+	was := []Ingredient{{Section: "Pan", Name: "oil"}, {Section: "Sauce", Name: "tomato"}, {Section: "Pan", Name: "Sauce:"}}
+	if got := readIngredients(p, strings.ReplaceAll(writeIngredients(p, was), "\n", "\r\n"), was); !reflect.DeepEqual(got, was) {
+		t.Errorf("untouched: %+v", got)
+	}
+	was = []Ingredient{{Section: "Sauce", Name: "Sauce:"}, {Section: "Sauce", Name: "oil"}}
+	if got, want := readIngredients(p, writeIngredients(p, was)+"\nsalt", was), append(was, Ingredient{Section: "Sauce", Name: "salt"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("with one more: %+v", got)
+	}
+	if got := readIngredients(p, "x optional)", nil); len(got) != 1 || got[0].Optional || got[0].Name != "x optional)" {
+		t.Errorf("a parenthesis nothing opens: %+v", got)
+	}
+}

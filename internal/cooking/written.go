@@ -137,6 +137,9 @@ var bullet = regexp.MustCompile(`^(?:[-–—*•·▢☐] ?)+`)
 // would have is that ingredient, but for one that also names a group of
 // theirs from outside it: that's where the group starts.
 func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
+	if len(was) > 0 && strings.ReplaceAll(s, "\r\n", "\n") == writeIngredients(p, was) {
+		return was // whatever they're called
+	}
 	var out []Ingredient
 	left := slices.Clone(was)
 	section := ""
