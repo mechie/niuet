@@ -91,7 +91,7 @@ func read(ctx context.Context, tx *sql.Tx, name string) (string, error) {
 		return "", err
 	}
 	if len(all) == 0 {
-		return "There are no lists yet.", nil
+		return "There are no lists in use.", nil
 	}
 	var b strings.Builder
 	for _, l := range all {
@@ -190,5 +190,5 @@ func explain(err error) error {
 	case len(u.Has) > 0:
 		return fmt.Errorf("there's no list called %q. There's %s. Use one of those if it's plainly the one meant, or put it in create if they asked for a new list", u.Name, strings.Join(u.Has, ", "))
 	}
-	return fmt.Errorf("there's no list called %q, nor any other. Put it in create if they asked for a new list", u.Name)
+	return fmt.Errorf("there's no list called %q, nor any other in use. Put it in create if they asked for a new list", u.Name)
 }

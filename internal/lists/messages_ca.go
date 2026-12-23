@@ -22,7 +22,7 @@ var ca = map[string]string{
 
 	"lists.title":       "Llistes",
 	"lists.which":       "Quina llista",
-	"lists.none":        "Encara no hi ha cap llista",
+	"lists.none":        "No hi ha cap llista en ús",
 	"lists.empty":       "No hi ha res en aquesta llista",
 	"lists.all_done":    "Tot fet!",
 	"lists.clear":       "Treu el que està marcat",

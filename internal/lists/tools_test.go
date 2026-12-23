@@ -53,7 +53,7 @@ func (a assistant) actions() (n int) {
 
 func TestGetLists(t *testing.T) {
 	a := assistant{t, newStore(t)}
-	a.says("get_lists", `{}`, "There are no lists yet.")
+	a.says("get_lists", `{}`, "There are no lists in use.")
 	market := a.s.with(t, "Market", "Eggs", "Milk", "Bread")
 	a.s.with(t, "Pharmacy")
 	old := a.s.with(t, "Party", "Balloons")
@@ -120,11 +120,27 @@ func TestMoveOntoItself(t *testing.T) {
 	}
 	a.s.want(t, market, "|")
 	a.s.want(t, street, "Figs Alex, eggs Alex |")
+	// Done on both, it stays so.
+	did(t)(a.s.AddItem(t.Context(), alex, market, "Eggs"))
+	did(t)(a.s.Tick(t.Context(), alex, market, a.s.find(t, market, "Eggs"), true))
+	did(t)(a.s.Tick(t.Context(), alex, street, a.s.find(t, street, "eggs"), true))
+	if _, err := a.try("update_lists", `{"move": [{"from": "Market", "to": "Street market", "items": ["Eggs"]}]}`); err != nil {
+		t.Fatal(err)
+	}
+	a.s.want(t, street, "Figs Alex | eggs Alex")
+}
+
+// A name without words is like no other.
+func TestEmojiNames(t *testing.T) {
+	a := assistant{t, newStore(t)}
+	a.s.with(t, "Market", "Milk")
+	a.says("update_lists", `{"create": ["🍋"]}`, "🍋: a new list. For Alex. Action 3: undo_action takes it back.")
+	a.refuses("update_lists", `{"tick": [{"list": "Market", "items": ["🍞"]}]}`, `nothing was changed: "🍞" isn't on Market`)
 }
 
 func TestUpdateRefused(t *testing.T) {
 	a := assistant{t, newStore(t)}
-	a.refuses("update_lists", `{"add": [{"list": "Market", "items": ["Eggs"]}]}`, `there's no list called "Market", nor any other. Put it in create if they asked for a new list`)
+	a.refuses("update_lists", `{"add": [{"list": "Market", "items": ["Eggs"]}]}`, `there's no list called "Market", nor any other in use. Put it in create if they asked for a new list`)
 	market := a.s.with(t, "Pharmacy", "Soap")
 	a.s.with(t, "Grocer", "Free-range eggs", "Milk")
 	// The closest first.
