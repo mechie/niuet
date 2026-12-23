@@ -204,5 +204,5 @@ only read again on the lines someone changed.
 Cooking mode shows each step with the ingredients it uses and a timer for
 each time it gives. Recipes don't store either: both are read from the
 step's own words, which keeps writing one simple, works for every recipe
-already saved, and at worst shows an ingredient too many. The whole list is
-always one tap away.
+already saved, and at worst shows an ingredient too many or leaves one out
+("everything but the butter"). The whole list is always one tap away.

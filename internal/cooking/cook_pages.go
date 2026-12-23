@@ -314,11 +314,7 @@ func (s *pages) cookDelete(w http.ResponseWriter, r *http.Request) {
 	web.SeeOther(w, r, Path(rec.ID, rec.Title))
 }
 
-// madeURL is where to say how a version of a recipe went; 0 is the newest.
+// madeURL is where to say how a version of a recipe went.
 func madeURL(recipe string, version int) string {
-	u := recipe + "/cook"
-	if version > 0 {
-		u += "?" + url.Values{"version": {strconv.Itoa(version)}}.Encode()
-	}
-	return u
+	return recipe + "/cook?" + url.Values{"version": {strconv.Itoa(version)}}.Encode()
 }

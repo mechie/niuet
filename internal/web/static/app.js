@@ -258,11 +258,19 @@
     });
   });
 
-  // Timers live outside what's swapped, so they go on from step to step.
-  var ring; // the sound a timer makes, allowed by the tap that starts it
+  // Timers live outside what's swapped, so they go on from step to step,
+  // and are kept, so they do on every other page too. The sound they make
+  // needs a tap first: the one that starts it, or any later one.
+  var ring, kept = [];
+  var sound = function () {
+    var Sound = window.AudioContext || window.webkitAudioContext;
+    if (!ring && Sound) ring = new Sound();
+    if (ring && ring.state !== "running") ring.resume().catch(function () {});
+  };
   var beep = function () {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     if (!ring) return;
+    if (ring.state !== "running") ring.resume().catch(function () {});
     [0, 0.25].forEach(function (at) {
       var o = ring.createOscillator(), g = ring.createGain();
       o.frequency.value = 880;
@@ -272,6 +280,65 @@
       o.stop(ring.currentTime + at + 0.15);
     });
   };
+  var running = function () {
+    try {
+      kept = JSON.parse(localStorage.getItem("timers")) || [];
+    } catch (e) {} // no storage: those of this page
+    return kept;
+  };
+  var keepTimers = function (list) {
+    kept = list;
+    try {
+      localStorage.setItem("timers", JSON.stringify(list));
+    } catch (e) {}
+  };
+  var same = function (t) { return function (o) { return o.ends === t.ends && o.step === t.step; }; };
+  var run = function (t) {
+    var rang = 0, box = document.querySelector("[data-timers]");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "timers";
+      box.dataset.timers = "";
+      document.body.append(box);
+    }
+    var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
+    b.type = "button";
+    b.className = "timer";
+    b.setAttribute("aria-label", t.stop + ": " + t.step);
+    of.className = "meta";
+    of.textContent = t.step;
+    b.append(left, of);
+    box.append(b);
+    var going = setInterval(tick, 250);
+    function tick() {
+      if (!b.isConnected || !running().some(same(t))) { // stopped, maybe elsewhere
+        clearInterval(going);
+        b.remove();
+        return;
+      }
+      var s = Math.ceil((t.ends - Date.now()) / 1000);
+      if (s > 0) {
+        left.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+        return;
+      }
+      if (!rang) {
+        b.classList.add("done");
+        left.textContent = t.done;
+        left.setAttribute("role", "alert");
+      }
+      if (rang++ % 8 === 0) beep(); // every two seconds
+    }
+    b.addEventListener("click", function () {
+      keepTimers(running().filter(function (o) { return !same(t)(o); }));
+      tick();
+    });
+    tick();
+  };
+  // One that ended long ago has nothing left to say.
+  keepTimers(running().filter(function (t) { return t.ends > Date.now() - 30 * 60 * 1000; }));
+  kept.forEach(run);
+  document.addEventListener("pointerup", function () { if (running().length) sound(); });
+  document.addEventListener("visibilitychange", function () { if (ring && document.visibilityState === "visible") sound(); });
   var timers = function (within) {
     each(within.querySelectorAll("button[data-timer]"), function (b) { b.hidden = false; });
   };
@@ -280,37 +347,10 @@
     var from = ev.target.closest && ev.target.closest("button[data-timer]");
     var box = document.querySelector("[data-timers]");
     if (!from || !box) return;
-    var Sound = window.AudioContext || window.webkitAudioContext;
-    if (!ring && Sound) ring = new Sound();
-    if (ring && ring.resume) ring.resume();
-    var ends = Date.now() + Number(from.dataset.timer) * 1000, rang = 0;
-    var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
-    b.type = "button";
-    b.className = "timer";
-    b.setAttribute("aria-label", box.dataset.stop + ": " + from.dataset.step);
-    of.className = "meta";
-    of.textContent = from.dataset.step;
-    b.append(left, of);
-    var tick = function () {
-      var s = Math.ceil((ends - Date.now()) / 1000);
-      if (s > 0) {
-        left.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-        return;
-      }
-      if (!rang) {
-        b.classList.add("done");
-        left.textContent = box.dataset.done;
-        left.setAttribute("role", "alert");
-      }
-      if (rang++ % 8 === 0) beep(); // every two seconds
-    };
-    var going = setInterval(tick, 250);
-    b.addEventListener("click", function () {
-      clearInterval(going);
-      b.remove();
-    });
-    tick();
-    box.append(b);
+    sound();
+    var t = { ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
+    keepTimers(running().concat(t));
+    run(t);
   });
 
   // The screen stays on; the browser lets go of it whenever the page is
