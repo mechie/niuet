@@ -114,6 +114,19 @@ test("what's put while it's sending goes too", async () => {
   equal([p.asked.length, p.w.all().length], [2, 0], "after");
 });
 
+test("what's put while the same is sent isn't from before it", async () => {
+  const first = later();
+  const p = phone({ answer: () => first });
+  p.w.put("/a", { on: "yes" });
+  p.w.put("/b", { on: "yes" });
+  const sent = p.w.send();
+  p.w.put("/a", { on: "no" });
+  p.clock += 9900;
+  first.done(yes());
+  equal(await sent, true, "sent");
+  equal(p.asked, ["/a on=yes ago=0", "/b on=yes ago=9", "/a on=no ago=0"], "asked");
+});
+
 test("nor does it miss what's put as it ends", async () => {
   const end = later();
   const p = phone({ locks: { request: async (_, how, f) => { const all = await f(); await end; return all; } } });

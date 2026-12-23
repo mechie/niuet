@@ -67,6 +67,18 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     } catch (err) {}
   }
 
+  // restamp has one be from now.
+  function restamp(e) {
+    var text = JSON.stringify(Object.assign({}, e, { at: how.now(), key: undefined }));
+    if (mine[e.key]) {
+      mine[e.key] = text;
+      return;
+    }
+    try {
+      how.storage.setItem(e.key, text);
+    } catch (err) {}
+  }
+
   // send sends them, one at a time and one page at a time, and says
   // whether nothing's left.
   w.send = function () {
@@ -89,8 +101,9 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   function drain() {
     var e = w.all()[0];
     if (!e) return Promise.resolve(true);
-    // How long ago, since this clock and the server's may not agree.
-    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.round((how.now() - e.at) / 1000)) }, e.body));
+    // How long ago, since this clock and the server's may not agree. No
+    // more than it is: what's done here before it would count as since.
+    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - e.at) / 1000)) }, e.body));
     return how.fetch(e.url, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(10000),
     }).then(function (r) {
@@ -99,6 +112,10 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
       if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 422].indexOf(r.status) < 0) return false;
       drop(e);
       w.sent++;
+      // What was said of it meanwhile comes after this, not before.
+      w.all().forEach(function (later) {
+        if (later.url === e.url) restamp(later);
+      });
       return drain();
     });
   }
