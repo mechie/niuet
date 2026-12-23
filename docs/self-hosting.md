@@ -61,9 +61,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    ```
 
    It checks the snapshot, moves the current database into
-   `/data/replaced-<time>/` and copies the snapshot in. It refuses if
-   `-wal` or `-shm` files exist, since that means the app is still
-   running; after a crash, add `-force`.
+   `/data/replaced-<time>/` and copies the snapshot in. It refuses
+   while anything has the database open; if that one is too broken to
+   ask, add `-force`.
 3. Start it again with `docker compose start niuet`, check that `docker
    ps` shows it healthy, and open the app.
 

@@ -42,6 +42,9 @@ services:
       - no-new-privileges:true
     logging: *logging
     mem_limit: 128m
+    # Niuet gives what's running 10 seconds to end, then closes the
+    # database. Docker stops waiting after 10 unless told.
+    stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "niuet", "healthcheck"]
       interval: 60s
