@@ -333,6 +333,7 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .todo button[value="yes"] svg { visibility: hidden; }
 .todo button[value="no"] > span { background: var(--accent); color: var(--accent-fg); }
 .todo li:has(button[value="no"]) a { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+#adding { display: contents; }
 .adding { position: sticky; z-index: 1; bottom: calc(var(--bar) + var(--s-2)); margin-top: auto; padding-top: var(--s-4); }
 .adding .search { min-height: 56px; margin: 0; }
 .adding .search svg { color: var(--accent); }
