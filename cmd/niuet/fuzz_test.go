@@ -95,8 +95,16 @@ func (r *rig) use(t *testing.T) *web.App {
 		t.Fatal(err)
 	}
 	now := func() time.Time { return rigTime }
+	h := &house.House{DB: r.d, Now: now}
+	auth, err := signIn(config{
+		MCPAddr: "unix:/x", MCPURL: "https://niuet-mcp.example.ts.net", AppURL: "https://niuet.example.ts.net",
+		MCPRedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback"}, AllowedLogins: []string{alexLogin},
+	}, h, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
 	r.app, err = web.New(web.Config{
-		House: &house.House{DB: r.d, Now: now}, Photos: &photos.Files{Dir: files}, Sections: sections(), AllowedLogins: []string{alexLogin},
+		House: h, OAuth: auth, Photos: &photos.Files{Dir: files}, Sections: sections(), AllowedLogins: []string{alexLogin},
 		Log: slog.New(slog.NewTextHandler(&r.log, &slog.HandlerOptions{Level: slog.LevelError})), Now: now, Version: "v1",
 	})
 	if err != nil {
@@ -120,24 +128,30 @@ func (r *rig) state(t *testing.T) string {
 	if err := r.d.QueryRow(`SELECT (SELECT count(*) FROM change_log), (SELECT count(*) FROM actions)`).Scan(&rows, &actions); err != nil {
 		t.Fatal(err)
 	}
-	files, err := r.app.Photos.All()
+	files, err := os.ReadDir(r.app.Photos.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return fmt.Sprintf("%d changes, %d actions, %d photos", rows, actions, len(files))
 }
 
-// works checks that the house can still be read, whatever was put in it.
-func (r *rig) works(t *testing.T, paths ...string) {
+// opens reads a page, which may answer with less than limit.
+func (r *rig) opens(t *testing.T, path string, limit int) {
 	t.Helper()
-	for _, path := range append(paths, "/history", "/cooking", "/cooking/kitchen", "/lists", "/notes") {
-		req, err := http.NewRequest(http.MethodGet, "https://niuet.example.ts.net"+path, nil)
-		if err != nil {
-			t.Fatalf("sent to %q: %v", path, err)
-		}
-		if code := r.serve(req).Code; code >= 400 {
-			t.Fatalf("afterwards %s answers %d\n%s", path, code, &r.log)
-		}
+	req, err := http.NewRequest(http.MethodGet, "https://niuet.example.ts.net"+path, nil)
+	if err != nil {
+		t.Fatalf("sent to %q: %v", path, err)
+	}
+	if code := r.serve(req).Code; code >= limit {
+		t.Fatalf("afterwards %s answers %d\n%s", path, code, &r.log)
+	}
+}
+
+// works checks that the house can still be read, whatever was put in it.
+func (r *rig) works(t *testing.T) {
+	t.Helper()
+	for _, path := range []string{"/history", "/cooking", "/cooking/kitchen", "/lists", "/notes"} {
+		r.opens(t, path, http.StatusBadRequest)
 	}
 	var b bytes.Buffer
 	if err := export.Write(t.Context(), &b, r.app.House, r.app.Photos, web.Exports(sections()), "v1"); err != nil {
@@ -166,6 +180,7 @@ var forms = [][2]string{
 	{"/settings", "theme=dark&locale=ca"},
 	{"/settings/connections/1/disconnect", ""},
 	{"/history/1/undo", ""},
+	{"/oauth/authorize", "response_type=code&client_id=x&state=y&action=allow"},
 	{"/cooking/new", "title=Lentil+stew&makes=4-6+bowls&active=10&total=60&ingredients=300+g+lentils%2C+rinsed+(optional)%0ASauce%3A%0A1%C2%BD+cups+water&steps=Boil.%0A%0ARest+10+min.&tips=Good&source=https%3A%2F%2Fexample.com&tags=Dinner%2C+quick&status=queued"},
 	{"/cooking/r/2/edit", "base=2&title=Chili&makes=6&active=20&total=55&ingredients=2+onions&steps=Fry+at+350F&tags=Tex-Mex&status=keeper&reason=Too+mild"},
 	{"/cooking/r/2/restore", "version=1"},
@@ -219,12 +234,16 @@ func (p *patterns) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 func FuzzForms(f *testing.F) {
 	r := newRig(f)
 	mux, seeded := &patterns{ServeMux: http.NewServeMux()}, map[string]bool{}
+	(&web.App{}).Routes(mux)
 	for _, s := range sections() {
 		s.Routes(&web.App{}, mux)
 	}
 	for _, form := range forms {
 		f.Add(form[0], form[1], []byte(nil))
 		_, pattern := mux.Handler(httptest.NewRequest(http.MethodPost, form[0], nil))
+		if pattern == "" {
+			f.Errorf("nothing answers %s", form[0])
+		}
 		seeded[pattern] = true
 	}
 	for _, p := range mux.all {
@@ -263,21 +282,23 @@ func FuzzForms(f *testing.F) {
 		}
 		defer r.discard()
 		if to := w.Header().Get("Location"); to != "" {
-			r.works(t, to)
-		} else {
-			r.works(t)
+			limit := http.StatusBadRequest
+			if req.PostForm.Has("back") { // whoever sends the form says where to
+				limit = http.StatusInternalServerError
+			}
+			r.opens(t, to, limit)
 		}
+		r.works(t)
 	})
 }
 
 // photo is one of the demo house's.
 func (r *rig) photo() ([]byte, error) {
-	files := &photos.Files{Dir: r.photos}
-	all, err := files.All()
+	all, err := os.ReadDir(r.photos)
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(filepath.Join(r.photos, all[0]))
+	return os.ReadFile(filepath.Join(r.photos, all[0].Name()))
 }
 
 // request is a form as a browser on the site sends it, with file in the
@@ -336,6 +357,22 @@ var calls = [][2]string{
 // rather than from a check of what was asked.
 var broke = regexp.MustCompile(`(?i)sql|constraint|scan|database|context|runtime`)
 
+// broken is what of broke an error says, unless what was asked says it
+// too, and the error may only be repeating it.
+func broken(err error, args string) string {
+	var asked any
+	if json.Unmarshal([]byte(args), &asked) == nil {
+		args += fmt.Sprint(asked) // without its escapes
+	}
+	args = strings.ToLower(args)
+	for _, word := range broke.FindAllString(err.Error(), -1) {
+		if !strings.Contains(args, strings.ToLower(word)) {
+			return word
+		}
+	}
+	return ""
+}
+
 // FuzzTools calls an assistant's tools with anything. A call that's
 // refused changes nothing and is told why, and after one that isn't every
 // page and the export still work.
@@ -346,8 +383,9 @@ func FuzzTools(f *testing.F) {
 		f.Add(c[0], c[1])
 		seeded[c[0]] = true
 	}
+	f.Add("log_cook", `{"recipe": 2, "by": ["conte\u0078t"]}`)
 	caller := web.Caller{By: house.By{User: 1, Grant: 1}, Name: "Alex", URL: "https://niuet.example.ts.net"}
-	app, err := web.New(web.Config{House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{House: &house.House{}, Photos: &photos.Files{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -373,10 +411,93 @@ func FuzzTools(f *testing.F) {
 				r.discard()
 				t.Fatalf("%s %s: %v, but %s are now %s", name, args, err, before, after)
 			}
-			if broke.MatchString(err.Error()) {
-				t.Fatalf("%s %s: %v", name, args, err)
+			if word := broken(err, args); word != "" {
+				t.Fatalf("%s %s: %v (%s)", name, args, err, word)
 			}
 			return
+		}
+	})
+}
+
+// rows are what the household has: every row of every table that undo
+// puts back.
+func (r *rig) rows(t *testing.T) string {
+	t.Helper()
+	var out strings.Builder
+	for _, table := range db.Audited() {
+		cols, err := db.Columns(t.Context(), r.d, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := db.Collect(t.Context(), r.d, func(rows *sql.Rows, s *string) error { return rows.Scan(s) },
+			`SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(table)+` t ORDER BY id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&out, "%s:\n%s\n", table, strings.Join(all, "\n"))
+	}
+	return out.String()
+}
+
+// undo takes back every action after the one numbered last, the latest
+// first.
+func (r *rig) undo(t *testing.T, last int64) {
+	t.Helper()
+	ids, err := db.Collect(t.Context(), r.d, func(rows *sql.Rows, id *int64) error { return rows.Scan(id) },
+		`SELECT id FROM actions WHERE id > ? ORDER BY id DESC`, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, err := r.app.House.Undo(t.Context(), house.By{User: 1}, id); err != nil {
+			t.Fatalf("undoing %d, after %d: %v", id, last, err)
+		}
+	}
+}
+
+// FuzzUndo sends a series of forms. Undone one after the other, the last
+// first, they leave everything as it was, and undoing that brings
+// everything back.
+func FuzzUndo(f *testing.F) {
+	r := newRig(f)
+	all := make([]byte, len(forms))
+	for i := range forms {
+		all[i] = byte(i)
+	}
+	f.Add(all[:len(all)/2])
+	f.Add(all[len(all)/2:])
+	f.Fuzz(func(t *testing.T, series []byte) {
+		if len(series) > 2*len(forms) {
+			t.Skip()
+		}
+		r.use(t)
+		defer r.discard()
+		last := func() (id int64) {
+			t.Helper()
+			if err := r.d.QueryRow(`SELECT max(id) FROM actions`).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		before, start := r.rows(t), last()
+		for _, n := range series {
+			form := forms[int(n)%len(forms)]
+			req, err := request(form[0], form[1], nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w := r.serve(req); w.Code >= 500 {
+				t.Fatalf("%s: %d\n%s", form[0], w.Code, &r.log)
+			}
+		}
+		after, done := r.rows(t), last()
+		r.undo(t, start)
+		if got := r.rows(t); got != before {
+			t.Fatalf("undone, it was\n%s\nand is\n%s", before, got)
+		}
+		r.undo(t, done)
+		if got := r.rows(t); got != after {
+			t.Fatalf("redone, it was\n%s\nand is\n%s", after, got)
 		}
 	})
 }

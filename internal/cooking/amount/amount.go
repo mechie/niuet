@@ -225,7 +225,8 @@ func (a Amount) Scale(factor float64) Amount {
 		return a
 	}
 	round := units[a.Unit].scaled
-	return between(round(a.Low*factor), round(a.High*factor), a.Unit)
+	low := max(a.Low*factor, math.SmallestNonzeroFloat64) // not nothing, however little
+	return between(round(low), round(a.High*factor), a.Unit)
 }
 
 // between is a range, or one number when rounding left no range.

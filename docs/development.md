@@ -44,7 +44,8 @@ credentials. Each fuzz target runs for ten minutes a night, from what
 earlier nights found (`fuzz.yml`): the readers of what people type and of
 their photos, and `FuzzForms` and `FuzzTools`, which send anything to the
 whole app and check that what's refused changes nothing and what isn't
-leaves every page and the export working. A failing input lands in its
+leaves every page and the export working, and `FuzzUndo`, which checks
+that a series of actions can be undone and done again. A failing input lands in its
 package's `testdata/fuzz/`, to commit with the fix. `make mutate` runs weekly and only reports (`mutation.yml`).
 Dependabot proposes updates a week after each release.
 

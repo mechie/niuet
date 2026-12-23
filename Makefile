@@ -80,7 +80,8 @@ fuzz-targets:
 	done
 
 fuzz:
-	@$(MAKE) -s fuzz-targets | grep -x -- "$${FUZZ:-.*}" | while read -r target; do \
+	@targets="$$($(MAKE) -s fuzz-targets | grep -x -- "$${FUZZ:-.*}")" || { echo "no fuzz target is called $$FUZZ" >&2; exit 1; }; \
+	for target in $$targets; do \
 		echo "$$target"; \
 		go test ./$$(dirname $$target) -run '^$$' -fuzz "^$$(basename $$target)$$" -fuzztime "$$FUZZTIME" -fuzzminimizetime 10s || exit 1; \
 	done
