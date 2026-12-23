@@ -43,5 +43,6 @@ var en = map[string]string{
 	"notes.colour.":      "Plain",
 	"notes.colour.teal":  "Teal",
 	"notes.colour.straw": "Straw",
+	"notes.gone":         "Someone has deleted this note since you opened it. Saving now makes a new one with what you wrote.",
 	"notes.newer":        "Someone has changed this note since you opened it. Saving now goes over that, which stays among the earlier versions.",
 }

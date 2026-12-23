@@ -4,11 +4,13 @@ package notes
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/mechie/butaca/kit/markdown"
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/words"
@@ -68,6 +70,9 @@ const newest = `v.number = (SELECT max(number) FROM notes_versions WHERE note_id
 // then the last written.
 func (s *Store) Find(ctx context.Context, text string, archived bool) ([]Note, error) {
 	all, err := load(ctx, s.House.DB, `WHERE n.archived = ? AND `+newest+`ORDER BY n.pinned DESC, v.created_at DESC, v.id DESC`, archived)
+	if text = strings.TrimSpace(text); text != "" && len(words.Of(text)) == 0 { // an emoji
+		return slices.DeleteFunc(all, func(n Note) bool { return !strings.Contains(n.Title+"\n"+n.Text, text) }), err
+	}
 	return slices.DeleteFunc(all, func(n Note) bool { return !words.Typed(text, words.Of(n.Title, n.Text)) }), err
 }
 
@@ -100,7 +105,7 @@ func (s *Store) Versions(ctx context.Context, id int64) ([]Note, error) {
 const longestTitle = 60
 
 // clean is c tidied up. A note needs no title of its own: its first line
-// does, or how it starts.
+// does, or how it starts, as plain text. A list keeps the item that does.
 func (c Content) clean() (Content, error) {
 	c.Title, c.Text = words.Line(c.Title), words.Text(c.Text)
 	if c.Title != "" {
@@ -110,8 +115,16 @@ func (c Content) clean() (Content, error) {
 		return c, house.Invalid("text", "notes.error.empty")
 	}
 	first, rest, _ := strings.Cut(c.Text, "\n")
-	if c.Title = words.Line(first); utf8.RuneCountInString(c.Title) <= longestTitle {
-		c.Text = words.Text(rest)
+	c.Title = words.Line(first)
+	shown := string(markdown.Render(c.Title))
+	item := strings.Contains(shown, "<li>")
+	if plain := words.Line(plain(shown)); plain != "" {
+		c.Title = plain
+	}
+	if utf8.RuneCountInString(c.Title) <= longestTitle {
+		if !item {
+			c.Text = words.Text(rest)
+		}
 		return c, nil
 	}
 	c.Title = string([]rune(c.Title)[:longestTitle])
@@ -190,15 +203,13 @@ func write(ctx context.Context, a *house.Act, id int64, c Content) error {
 // Edit changes a note: change alters what it's given in place. A change
 // to what the note says makes a new version; base is the one it started
 // from, and if someone has saved another since, Edit is refused with
-// house.ErrChanged. Changing only details takes no base (0).
+// house.ErrChanged, unless it says the same as that one (a save sent
+// twice) or as base, and so changes only details. That takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, change func(*Details, *Content)) (int64, error) {
 	return s.House.Do(ctx, by, "note.edit", "", func(a *house.Act) error {
 		n, err := note(ctx, a, id, 0)
 		if err != nil {
 			return err
-		}
-		if base != 0 && base != n.Current {
-			return house.ErrChanged
 		}
 		d, c := n.Details, n.Content
 		change(&d, &c)
@@ -207,6 +218,16 @@ func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, chang
 		}
 		if err := d.check(); err != nil {
 			return err
+		}
+		if base != 0 && base != n.Current && c != n.Content {
+			from, err := note(ctx, a, id, base)
+			if err != nil && !errors.Is(err, house.ErrNotFound) {
+				return err
+			}
+			if err != nil || c != from.Content {
+				return house.ErrChanged
+			}
+			c = n.Content
 		}
 		a.Subject = c.Title
 		if d != n.Details {

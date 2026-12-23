@@ -192,6 +192,10 @@ func TestNoTitle(t *testing.T) {
 		{"Spare key\n\nUnder the gnome.", "Spare key", "Under the gnome."},
 		{"Spare key", "Spare key", ""},
 		{exact + "\nx", exact, "x"},
+		{"- Tent\n- Stove", "Tent", "- Tent\n- Stove"},
+		{"3. Pack & go\n4. Eat", "Pack & go", "3. Pack & go\n4. Eat"},
+		{"**Paint** <the> shed\nGreen", "Paint <the> shed", "Green"},
+		{"---\nx", "---", "x"},
 		{exact + "é", exact + "…", exact + "é"},
 		{"The spare key is under the ugly gnome that we got from the neighbours\nx", "The spare key is under the ugly gnome that we got from the…", "The spare key is under the ugly gnome that we got from the neighbours\nx"},
 	} {
@@ -207,17 +211,20 @@ func TestFind(t *testing.T) {
 	s.add(t, Details{}, "Plants", "Water the férn.")
 	s.add(t, Details{Pinned: true}, "Games", "")
 	s.add(t, Details{}, "Trip", "Tent")
+	s.add(t, Details{}, "🪴", "")
 	s.add(t, Details{Archived: true}, "Old plants", "")
 	for _, tc := range []struct {
 		text     string
 		archived bool
 		want     string
 	}{
-		{"", false, "Games, Trip, Plants"},
+		{"", false, "Games, 🪴, Trip, Plants"},
 		{"", true, "Old plants"},
 		{"plant", false, "Plants"},
 		{"FER wat", false, "Plants"},
 		{"fern tent", false, ""},
+		{" 🪴 ", false, "🪴"},
+		{"🍋", false, ""},
 	} {
 		found, err := s.Find(t.Context(), tc.text, tc.archived)
 		var titles []string
@@ -238,6 +245,8 @@ func TestExcerpt(t *testing.T) {
 	}{
 		{"Two **coats** & <b>\nof [white](https://example.com)", 100, "Two coats & <b>\nof white"},
 		{"- tent\n- stove\n\n> rain", 100, "• tent\n• stove\nrain"},
+		{"3. Pack\n4. Go\n   - by train", 100, "3. Pack\n4. Go\n• by train"},
+		{"1. One\n2. Two\n\nThen\n\n- three", 100, "1. One\n2. Two\nThen\n• three"},
 		{"éééé", 4, "éééé"},
 		{"ééé éé", 4, "ééé…"},
 		{"", 4, ""},
@@ -342,6 +351,13 @@ func TestNotePages(t *testing.T) {
 	// Someone has changed it since: what was typed is kept, over the new one.
 	edit("1", "Only the fern").OK(409).Has(`name="base" value="2"`, "Only the fern", "Someone has changed this note")
 	edit("2", "Only the fern").To("/notes/1")
+	// The same save sent again, as after a lost answer, is only one.
+	edit("2", "Only the fern").To("/notes/1")
+	b.Get("/notes/1/edit").Has(`name="base" value="3"`)
+	// Someone who changed only the colour doesn't put the old text back.
+	edit("2", "Fern").To("/notes/1")
+	b.Get("/notes/1").Has("Only the fern")
+	edit("9", "Fern").OK(409)
 	// A colour left as it was stays as someone else has made it.
 	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {"Plants"}, "text": {"Only the fern"}, "colour": {"teal"}, "was": {"teal"}}).To("/notes/1")
 	b.Get("/notes/1/edit").Has(`value="straw" checked`, `name="was" value="straw"`)
@@ -363,6 +379,8 @@ func TestNotePages(t *testing.T) {
 	b.Get("/notes/1").Has("This note is archived.")
 	b.Post("/notes/1", url.Values{"archived": {"no"}}).To("/notes/1")
 	b.Post("/notes/1/delete", nil).To("/notes")
+	// What was being written when it went isn't lost.
+	edit("3", "Two ferns").OK(409).Has("Someone has deleted this note", `action="/notes/new"`, "Two ferns", `value="straw" checked`).Lacks(`name="base"`)
 	for _, path := range []string{"/notes/1", "/notes/x", "/notes/1/edit", "/notes/1/versions"} {
 		b.Get(path).OK(404)
 	}

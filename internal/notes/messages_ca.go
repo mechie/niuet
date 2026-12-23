@@ -43,5 +43,6 @@ var ca = map[string]string{
 	"notes.colour.":      "Blanc",
 	"notes.colour.teal":  "Verd blavós",
 	"notes.colour.straw": "Palla",
+	"notes.gone":         "Algú ha esborrat aquesta nota des que l'has obert. Si deses ara, se'n fa una de nova amb el que has escrit.",
 	"notes.newer":        "Algú ha canviat aquesta nota des que l'has oberta. Si deses, hi passes per sobre; el que hi havia queda entre les versions anteriors.",
 }
