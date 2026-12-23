@@ -26,7 +26,7 @@ func FuzzShrink(f *testing.F) {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(body)); err == nil && cfg.Width*cfg.Height > 1<<20 {
 			t.Skip() // right, but slow
 		}
-		photo, small, size, err := shrink(body)
+		photo, small, size, err := shrink(bytes.NewReader(body))
 		if err != nil {
 			if !errors.Is(err, ErrImage) && !errors.Is(err, ErrTooBig) {
 				t.Fatal(err)

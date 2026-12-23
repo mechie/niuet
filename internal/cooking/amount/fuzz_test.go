@@ -30,6 +30,7 @@ func FuzzParse(f *testing.F) {
 		f.Add(s, 1.5)
 	}
 	f.Add("1/8 tsp", .001)
+	f.Add("0.000001 g", 1e-320)
 	b, err := i18n.Merge(Messages)
 	if err != nil {
 		f.Fatal(err)
