@@ -47,7 +47,7 @@
   // changed tells sw.js what to keep: the photo, or null for one that's
   // gone.
   function changed(path) {
-    if (!path.startsWith("/photos/")) return;
+    if (!path.startsWith("/photos/") || path.endsWith(".tmp")) return; // .tmp: until it has its name
     const f = files.get(path);
     demoFS.changed(path, f ? f.data.slice() : null); // just the file, not its room
   }
@@ -139,7 +139,16 @@
       const names = [...files.keys(), ...dirs].filter((p) => p !== path && parent(p) === path).map((p) => p.slice(path.length + (path === "/" ? 0 : 1)));
       cb(null, names);
     },
-    rename(from, to, cb) { cb(fail("ENOSYS")); },
+    rename(from, to, cb) {
+      const f = files.get(from);
+      if (!f || !dirs.has(parent(to))) return cb(fail("ENOENT"));
+      if (dirs.has(to)) return cb(fail("EISDIR"));
+      files.delete(from);
+      files.set(to, f);
+      changed(from);
+      changed(to);
+      cb(null);
+    },
     unlink(path, cb) {
       if (!files.delete(path)) return cb(fail("ENOENT"));
       changed(path);
@@ -156,7 +165,11 @@
     chown(path, uid, gid, cb) { cb(null); },
     fchown(fd, uid, gid, cb) { cb(null); },
     lchown(path, uid, gid, cb) { cb(null); },
-    utimes(path, atime, mtime, cb) { cb(null); },
+    utimes(path, atime, mtime, cb) {
+      const f = files.get(path);
+      if (f) f.mtime = mtime * 1000;
+      f || dirs.has(path) ? cb(null) : cb(fail("ENOENT"));
+    },
     link(path, to, cb) { cb(fail("ENOSYS")); },
     symlink(path, link, cb) { cb(fail("ENOSYS")); },
     readlink(path, cb) { cb(fail("ENOSYS")); },
