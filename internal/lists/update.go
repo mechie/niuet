@@ -151,10 +151,10 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 		}
 		return nil
 	}
-	if err := each(u.Tick, "item.tick", func(i Item, _ List) (bool, error) { return !i.Ticked, tick(ctx, a, i, true) }); err != nil {
+	if err := each(u.Tick, "item.tick", func(i Item, _ List) (bool, error) { return !i.Ticked, tick(ctx, a, i, true, a.At) }); err != nil {
 		return nil, err
 	}
-	if err := each(u.Untick, "item.untick", func(i Item, _ List) (bool, error) { return i.Ticked, tick(ctx, a, i, false) }); err != nil {
+	if err := each(u.Untick, "item.untick", func(i Item, _ List) (bool, error) { return i.Ticked, tick(ctx, a, i, false, a.At) }); err != nil {
 		return nil, err
 	}
 	for _, m := range u.Move {
