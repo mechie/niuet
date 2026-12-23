@@ -28,7 +28,10 @@ func TestStepsPage(t *testing.T) {
 		t.Errorf("step 1 has %s", got)
 	}
 
+	page.Has(`data-ahead="` + at + ` ` + at + `/steps?step=1&amp;version=1 ` + at + `/steps?step=2&amp;version=1 ` +
+		at + `/steps?step=3&amp;version=1 ` + at + `/steps?version=1 ` + at + `/cook?version=1"`)
 	page = b.Get(at + "/steps?for=8&step=2").OK(200)
+	page.Has(at + `/steps?for=8&amp;version=1 ` + at + `/cook?version=1"`) // the way in for as many
 	page.Has("Step 2 of 3", "Stir.", "1 min 30 s", `href="`+at+`/steps?for=8&amp;step=1&amp;version=1" data-swap="all step" data-top data-key="previous"`, `href="`+at+`/steps?for=8&amp;step=3&amp;version=1"`)
 	if got := amounts(page); got != "600 g (1⅓ lb), 2 cups (470 ml), , 2 cups (470 ml)" {
 		t.Errorf("step 2 for 8 has %s", got)

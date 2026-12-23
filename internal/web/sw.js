@@ -1,6 +1,7 @@
 // The service worker. pwa.go says what it does and puts before this what
 // APP is. It's tested by itself (e2e/unit_test.go).
 const PAGES = "niuet-pages";
+const AHEAD = "niuet-ahead", HOURS = 12;
 const KEPT = APP.kept.map(([tab, path]) => [tab, new RegExp(path)]);
 
 self.addEventListener("install", (e) => {
@@ -9,9 +10,39 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== APP.cache && k !== PAGES).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== APP.cache && k !== PAGES && k !== AHEAD).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+
+// A page says which it will want next, for the recipe being cooked to go on
+// without signal: {ahead: [their addresses], again: whether to read those
+// there are again}.
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
+});
+
+// readAhead keeps the pages with these addresses, in place of others with
+// the same paths, and lets go of what was read too long ago to be wanted.
+async function readAhead(addresses, again) {
+  const pages = await caches.open(AHEAD), want = addresses.map((a) => new URL(a, location));
+  await Promise.all(want.map(async (url) => {
+    if (!again && await pages.match(url.href)) return;
+    const res = await fetch(url.href).catch(() => null);
+    if (!res || !res.ok || res.redirected) return;
+    const headers = new Headers(res.headers);
+    headers.set("Niuet-Read", Date.now());
+    await pages.put(url.href, new Response(await res.blob(), { headers }));
+  }));
+  for (const req of await pages.keys()) {
+    const url = new URL(req.url);
+    if (want.some((w) => w.href === url.href)) continue;
+    const res = await pages.match(req);
+    const old = Date.now() - Number(res && res.headers.get("Niuet-Read")) > HOURS * 3600000;
+    if (old || want.some((w) => w.pathname === url.pathname)) await pages.delete(req);
+  }
+}
+
+const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
 // by page the one whose answer is kept, and by page the last that said it's
@@ -33,15 +64,20 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(keep(e, path, kept[0], place));
     return;
   }
+  if (req.headers.get("Niuet-Ahead")) {
+    e.respondWith(ahead(req).then((hit) => hit || fetch(req)));
+    return;
+  }
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((res) => {
+    const now = fetch(req).then((res) => {
       // Saving the settings ends here: the page for no signal looks and
       // reads as they say.
       if (path === "/settings") {
         e.waitUntil(offlineAgain().catch(() => {}));
       }
       return res;
-    }, () => caches.match("/offline")));
+    });
+    e.respondWith(ahead(req).then((was) => was ? sooner(now, was, 3 * APP.patience) : now.catch(() => caches.match("/offline"))));
     return;
   }
   if (path.startsWith("/static/")) {
@@ -65,10 +101,17 @@ async function keep(e, path, tab, place) {
   e.waitUntil(now.then(() => saved, () => {}));
   if (!open) return now;
   const was = await caches.open(PAGES).then((c) => c.match(path)).catch(() => {});
-  const instead = was || await caches.match("/offline").catch(() => {});
-  if (!instead) return now;
-  const late = new Promise((done) => setTimeout(done, was ? APP.patience : 3 * APP.patience, instead));
-  return Promise.race([now.then((res) => (was && res.status >= 500 ? was : res), () => instead), late]);
+  if (was) return sooner(now, was, APP.patience);
+  const none = await caches.match("/offline").catch(() => {});
+  return none ? sooner(now, none, 3 * APP.patience, true) : now;
+}
+
+// sooner is the answer to come, or what there is instead if there's none in
+// that many milliseconds. A server that fails counts as none, unless what
+// there is says nothing of the page.
+function sooner(now, instead, patience, anything) {
+  const late = new Promise((done) => setTimeout(done, patience, instead));
+  return Promise.race([now.then((res) => (!anything && res.status >= 500 ? instead : res), () => instead), late]);
 }
 
 // offlineAgain keeps the page for no signal as it is now, unless it's of a

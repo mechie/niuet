@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"math/rand/v2"
@@ -445,6 +446,36 @@ func TestScaleStep(t *testing.T) {
 	if got := s.text(`.now button.other`); got != turned {
 		t.Errorf("for 2, the oven is at %s, not %s", got, turned)
 	}
+}
+
+// Once it's opened step by step, a recipe is cooked to the end without
+// signal, also when the phone closed the app meanwhile.
+func TestCookingWithoutSignal(t *testing.T) {
+	s := start(t, seeded)
+	const at = "/cooking/r/2-smoky-black-bean-chili"
+	s.open(at + "/steps?for=7&version=2")
+	s.eventually("the steps to be read", func(ctx context.Context) bool {
+		n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`caches.open("niuet-ahead").then((c) => c.keys()).then((k) => k.length)`, chromedp.EvalAwaitPromise))
+		return err == nil && n == step(s, "count what to read", chromedp.Evaluate[int](`document.querySelector("[data-ahead]").dataset.ahead.split(" ").length`))
+	})
+	s.offline(func() {
+		s.tap(`[data-key=next]`)
+		s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
+		s.open("/")
+		s.eventually("the step it was at", s.shows(`.at .past:nth-of-type(2)`))
+		s.tapToLoad(`.steps-top a[href="` + at + `"]`)
+		s.wantText("h1", "Smoky black bean chili")
+		s.open(at + "/steps?for=7&version=2")
+		for s.count(`[data-key=next][data-swap]`) == 1 {
+			n := s.count(`.at .past`)
+			s.tap(`[data-key=next]`)
+			s.eventually("the next step", s.shows(fmt.Sprintf(`.at .past:nth-of-type(%d)`, n+1)))
+		}
+		s.tapToLoad(`[data-key=next]`)
+		if s.count(`.rate`) != 1 {
+			t.Errorf("it ends at %s", s.path())
+		}
+	})
 }
 
 func TestCookingMode(t *testing.T) {

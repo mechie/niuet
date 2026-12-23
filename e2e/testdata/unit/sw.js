@@ -234,3 +234,63 @@ swTest("of two kept at once, the later stays", async () => {
   }
   equal([await kept("/lists/1"), await kept("/lists")], ["new", "new"], "kept");
 });
+
+// tell sends the worker a page's message, and is done when it's acted on.
+const tell = async (data) => {
+  const e = new Event("message"), work = [];
+  e.data = data;
+  e.waitUntil = (p) => { work.push(p); };
+  window.dispatchEvent(e);
+  await Promise.all(work);
+};
+const near = async () => (await (await caches.open("niuet-ahead")).keys()).map((r) => r.url.slice(location.origin.length)).sort();
+
+swTest("what's read ahead opens without signal, and a swap to it doesn't wait", async () => {
+  answers["/r/2"] = page("the recipe");
+  answers["/r/2/steps"] = page("a step");
+  await tell({ ahead: ["/r/2", "/r/2/steps?step=1", "/r/2/steps?step=2"], again: true });
+  answers = {};
+  equal(await open("/r/2"), "the recipe", "opened");
+  equal(await open("/r/2/steps?step=2"), "a step", "a step opened");
+  equal(await open("/r/2/steps?step=3"), "no signal", "one that wasn't read");
+  answers["/r/2/steps"] = page("a newer step");
+  equal(await ask("/r/2/steps?step=1", { headers: { "Niuet-Ahead": "1" } }).text, "a step", "a swap");
+  equal(await ask("/r/2/steps?step=3", { headers: { "Niuet-Ahead": "1" } }).text, "a newer step", "a swap to another");
+  equal(await open("/r/2/steps?step=1"), "a newer step", "opened with signal");
+  answers["/r/2/steps"] = page("failed", { status: 502 });
+  equal(await open("/r/2/steps?step=1"), "a step", "when the server fails");
+  answers["/r/2/steps"] = () => later();
+  equal(await open("/r/2/steps?step=1"), "a step", "when it's slow");
+});
+
+swTest("what's read ahead is read again only when asked to", async () => {
+  let n = 0;
+  answers["/r/2"] = () => new Response("read " + ++n);
+  await tell({ ahead: ["/r/2"], again: true });
+  await tell({ ahead: ["/r/2"] });
+  equal(n, 1, "times read");
+  await tell({ ahead: ["/r/2"], again: true });
+  answers = {};
+  equal(await open("/r/2"), "read 2", "the copy");
+  await tell({ ahead: ["/r/2"], again: true });
+  equal(await open("/r/2"), "read 2", "without signal, the one there was");
+  await tell({ other: true });
+});
+
+swTest("what's read ahead goes when it's not wanted", async () => {
+  answers["/r/2"] = answers["/r/2/steps"] = answers["/r/3"] = page("ok");
+  answers["/r/4"] = page("gone", { status: 404 });
+  await tell({ ahead: ["/r/2", "/r/2/steps?for=4"] });
+  await tell({ ahead: ["/r/2", "/r/2/steps?for=6"] });
+  equal(await near(), ["/r/2", "/r/2/steps?for=6"], "for others");
+  await tell({ ahead: ["/r/3", "/r/4"] });
+  equal(await near(), ["/r/2", "/r/2/steps?for=6", "/r/3"], "two cooked at once");
+  const now = Date.now;
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    await tell({ ahead: ["/r/3"] });
+  } finally {
+    Date.now = now;
+  }
+  equal(await near(), ["/r/3"], "half a day later");
+});
