@@ -404,8 +404,8 @@ func TestForget(t *testing.T) {
 	}
 }
 
-// The next version comes after the highest, also when the log forgot it, or
-// when it's only the log that remembers it.
+// The next version comes after the highest there is or was given, also when
+// that one was undone and the log forgot it.
 func TestNext(t *testing.T) {
 	h := newHouse(t)
 	exec(t, h.DB, `CREATE TABLE labels (id INTEGER PRIMARY KEY AUTOINCREMENT, jar INTEGER NOT NULL, number INTEGER NOT NULL) STRICT`)
@@ -416,30 +416,36 @@ func TestNext(t *testing.T) {
 	if err := errors.Join(db.Audit(t.Context(), tx, "labels"), tx.Commit()); err != nil {
 		t.Fatal(err)
 	}
-	next := func(jar int64, want int) {
+	next := func(jar int64, want int) int64 {
 		t.Helper()
-		if _, err := h.Do(t.Context(), By{User: 1}, "label", "", func(a *Act) error {
+		id, err := h.Do(t.Context(), By{User: 1}, "label", "", func(a *Act) error {
 			n, err := a.Next(t.Context(), "labels", "jar", jar)
 			if n != want {
 				t.Errorf("jar %d's next is %d, want %d", jar, n, want)
 			}
+			if err == nil {
+				_, err = a.ExecContext(t.Context(), `INSERT INTO labels (jar, number) VALUES (?, ?)`, jar, n)
+			}
 			return err
-		}); err != nil {
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	next(1, 1)
+	do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 2), (2, 7)`)
+	for _, id := range []int64{next(1, 3), next(1, 4)} {
+		if _, err := h.Undo(t.Context(), By{User: 1}, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	next(1, 1)
-	do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 1), (1, 2), (2, 7)`)
 	if _, err := h.Forget(t.Context(), t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	next(1, 3)
-	id := do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 3)`)
-	if _, err := h.Undo(t.Context(), By{User: 1}, id); err != nil {
-		t.Fatal(err)
-	}
-	next(1, 4)
+	next(1, 5)
 	next(2, 8)
+	next(3, 1)
 }
 
 func TestUndoRefusedWhenChanged(t *testing.T) {

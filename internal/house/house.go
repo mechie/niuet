@@ -138,14 +138,16 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 }
 
 // Next returns the number for a new version of parent, a row that table's
-// column says each version is of: the one after the highest there is or the
-// log remembers. One that was undone doesn't leave its number to another, so
-// an edit that started from it can't pass for one that started from the other.
+// column says each version is of: the one after the highest there is or was
+// given. One that was undone doesn't leave its number to another, however
+// long ago, so an edit that started from it can't pass for one that started
+// from the other.
 func (a *Act) Next(ctx context.Context, table, column string, parent int64) (int, error) {
 	var n int
-	err := a.QueryRowContext(ctx, fmt.Sprintf(`SELECT max(coalesce((SELECT max(after ->> 'number') FROM change_log WHERE table_name = ?1 AND after ->> ?2 = ?3), 0),
-		coalesce((SELECT max(number) FROM %s WHERE %s = ?3), 0)) + 1`, db.QuoteIdent(table), db.QuoteIdent(column)), // #nosec G201 -- names from the code, quoted
-		table, column, parent).Scan(&n)
+	err := a.QueryRowContext(ctx, fmt.Sprintf(`INSERT INTO version_numbers (table_name, parent_id, highest)
+		VALUES (?1, ?2, coalesce((SELECT max(number) FROM %s WHERE %s = ?2), 0) + 1)
+		ON CONFLICT DO UPDATE SET highest = max(highest + 1, excluded.highest) RETURNING highest`, db.QuoteIdent(table), db.QuoteIdent(column)), // #nosec G201 -- names from the code, quoted
+		table, parent).Scan(&n)
 	return n, err
 }
 

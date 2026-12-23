@@ -313,8 +313,8 @@ drawing.
   new ones, and browsers keep them.
 - **A photo goes when no undo can bring it back**: when neither a row nor
   the log names it. Files no change ever named (shared to the app and left
-  there) go after a day. The backup folder's copy goes a month after the
-  last snapshot that can name it.
+  there) go after a day. The backup folder's copy goes with the last
+  snapshot that names it: each is asked, since a file's age doesn't say.
 - **Shared from the gallery, the app asks what it's of**, the latest cooks
   first. Only Android offers an installed web app for that; on an iPhone the
   way is the button on the recipe.

@@ -88,7 +88,7 @@ func (a *App) Explain(err error) error {
 	case errors.Is(err, house.ErrUndone):
 		return errors.New("that was already undone")
 	case errors.Is(err, house.ErrForgotten):
-		return errors.New("that was too long ago to undo: what it changed is no longer kept")
+		return errors.New("that was too long ago to undo: the details that takes are no longer kept")
 	}
 	return err
 }

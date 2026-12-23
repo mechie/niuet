@@ -99,7 +99,7 @@ func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
 	for _, p := range removed {
 		fmt.Fprintln(stdout, "pruned", p)
 	}
-	copied, deleted, failed := backup.Photos(cfg.BackupDir, cfg.photosDir(), now)
+	copied, deleted, failed := backup.Photos(ctx, cfg.BackupDir, cfg.photosDir())
 	if copied > 0 {
 		fmt.Fprintln(stdout, "copied", copied, "photo files to", backup.PhotosIn(cfg.BackupDir))
 	}
