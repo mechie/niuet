@@ -21,8 +21,8 @@ func TestLogCook(t *testing.T) {
 	page := b.Get(at + "/cook").OK(200)
 	page.Has("How was it?", "Buns", `type="date" name="on" value="2026-03-01"`, `name="by" value="1" checked>alex`, `name="by" value="2">sam`,
 		`name="rating" value="1" data-cat="yuck" data-dog="yuck" aria-label="0.5 stars"`, `value="10" data-cat="happy" data-dog="happy" aria-label="5 stars"`,
-		`action="/cooking/r/1/cook"`)
-	page.Lacks(`name="version"`, "/delete", `data-cat="yuck" checked`, "[cooking.")
+		`action="/cooking/r/1/cook"`, `<input type="hidden" name="version" value="1">`)
+	page.Lacks("<select", "/delete", `data-cat="yuck" checked`, "[cooking.")
 
 	b.edit(t, id, 1, "", func(_ *Details, c *Content) { c.Tips = "Warm." })
 	b.Get(at + "?version=1").Has(`href="` + at + `/cook?version=1"`)
@@ -43,6 +43,41 @@ func TestLogCook(t *testing.T) {
 	b.Post("/cooking/r/1/cook", url.Values{"version": {"9"}}).OK(404)
 	b.Get("/cooking/r/9/cook").OK(404)
 	b.Post("/cooking/r/9/cook", url.Values{}).OK(404)
+}
+
+// A version that was undone can't have been made.
+func TestCookVersionsThereAre(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Buns"}, Content{})
+	second, err := b.s.Edit(t.Context(), alex, id, 1, "", func(_ *Details, c *Content) { c.Tips = "Warm." })
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo(t, b.s, second.Action)
+	b.edit(t, id, 1, "", func(_ *Details, c *Content) { c.Tips = "Cold." })
+	at := Path(id, "Buns") + "/cook"
+	b.Get(at).OK(200).Has(`value="3" selected>`, `<option value="1">`).Lacks(`value="2">Version`)
+	b.Get(at + "?version=2").OK(200).Has(`value="3" selected>`)
+}
+
+// Someone living alone doesn't become who cooked by rating an old cook,
+// and a date typed by hand may have spaces around it.
+func TestEditCookAlone(t *testing.T) {
+	t.Parallel()
+	c := webtest.New(t, Section())
+	c.Get("/settings").OK(200)
+	s := &Store{House: c.House}
+	id := add(t, s, Details{Title: "Buns"}, Content{})
+	c.Get(Path(id, "Buns") + "/cook").OK(200).Has(`type="hidden" name="by" value="1"`)
+	if _, _, err := s.LogCook(t.Context(), alex, id, CookLog{On: "2025"}); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/cooking/cooks/1").OK(200).Lacks(`name="by"`)
+	c.Post("/cooking/cooks/1", url.Values{"on": {" 2024 "}, "rating": {"8"}, "version": {"1"}}).To(Path(id, "Buns"))
+	if k, err := s.Cook(t.Context(), 1); err != nil || k.On != "2024" || len(k.By) != 0 || len(k.Ratings) != 1 {
+		t.Errorf("%+v, %v", k, err)
+	}
 }
 
 func TestEditCook(t *testing.T) {
