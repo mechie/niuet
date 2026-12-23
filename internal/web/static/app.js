@@ -75,20 +75,33 @@
 
   // The app opens again where it was left (home in app.go): on the page
   // for three hours, on its tab after that.
-  var at = document.body.dataset.at;
-  if (at) {
-    var here = function () {
-      remember("at", location.pathname + location.search, 10800);
-      remember("tab", at, 31536000);
-    };
-    here();
-    window.addEventListener("pageshow", here); // back to it
-    document.addEventListener("visibilitychange", here);
-  } else if (location.pathname === "/" && document.querySelector("[data-hook=tabs]")) {
-    // No signal, or the server would have gone there. The page may be one
-    // that's kept.
-    var to = cookie("at") || cookie("tab");
-    if (/^\/[^/\\]/.test(to)) location.replace(to);
+  var here = function () {
+    var tab = document.body.dataset.at;
+    if (!tab) return;
+    remember("at", location.pathname + location.search, 10800);
+    remember("tab", tab, 31536000);
+  };
+  here();
+  window.addEventListener("pageshow", here); // back to it
+  document.addEventListener("visibilitychange", here);
+  if (document.querySelector("[data-art=asleep]")) {
+    // The server would have gone there. Without it, only a page that's kept
+    // (sw.js) is worth going to: any other is this one again.
+    if (location.pathname === "/" && window.caches) {
+      caches.open("niuet-pages").then(function (kept) {
+        return [cookie("at"), cookie("tab")].reduce(function (before, to) {
+          return before.then(function (found) {
+            if (found || !/^\/[^/\\]/.test(to)) return found;
+            return kept.match(to, { ignoreSearch: true }).then(function (page) { return page && to; });
+          });
+        }, Promise.resolve());
+      }).then(function (to) {
+        if (to) location.replace(to);
+      }).catch(function () {});
+    }
+  } else if (!document.body.dataset.at && cookie("at") === location.pathname + location.search) {
+    // Gone: the page left for "/" writes itself down again as it closes.
+    remember("at", "", 0);
   }
 
   // The scripts build what they add to a page from elements, never from
@@ -240,7 +253,10 @@
       return r.text();
     }).then(function (text) {
       draw(text, ids);
-      if (!preview) history.replaceState(history.state, "", url);
+      if (!preview) {
+        history.replaceState(history.state, "", url);
+        here();
+      }
       root.classList.remove("loading");
       if (top) scrollTo(0, 0);
       if (asking !== mine) return;
