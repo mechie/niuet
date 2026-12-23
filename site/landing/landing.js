@@ -50,12 +50,19 @@
       w.addEventListener("statechange", look);
       look();
     });
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+        w.postMessage("claim");
+      });
+    }
     const res = await fetch("/healthz", { cache: "no-store" });
     if (!res.ok) throw new Error("the demo didn't start");
   };
   button.addEventListener("click", () => {
     button.disabled = true;
     failed.hidden = true;
+    document.cookie = "demo-lang=" + document.documentElement.lang + "; Path=/; Max-Age=31536000; SameSite=Strict"; // for sw.js
     progress(0);
     install().then(() => location.assign(go), () => {
       button.disabled = false;
