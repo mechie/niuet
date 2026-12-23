@@ -37,6 +37,7 @@ var ca = map[string]string{
 	"cooking.error.dish":       "Aquest plat no es pot dibuixar: tria entre les paraules que coneix.",
 	"cooking.error.yield":      "La quantitat que en surt ha de ser un número, o un interval que vagi pujant.",
 	"cooking.error.time":       "El temps ha de ser en minuts, i la part activa no pot ser més llarga que el total.",
+	"cooking.error.long":       "És massa llarga per a una recepta: hi caben %d ingredients i el mateix nombre de passos.",
 	"cooking.error.ingredient": "Cada ingredient necessita un nom.",
 	"cooking.error.note":       "Primer escriu alguna cosa.",
 	"cooking.error.date":       "Això no és una data.",

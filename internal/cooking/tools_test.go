@@ -116,7 +116,8 @@ https://niuet.example.ts.net/cooking/r/1-lentil-stew
 Version 1
 Makes: 4-6 servings
 Time: 20 min active, 75 min in all
-Tags: Dinner, Catalan
+Tags: Dinner (meal), Catalan (cuisine)
+Dish: vessel bowl, food soup, colour brown, toppings carrot
 Source: https://example.com/stew
 
 Ingredients
@@ -303,6 +304,8 @@ Cooks
 		a.says("search_recipes", `{`+none+`}`, "No recipes match.")
 	}
 
+	a.refuses("search_recipes", `{"status": ["to retry"]}`, "status error.choice")
+	a.refuses("log_cook", `{"recipe": 1, "stars": 0}`, "rating cooking.error.rating")
 	a.refuses("search_recipes", `{"min_stars": 9}`, "rating cooking.error.rating")
 	a.refuses("search_recipes", `{"not_cooked_since": "May"}`, "not_cooked_since cooking.error.date")
 	a.refuses("log_cook", `{"recipe": 1, "date": "May"}`, "date cooking.error.date")
@@ -324,7 +327,7 @@ func TestKitchenTools(t *testing.T) {
 		"equipment": [{"name": "Wok", "have": true}, {"name": "Thermometer", "have": false, "note": "say what to look for"}],
 		"house_notes": [{"topic": "Batches", "text": "Cook for four."}]}`,
 		"Olive oil: added, always; Cumin: added, always; Miso: added, usually; Red miso: added, sometimes (there's also Miso); "+
-			"Hazelnuts: added, never; Liver: added, never; Lamb: added, avoid; Soup: added, loves; Wok: added; Thermometer: added; Batches: added. "+
+			"Hazelnuts (Sam): added, never; Liver (Alex): added, never; Lamb (Alex): added, avoid; Soup (everyone): added, loves; Wok: added; Thermometer: added; Batches: added. "+
 			"For Alex. Action 1: undo_action takes it back.")
 	a.says("update_kitchen", `{"stock": [{"name": "miso", "out": true}]}`, "Miso: out right now. For Alex. Action 2: undo_action takes it back.")
 	a.says("kitchen_context", `{}`, `Never give them (hard limits)
@@ -365,12 +368,13 @@ How this house does things
 
 	for args, want := range map[string]string{
 		`{"stock": [{"name": "cumin", "tier": "sometimes"}]}`:                                                        "Cumin: always to sometimes.",
-		`{"stock": [{"name": "Red miso", "rename": "Dark miso", "note": "x"}]}`:                                      "Dark miso: changed.",
+		`{"stock": [{"name": "Rice", "tier": "usually", "out": true}]}`:                                              "Rice: added, usually, out right now.",
+		`{"stock": [{"name": "Red miso", "rename": "Dark miso", "note": "x"}]}`:                                      `Dark miso: changed, once "Red miso".`,
 		`{"stock": [{"name": "olive oil", "remove": true}, {"name": "Miso", "out": false}]}`:                         "Olive oil: removed; Miso: there again.",
-		`{"tastes": [{"person": "Household", "subject": "soup", "remove": true}]}`:                                   "Soup: removed.",
-		`{"tastes": [{"person": "me", "subject": "lamb", "rename": "Mutton"}]}`:                                      "Mutton: changed.",
-		`{"equipment": [{"name": "wok", "remove": true}, {"name": "Thermometer", "rename": "Probe", "have": true}]}`: "Wok: removed; Probe: changed.",
-		`{"house_notes": [{"topic": "batches", "rename": "Batch size"}, {"topic": "Lunch", "text": "Two boxes"}]}`:   "Batch size: changed; Lunch: added.",
+		`{"tastes": [{"person": "Household", "subject": "soup", "remove": true}]}`:                                   "Soup (everyone): removed.",
+		`{"tastes": [{"person": "me", "subject": "lamb", "rename": "Mutton"}]}`:                                      `Mutton (Alex): changed, once "Lamb".`,
+		`{"equipment": [{"name": "wok", "remove": true}, {"name": "Thermometer", "rename": "Probe", "have": true}]}`: `Wok: removed; Probe: changed, once "Thermometer".`,
+		`{"house_notes": [{"topic": "batches", "rename": "Batch size"}, {"topic": "Lunch", "text": "Two boxes"}]}`:   `Batch size: changed, once "Batches"; Lunch: added.`,
 	} {
 		if out := a.call("update_kitchen", args); !strings.HasPrefix(out, want+" For Alex. Action ") {
 			t.Errorf("%s: %s", args, out)
@@ -378,6 +382,12 @@ How this house does things
 	}
 	a.call("update_kitchen", `{"house_notes": [{"topic": "Lunch", "remove": true}]}`)
 	a.says("update_kitchen", `{"stock": [{"name": "Miso", "tier": "usually"}]}`, unchanged)
+	if out := a.call("update_kitchen", `{"stock": [{"name": "Miso", "tier": "always", "out": true}]}`); !strings.HasPrefix(out, "Miso: usually to always, out right now. ") {
+		t.Error(out)
+	}
+	if out := a.call("update_kitchen", `{"stock": [{"name": "Miso", "tier": "usually"}, {"name": "Miso", "tier": "usually"}, {"name": "Miso", "out": false}]}`); !strings.HasPrefix(out, "Miso: always to usually; Miso: as it was; Miso: there again. ") {
+		t.Error(out)
+	}
 	a.refuses("update_kitchen", `{}`, "nothing to change")
 	a.refuses("update_kitchen", `{"stock": [{"name": "white miso", "out": true}]}`, `"white miso" isn't on the list. Did they mean Miso?`)
 	a.refuses("update_kitchen", `{"stock": [{"name": "tea", "out": true}]}`, `"tea" isn't on the list. To add it, say its tier or strength`)
@@ -408,8 +418,10 @@ func TestParseYield(t *testing.T) {
 	if y, ok := ParseYield("a few"); ok {
 		t.Errorf("%+v", y)
 	}
-	if s := yieldText(Yield{Low: 12, Unit: "muffins"}); s != "12 muffins" {
-		t.Error(s)
+	for want, y := range map[string]Yield{"12 muffins": {Low: 12, Unit: "muffins"}, "12500-20000 ml": {Low: 12500, High: 20000, Unit: "ml"}, "1.33 servings": {Low: 4. / 3}} {
+		if s := yieldText(y); s != want {
+			t.Errorf("%s, want %s", s, want)
+		}
 	}
 }
 

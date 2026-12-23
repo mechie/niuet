@@ -1,11 +1,14 @@
 package cooking
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mechie/butaca/kit/mcp"
@@ -136,7 +139,7 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 		{
 			Name: "edit_recipe", Title: "Change a recipe",
 			Description: "Change a recipe. Give only what changes: the rest stays. A change to its text saves a new version, and the old one is kept. " +
-				"Lists (ingredients, steps, tags) are replaced whole, so read the recipe first and send them complete.",
+				"Lists (ingredients, steps, tags) and the dish are replaced whole, so read the recipe first and send them complete.",
 			InputSchema: mcp.Schema(with(map[string]any{
 				"recipe":  id,
 				"version": num("The version you read and are changing. Needed for a change to the text; refused if someone has saved another since."),
@@ -356,6 +359,11 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 	if err := mcp.DecodeArgs(raw, &in); err != nil {
 		return "", err
 	}
+	for _, s := range in.Status {
+		if !slices.Contains(Statuses(), s) {
+			return "", invalid("status", "error.choice")
+		}
+	}
 	q := Query{Text: in.Text, With: in.With, Without: in.Without, Tags: in.Tags, Status: in.Status}
 	var err error
 	if in.MinStars != 0 {
@@ -442,7 +450,7 @@ func (t *tools) text(r Recipe) string {
 	}
 	b.WriteString("\n")
 	for _, f := range []struct{ name, value string }{
-		{"Makes", yieldText(v.Yield)}, {"Time", timeText(v.Content)}, {"Tags", tagNames(r.Tags)}, {"Source", r.Source},
+		{"Makes", yieldText(v.Yield)}, {"Time", timeText(v.Content)}, {"Tags", tagsText(r.Tags)}, {"Dish", dishText(r.Dish)}, {"Source", r.Source},
 	} {
 		if f.value != "" {
 			fmt.Fprintf(&b, "%s: %s\n", f.name, f.value)
@@ -455,7 +463,7 @@ func (t *tools) text(r Recipe) string {
 	for _, g := range v.Ingredients {
 		if g.Section != section {
 			section = g.Section
-			b.WriteString(section + ":\n")
+			b.WriteString(cmp.Or(section, "Not in a group") + ":\n")
 		}
 		b.WriteString("- " + ingredientText(g) + "\n")
 	}
@@ -483,6 +491,26 @@ func (t *tools) text(r Recipe) string {
 	return b.String()
 }
 
+// tagsText and dishText have all that a change to either has to say.
+func tagsText(tags []Tag) string {
+	all := make([]string, len(tags))
+	for i, t := range tags {
+		all[i] = t.Name + " (" + t.Kind + ")"
+	}
+	return strings.Join(all, ", ")
+}
+
+func dishText(d Dish) string {
+	if d.Vessel == "" {
+		return ""
+	}
+	s := fmt.Sprintf("vessel %s, food %s, colour %s", d.Vessel, d.Food, d.Colour)
+	if len(d.Toppings) > 0 {
+		s += ", toppings " + strings.Join(d.Toppings, " and ")
+	}
+	return s
+}
+
 // comma is a name after a comma, if there's one.
 func comma(who string) string {
 	if who == "" {
@@ -495,9 +523,10 @@ func yieldText(y Yield) string {
 	if y.Low == 0 {
 		return ""
 	}
-	n := fmt.Sprintf("%.4g", y.Low)
+	show := func(n float64) string { return strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64) }
+	n := show(y.Low)
 	if y.High > 0 {
-		n += fmt.Sprintf("-%.4g", y.High)
+		n += "-" + show(y.High)
 	}
 	if y.Unit == "" {
 		return n + " servings"
@@ -839,7 +868,7 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		Recipe  int64
 		Version int
 		Date    string
-		Stars   float64
+		Stars   *float64
 		Others  []struct {
 			Person string
 			Stars  float64
@@ -868,8 +897,8 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		}
 		l.By = append(l.By, u.ID)
 	}
-	if in.Stars != 0 {
-		s, err := FromStars(in.Stars)
+	if in.Stars != nil {
+		s, err := FromStars(*in.Stars)
 		if err != nil {
 			return "", err
 		}
@@ -1068,20 +1097,40 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 
 // text says a change in a few words: "gochujang: always to sometimes".
 func (d Changed) text() string {
-	what := map[string]string{
-		"": "as it was", "stock.out": "out right now", "stock.back": "there again",
-		"stock.edit": "changed", "taste.edit": "changed", "equipment.edit": "changed", "house_note.edit": "changed",
-		"stock.remove": "removed", "taste.remove": "removed", "equipment.remove": "removed", "house_note.remove": "removed",
-		"stock.add": "added", "taste.add": "added", "equipment.add": "added", "house_note.add": "added",
-	}[d.Kind]
+	var parts []string
+	switch _, did, _ := strings.Cut(d.Kind, "."); did {
+	case "":
+		parts = append(parts, "as it was")
+	case "add":
+		parts = append(parts, "added")
+	case "remove":
+		parts = append(parts, "removed")
+	case "edit":
+		if d.From == "" {
+			parts = append(parts, "changed")
+		}
+	}
+	if d.Was != "" {
+		parts = append(parts, fmt.Sprintf("once %q", d.Was))
+	}
 	switch {
 	case d.From != "":
-		what = d.From + " to " + d.To
+		parts = append(parts, d.From+" to "+d.To)
 	case d.To != "":
-		what += ", " + d.To
+		parts = append(parts, d.To)
 	}
+	switch {
+	case d.Kind == "stock.out" || d.Out:
+		parts = append(parts, "out right now")
+	case d.Kind == "stock.back":
+		parts = append(parts, "there again")
+	}
+	what := strings.Join(parts, ", ")
 	if len(d.Like) > 0 {
 		what += " (there's also " + strings.Join(d.Like, " and ") + ")"
+	}
+	if d.Who != "" {
+		return d.Name + " (" + d.Who + "): " + what
 	}
 	return d.Name + ": " + what
 }
