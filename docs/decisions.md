@@ -240,8 +240,9 @@ saved, an assistant can pick it, and it follows the design in light and
 dark. Left out: artwork from an assistant, and drawings picked at random.
 
 ### Photos are made small, and lose where they were taken (2026-12-22)
-A photo is of a recipe or of one cook of it, and the first a recipe gets
-replaces its drawing until someone picks another, or the drawing.
+A photo is of a recipe, of one cook of it, or of a note. The first a
+recipe gets replaces its drawing until someone picks another, or the
+drawing.
 - **Two JPEGs are kept**, 1600 pixels on the long side and a square of
   400, encoded again whatever came in. That drops the location a phone
   writes in them, and years of photos stay a small backup. The original
@@ -262,8 +263,8 @@ replaces its drawing until someone picks another, or the drawing.
 - **Shared from the gallery, the app asks what it's of**, the latest cooks
   first. Only Android offers an installed web app for that; on an iPhone the
   way is the button on the recipe.
-- **The table is the section's**, so that its photos point at its recipes
-  and cooks and undo knows what depends on what; `internal/photos` only
+- **The table is the section's**, so that its photos point at its own rows
+  and undo knows what depends on what; `internal/photos` only
   deals in files.
 
 ### The export is for people first (2026-12-22)

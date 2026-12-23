@@ -34,7 +34,7 @@ func (sd *seeder) pin(by house.User, note int64, caption string, files ...photos
 		_, sd.err = sd.notes.AddPhotos(sd.ctx, house.By{User: by.ID}, note, files)
 	}
 	if sd.err == nil {
-		_, sd.err = sd.notes.Caption(sd.ctx, house.By{User: by.ID}, note, 1, caption)
+		_, sd.err = sd.notes.Caption(sd.ctx, house.By{User: by.ID}, note, 1, "", caption)
 	}
 }
 

@@ -49,7 +49,7 @@ func TestPhotos(t *testing.T) {
 	b.Get(page).Has("Changed a photo of Paint", `alt="The tin"`, `value="The tin"`)
 	b.Post(page, url.Values{"was": {""}, "caption": {""}}).To(at) // opened before that, and saved as it was
 	b.Get(page).Has(`alt="The tin"`, `name="was" value="The tin"`)
-	if action, err := s.Caption(t.Context(), alex, id, 2, "The tin"); action != 0 || err != nil {
+	if action, err := s.Caption(t.Context(), alex, id, 2, "", "The tin"); action != 0 || err != nil {
 		t.Errorf("the same caption: %d, %v", action, err)
 	}
 
@@ -91,6 +91,8 @@ func TestPhotos(t *testing.T) {
 	b.Get("/notes/9/photos/2").OK(404)
 	b.Post(noteURL(other)+"/photos/2", url.Values{"remove": {"1"}}).OK(404)
 	b.Post(noteURL(other)+"/photos/2", url.Values{"caption": {"Mine"}}).OK(404)
+	b.Post(noteURL(other)+"/photos/2", url.Values{"was": {"x"}, "caption": {"x"}}).OK(404)
+	b.Post(page, url.Values{"was": {""}, "caption": {"The lid"}}).OK(409) // it's "The tin" by now
 
 	b.Post(page, url.Values{"remove": {"1"}}).To(at)
 	b.Get(at).Has("Removed a photo of Paint", first.Thumb()).Lacks(second.Thumb())

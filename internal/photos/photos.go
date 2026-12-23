@@ -1,7 +1,7 @@
 // Package photos keeps the pictures people add, for whichever section
 // they are added in: small JPEGs in a folder, under names that say
-// nothing. Which recipe or cook one is of, and what is said about it, is
-// in that section's tables.
+// nothing. What one is of, and what is said about it, is in that section's
+// tables.
 package photos
 
 import (
