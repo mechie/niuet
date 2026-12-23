@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
@@ -49,6 +50,10 @@ func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
 		return nil, err
 	}
 
+	// One left blank asks for nothing.
+	blank := func(w string) bool { return len(words.Of(w)) == 0 }
+	q.With, q.Without = slices.DeleteFunc(slices.Clone(q.With), blank), slices.DeleteFunc(slices.Clone(q.Without), blank)
+	q.Tags = slices.DeleteFunc(slices.Clone(q.Tags), func(w string) bool { return strings.TrimSpace(w) == "" })
 	has := func(in [][]string, what string) bool {
 		return slices.ContainsFunc(in, func(name []string) bool { return words.Named(what, name) })
 	}
@@ -62,7 +67,7 @@ func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
 		if slices.ContainsFunc(q.With, func(w string) bool { return !has(f.ingredients, w) }) ||
 			slices.ContainsFunc(q.Without, func(w string) bool { return has(f.required, w) }) ||
 			slices.ContainsFunc(q.Tags, func(w string) bool {
-				return !slices.ContainsFunc(f.Tags, func(t Tag) bool { return words.Fold(t.Name) == words.Fold(w) })
+				return !slices.ContainsFunc(f.Tags, func(t Tag) bool { return words.Key(t.Name) == words.Key(w) })
 			}) {
 			continue
 		}

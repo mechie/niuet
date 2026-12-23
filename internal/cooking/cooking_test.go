@@ -336,7 +336,10 @@ func TestVersions(t *testing.T) {
 	if out, err := s.Restore(ctx, alex, id, 4); err != nil || out != (Saved{0, id, 4}) {
 		t.Errorf("restoring the current one: %+v, %v", out, err)
 	}
-	for _, bad := range [][2]int64{{id, 9}, {99, 1}} {
+	if out, err := s.Restore(ctx, sam, id, 1); err != nil || out != (Saved{0, id, 4}) {
+		t.Errorf("restoring the same one again: %+v, %v", out, err)
+	}
+	for _, bad := range [][2]int64{{id, 9}, {id, 0}, {99, 1}} {
 		if _, err := s.Restore(ctx, alex, bad[0], int(bad[1])); err != house.ErrNotFound {
 			t.Errorf("restore %v: %v", bad, err)
 		}
@@ -761,6 +764,7 @@ func TestFind(t *testing.T) {
 		"with":                 {Query{With: []string{"onion"}}, []int64{curry, omelette}},
 		"with both":            {Query{With: []string{"onion", "egg"}}, []int64{omelette}},
 		"without":              {Query{Without: []string{"chickpea"}}, []int64{omelette}},
+		"without nothing":      {Query{With: []string{""}, Without: []string{" ", "🍋"}, Tags: []string{""}}, []int64{curry, omelette}},
 		"without an optional":  {Query{Without: []string{"onion"}}, []int64{omelette}},
 		"tagged":               {Query{Tags: []string{"DINNER", "indian"}}, []int64{curry}},
 		"tagged once":          {Query{Tags: []string{"Indian"}}, []int64{curry}},
@@ -785,5 +789,23 @@ func TestFind(t *testing.T) {
 	fresh := add(t, s, Details{Title: "Toast"}, Content{})
 	if got, _ := s.Find(ctx, Query{NotSince: "2020"}); len(got) != 1 || got[0].ID != fresh {
 		t.Errorf("%v", fmt.Sprint(got))
+	}
+}
+
+// Titles without letters are told apart as they're written, and a date is
+// kept as it was read.
+func TestTitlesWithoutWords(t *testing.T) {
+	s := newStore(t)
+	lemon := add(t, s, Details{Title: "🍋", Status: Queued}, Content{})
+	add(t, s, Details{Title: "🍊"}, Content{})
+	var dup *DuplicateError
+	if _, err := s.Add(t.Context(), alex, Details{Title: "🍋", Status: Queued}, Content{}, false); !errors.As(err, &dup) || !slices.Equal(dup.Like, []Named{{lemon, "🍋"}}) {
+		t.Errorf("a second lemon: %v", err)
+	}
+	if _, _, err := s.LogCook(t.Context(), alex, lemon, CookLog{On: " 2024 "}); err != nil {
+		t.Error(err)
+	}
+	if r := recipe(t, s, lemon, 0); len(r.Cooks) != 1 || r.Cooks[0].On != "2024" {
+		t.Errorf("%+v", r.Cooks)
 	}
 }
