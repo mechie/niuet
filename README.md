@@ -15,8 +15,9 @@ a little nest.
   and a note keeps its earlier versions.
 - **Assistants**: each person connects their own Claude, which can do most
   of what the app does and knows the kitchen before it suggests dinner.
-- **Everything can be undone**, by anyone in the house, and exported to
-  read without the app.
+- **Whatever is changed can be undone**, by anyone in the house, unless
+  something since depends on it, and everything exported to read without
+  the app.
 - In English and Catalan, in light and dark, installed on a phone like an
   app.
 
