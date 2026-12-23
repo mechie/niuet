@@ -2,7 +2,7 @@
 -- pictures are files, in the photos folder (internal/photos).
 
 CREATE TABLE notes_photos (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     note_id    INTEGER NOT NULL REFERENCES notes_notes(id),
     file       TEXT NOT NULL UNIQUE CHECK (file <> ''), -- its name in the folder
     width      INTEGER NOT NULL CHECK (width > 0),

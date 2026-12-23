@@ -155,6 +155,10 @@ func (s *pages) photoSave(w http.ResponseWriter, r *http.Request) {
 		s.did(w, r, action, err, noteURL(id))
 		return
 	}
-	action, err := s.Caption(r.Context(), s.By(r), id, of, r.PostForm.Get("caption"))
+	var action int64
+	var err error
+	if caption := r.PostForm.Get("caption"); caption != r.PostForm.Get("was") { // or it would undo what someone else wrote meanwhile
+		action, err = s.Caption(r.Context(), s.By(r), id, of, caption)
+	}
 	s.did(w, r, action, err, noteURL(id))
 }

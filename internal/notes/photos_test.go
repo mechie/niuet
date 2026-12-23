@@ -47,6 +47,8 @@ func TestPhotos(t *testing.T) {
 	b.Get(page).OK(200).Has(second.URL(), `width="40" height="30"`, "1 Mar 2026", `href="`+at+`"`)
 	b.Post(page, url.Values{"caption": {" The  tin "}}).To(at)
 	b.Get(page).Has("Changed a photo of Paint", `alt="The tin"`, `value="The tin"`)
+	b.Post(page, url.Values{"was": {""}, "caption": {""}}).To(at) // opened before that, and saved as it was
+	b.Get(page).Has(`alt="The tin"`, `name="was" value="The tin"`)
 	if action, err := s.Caption(t.Context(), alex, id, 2, "The tin"); action != 0 || err != nil {
 		t.Errorf("the same caption: %d, %v", action, err)
 	}
