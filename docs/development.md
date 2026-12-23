@@ -73,7 +73,7 @@ in `internal/db/audit.go` (a test checks).
 | `internal/backup` | the nightly snapshot, and the copy of the photos |
 | `internal/demo`, `cmd/niuet-demo` | the invented house `make demo` and the browser tests run on |
 | `e2e` | drives the app in Chrome: flows, and a tour of every page that checks its layout and accessibility |
-| `internal/health` | what `/healthz` checks beyond the database: backups' age, free disk |
+| `internal/health` | what `/healthz` checks beyond the database: backups' age, photos not backed up, free disk |
 
 ## Pages
 

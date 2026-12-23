@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -39,6 +40,9 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
+	}
+	if err := tempIn(cfg.DataDir); err != nil {
+		return err
 	}
 	d, err := db.Open(ctx, cfg.dbPath())
 	if err != nil {
@@ -106,12 +110,31 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	return errors.Join(errs...)
 }
 
+// tempIn has temporary files go to a folder in dir, unless TMPDIR says
+// where: what's being uploaded goes to one, and a container's /tmp is in
+// memory, counted with the app's. Those an earlier run left are deleted.
+func tempIn(dir string) error {
+	if os.Getenv("TMPDIR") != "" {
+		return nil
+	}
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.RemoveAll(tmp); err != nil {
+		return err
+	}
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		return err
+	}
+	return os.Setenv("TMPDIR", tmp)
+}
+
 // healthChecks are what /healthz looks at beyond the database: the
 // snapshot job only logs its failures, and a full disk fails it too.
 func healthChecks(cfg config, log *slog.Logger) *health.Checker {
 	c := &health.Checker{Log: log}
 	if cfg.HealthBackupAge > 0 {
-		c.Checks = append(c.Checks, health.Backups(cfg.BackupDir, cfg.HealthBackupAge, time.Now()))
+		started := time.Now()
+		c.Checks = append(c.Checks, health.Backups(cfg.BackupDir, cfg.HealthBackupAge, started),
+			health.Photos(backup.PhotosIn(cfg.BackupDir), cfg.photosDir(), cfg.HealthBackupAge, started))
 	}
 	if cfg.HealthMinFree > 0 {
 		c.Checks = append(c.Checks, health.Disk(cfg.dbPath(), cfg.HealthMinFree, cfg.DataDir, cfg.BackupDir))

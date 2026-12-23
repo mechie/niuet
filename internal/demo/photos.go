@@ -22,7 +22,7 @@ func (sd *seeder) photo(w, h int, food ...color.RGBA) photos.File {
 	if sd.err = jpeg.Encode(&b, plate(w, h, food), nil); sd.err != nil {
 		return photos.File{}
 	}
-	f, err := sd.files.Save(b.Bytes())
+	f, err := sd.files.Save(&b)
 	sd.err = err
 	return f
 }

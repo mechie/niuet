@@ -72,7 +72,7 @@ capabilities, and writes only to its volumes. Logs are rotated.
 - Only people add them, never an assistant, which gets links to their
   pages. What's kept is always encoded again, so nothing else in the file
   survives, where it was taken included.
-- They're decoded in Go, one at a time, after checking from the header
+- They're read and decoded in Go, one at a time, after checking from the header
   that they fit in the container's memory.
 
 ## Logs

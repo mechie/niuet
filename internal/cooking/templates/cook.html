@@ -20,6 +20,7 @@
   <div class="photos">
     {{with $d.Photos}}{{template "photos" dict "Photos" . "Of" $d.Recipe}}{{end}}
     <div class="shots" id="picked"></div>
+    {{if $d.Repick}}<p class="error" role="alert">{{t "cooking.repick"}}</p>{{end}}
     {{template "pick" false}}
   </div>
   <label class="field">{{t "cooking.did_change"}}<textarea name="changes" rows="2">{{$d.Log.Changes}}</textarea></label>

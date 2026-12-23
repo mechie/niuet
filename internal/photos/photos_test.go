@@ -2,8 +2,10 @@ package photos
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/draw"
@@ -14,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 var (
@@ -104,7 +107,7 @@ func TestSave(t *testing.T) {
 		"on its side, little": {exif(jpg(t, corner(3200, 2000)), binary.LittleEndian, 6), 1000, 1600, 400},
 	} {
 		s := &Files{Dir: filepath.Join(t.TempDir(), "photos")}
-		f, err := s.Save(c.body)
+		f, err := s.Save(bytes.NewReader(c.body))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -207,6 +210,26 @@ func TestSaveSeeThrough(t *testing.T) {
 	}
 }
 
+// adam7 is a see-through PNG whose rows come in seven passes, which
+// image/png reads and doesn't write.
+func adam7(w, h int) []byte {
+	chunk := func(b []byte, kind string, data []byte) []byte {
+		b = binary.BigEndian.AppendUint32(b, uint32(len(data)))
+		sum := crc32.ChecksumIEEE(append([]byte(kind), data...))
+		return binary.BigEndian.AppendUint32(append(append(b, kind...), data...), sum)
+	}
+	var rows bytes.Buffer
+	z := zlib.NewWriter(&rows)
+	for _, p := range [][4]int{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}} {
+		across, down := (w-p[0]+p[2]-1)/p[2], (h-p[1]+p[3]-1)/p[3]
+		z.Write(make([]byte, (1+4*across)*down))
+	}
+	z.Close()
+	head := binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, uint32(w)), uint32(h))
+	b := chunk([]byte("\x89PNG\r\n\x1a\n"), "IHDR", append(head, 8, 6, 0, 0, 1))
+	return chunk(chunk(b, "IDAT", rows.Bytes()), "IEND", nil)
+}
+
 // header is the start of a JPEG that says it's w×h, with these samplings.
 func header(marker byte, w, h int, sampling ...byte) []byte {
 	b := []byte{0xff, 0xd8, 0xff, marker, 0, byte(8 + 3*len(sampling)), 8, byte(h >> 8), byte(h), byte(w >> 8), byte(w), byte(len(sampling))}
@@ -214,6 +237,13 @@ func header(marker byte, w, h int, sampling ...byte) []byte {
 		b = append(b, byte(i+1), s, 0)
 	}
 	return append(b, 0xff, 0xda, 0, 2)
+}
+
+func TestSaveInterlaced(t *testing.T) {
+	t.Parallel()
+	if img, err := load(adam7(1000, 900)); err != nil || img.Rect.Size() != image.Pt(1000, 900) {
+		t.Error(err)
+	}
 }
 
 func TestRefuses(t *testing.T) {
@@ -228,12 +258,13 @@ func TestRefuses(t *testing.T) {
 		"text":              {[]byte("a recipe"), ErrImage},
 		"HEIC":              {[]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"), ErrImage},
 		"GIF":               {[]byte("GIF89a\x01\x00\x01\x00\x80\x00\x00"), ErrImage},
+		"interlaced":        {adam7(3500, 3500), ErrTooBig},
 		"cut short":         {whole[:len(whole)/3], ErrImage},
 		"50 megapixels":     {header(0xc0, 8200, 6100, 0x22, 0x11, 0x11), ErrTooBig},
 		"very long":         {header(0xc0, 40000, 10, 0x11), ErrTooBig},
 		"large progressive": {header(0xc2, 4000, 3000, 0x22, 0x11, 0x11), ErrTooBig},
 	} {
-		if _, err := s.Save(c.body); !errors.Is(err, c.want) {
+		if _, err := s.Save(bytes.NewReader(c.body)); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
@@ -269,7 +300,7 @@ func TestBytesPerPixel(t *testing.T) {
 func TestServe(t *testing.T) {
 	t.Parallel()
 	s := &Files{Dir: filepath.Join(t.TempDir(), "photos")}
-	f, err := s.Save(jpg(t, corner(30, 20)))
+	f, err := s.Save(bytes.NewReader(jpg(t, corner(30, 20))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +339,7 @@ func TestCopy(t *testing.T) {
 	if _, err := os.Stat(to); err == nil {
 		t.Error("made a folder for no photos")
 	}
-	f, err := s.Save(jpg(t, corner(30, 20)))
+	f, err := s.Save(bytes.NewReader(jpg(t, corner(30, 20))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,4 +356,72 @@ func TestCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	copied(1)
+}
+
+// A copy that was cut short, as a full disk or a power cut leaves one, is
+// made again. Going the other way, it doesn't replace the whole one.
+func TestCopyCutShort(t *testing.T) {
+	t.Parallel()
+	from, to := t.TempDir(), t.TempDir()
+	const name = "abcdefghijklmnopqrstuvwxyz.jpg"
+	write := func(dir, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(from, "whole")
+	write(to, "wh")
+	if n, err := Copy(from, to); n != 0 || err != nil {
+		t.Errorf("the cut one went over the whole one: %d, %v", n, err)
+	}
+	if n, err := Copy(to, from); n != 1 || err != nil {
+		t.Errorf("copied %d: %v", n, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(to, name)); string(got) != "whole" {
+		t.Errorf("the copy is %q", got)
+	}
+}
+
+func TestUncopied(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s, to := &Files{Dir: filepath.Join(dir, "photos")}, filepath.Join(dir, "backup")
+	now := time.Now()
+	left := func(before time.Time, want int) {
+		t.Helper()
+		if n, err := Uncopied(to, s.Dir, before); n != want || err != nil {
+			t.Errorf("%d (%v), want %d", n, err, want)
+		}
+	}
+	left(now, 0) // there's no folder yet
+	if _, err := s.Save(bytes.NewReader(jpg(t, corner(30, 20)))); err != nil {
+		t.Fatal(err)
+	}
+	left(now.Add(-time.Hour), 0) // they're newer
+	left(now.Add(time.Hour), 2)
+	if _, err := Copy(to, s.Dir); err != nil {
+		t.Fatal(err)
+	}
+	left(now.Add(time.Hour), 0)
+}
+
+// What's being written has a name nothing serves or copies, and a picture
+// that couldn't be written leaves nothing.
+func TestPut(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const name = "abcdefghijklmnopqrstuvwxyz.jpg"
+	if names.MatchString(name + ".tmp") {
+		t.Error("one being written looks like a picture")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, name, "in the way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := put(dir, name, []byte("x")); err == nil {
+		t.Error("wrote over a folder")
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 1 {
+		t.Errorf("left %v", files)
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 // A Check is one thing /healthz looks at.
@@ -145,6 +146,23 @@ func Backups(dir string, maxAge time.Duration, started time.Time) Check {
 			return fmt.Errorf("newest snapshot, %s, is %s old", snaps[0].Path, age.Round(time.Minute))
 		}
 		return nil
+	}}
+}
+
+// Photos fails when photos that are older than maxAge aren't in the
+// backup folder's yet, once the process has run for BackupGrace: the
+// snapshot job copies them after each snapshot, and only logs it when it
+// can't.
+func Photos(backup, dir string, maxAge time.Duration, started time.Time) Check {
+	return Check{Name: "photo backups", Run: func(_ context.Context, now time.Time) error {
+		if now.Sub(started) < BackupGrace {
+			return nil
+		}
+		n, err := photos.Uncopied(backup, dir, now.Add(-maxAge))
+		if err == nil && n > 0 {
+			err = fmt.Errorf("%d photo files older than %s aren't in %s", n, maxAge, backup)
+		}
+		return err
 	}}
 }
 
