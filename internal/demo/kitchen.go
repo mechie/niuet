@@ -34,9 +34,9 @@ func (sd *seeder) kitchen() {
 	sd.update(sd.sam, cooking.SetStock{Name: "Chicken thighs", Note: new("in bags of 500 g")})
 	sd.update(sd.alex, cooking.SetStock{Name: "Tahini", Tier: "usually"})
 	sd.update(sd.alex,
-		cooking.SetEquipment{Name: "Pressure cooker", Note: new("6 litres; needs a cup of liquid")},
-		cooking.SetEquipment{Name: "Cast iron pan"},
-		cooking.SetEquipment{Name: "Stick blender"},
+		cooking.SetEquipment{Name: "Pressure cooker", Have: new(true), Note: new("6 litres; needs a cup of liquid")},
+		cooking.SetEquipment{Name: "Cast iron pan", Have: new(true)},
+		cooking.SetEquipment{Name: "Stick blender", Have: new(true)},
 		cooking.SetEquipment{Name: "Meat thermometer", Have: new(false), Note: new("say what it should look like")},
 		cooking.SetEquipment{Name: "Microwave", Have: new(false)},
 		cooking.SetHouseNote{Topic: "Batches", Text: "Cook for four on weekdays: two for dinner, two for lunch the next day."},

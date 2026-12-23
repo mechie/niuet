@@ -37,17 +37,17 @@ func TestStock(t *testing.T) {
 		SetStock{Name: " white  miso ", Tier: "always", Note: new("in the door")},
 		SetStock{Name: "Brown rice", Tier: "usually"},
 		SetStock{Name: "Anise", Tier: "sometimes", Category: &spices, Out: new(true)},
-		SetStock{Name: "miso", Rename: "Red miso", Tier: "sometimes"})
-	if k := kind(t, s); k != "kitchen.update Cumin, white miso, Brown rice, Anise, Red miso" {
+		SetStock{Name: "miso", Tier: "sometimes"})
+	if k := kind(t, s); k != "kitchen.update Cumin, white miso, Brown rice, Anise, miso" {
 		t.Error(k)
 	}
-	if last := did[4]; !reflect.DeepEqual(last, Changed{Kind: "stock.add", Name: "Red miso", To: "sometimes", Like: []string{"white miso"}}) || did[0].Like != nil {
+	if last := did[4]; !reflect.DeepEqual(last, Changed{Kind: "stock.add", Name: "miso", To: "sometimes", Like: []string{"white miso"}}) || did[0].Like != nil {
 		t.Errorf("%+v", did)
 	}
 	want := []StockItem{
 		{Name: "white miso", Tier: "always", Note: "in the door"},
 		{Name: "Brown rice", Tier: "usually"},
-		{Name: "Red miso", Tier: "sometimes"},
+		{Name: "miso", Tier: "sometimes"},
 		{Name: "Anise", Category: "Spices", Tier: "sometimes", Out: true},
 		{Name: "Cumin", Category: "Spices", Tier: "sometimes"},
 	}
@@ -92,7 +92,7 @@ func TestKitchenRefuses(t *testing.T) {
 	s := newStore(t)
 	update(t, s, SetStock{Name: "White miso", Tier: "always"}, SetStock{Name: "Rice", Tier: "always"},
 		SetTaste{Subject: "Olives", Strength: "never"}, SetTaste{Subject: "Anchovies", Strength: "avoid"},
-		SetEquipment{Name: "Wok"}, SetEquipment{Name: "Oven"},
+		SetEquipment{Name: "Wok", Have: new(true)}, SetEquipment{Name: "Oven", Have: new(true)},
 		SetHouseNote{Topic: "Lunch", Text: "Two boxes"}, SetHouseNote{Topic: "Batches", Text: "Six"})
 	was := kitchen(t, s)
 
@@ -102,7 +102,7 @@ func TestKitchenRefuses(t *testing.T) {
 	}{
 		{SetStock{Name: " ", Tier: "always"}, "name", "cooking.error.name"},
 		{SetStock{Name: "Tea", Tier: "never"}, "tier", "error.choice"},
-		{SetStock{Name: "Rice", Rename: "white MISO"}, "name", "cooking.error.taken"},
+		{SetStock{Name: "Rice", Rename: "white MÍSO"}, "name", "cooking.error.taken"},
 		{SetTaste{Strength: "never"}, "name", "cooking.error.name"},
 		{SetTaste{Subject: "Kale", Strength: "hates"}, "strength", "error.choice"},
 		{SetTaste{Subject: "Olives", Rename: "anchovies"}, "name", "cooking.error.taken"},
@@ -112,11 +112,6 @@ func TestKitchenRefuses(t *testing.T) {
 		{SetHouseNote{Topic: "Dinner", Text: " "}, "text", "cooking.error.note"},
 		{SetHouseNote{Topic: "Lunch", Rename: "batches"}, "name", "cooking.error.taken"},
 		{RemoveStock{}, "name", "cooking.error.name"},
-		{SetStock{Name: "Basmati", Rename: "rice", Tier: "always"}, "name", "cooking.error.taken"},
-		{SetStock{Name: "Basmati", Rename: "Ricé", Tier: "always"}, "name", "cooking.error.taken"},
-		{SetTaste{Subject: "Green ones", Rename: "Ólives", Strength: "avoid"}, "name", "cooking.error.taken"},
-		{SetEquipment{Name: "Big pan", Rename: "Wók"}, "name", "cooking.error.taken"},
-		{SetHouseNote{Topic: "Midday", Rename: "Lúnch", Text: "Three boxes"}, "name", "cooking.error.taken"},
 	} {
 		// What came before it goes too.
 		did, action, err := s.UpdateKitchen(t.Context(), alex, SetStock{Name: "Tea", Tier: "always"}, tc.c)
@@ -136,6 +131,13 @@ func TestKitchenRefuses(t *testing.T) {
 		{SetTaste{User: 1, Subject: "olives"}, nil}, // the household's, not Alex's
 		{RemoveTaste{Subject: "Kale"}, nil},
 		{RemoveEquipment{"small wok"}, []string{"Wok"}},
+		// A misspelt name doesn't become a second one.
+		{SetEquipment{Name: "Wokk", Note: new("dented")}, nil},
+		{SetEquipment{Name: "big wok"}, []string{"Wok"}},
+		{SetEquipment{Name: "Wokk", Rename: "Big wok", Have: new(true)}, nil},
+		{SetStock{Name: "Basmati", Rename: "Brown rice", Tier: "always"}, nil},
+		{SetTaste{Subject: "Green ones", Rename: "Green olives", Strength: "avoid"}, nil},
+		{SetHouseNote{Topic: "Midday", Rename: "Dinner", Text: "Three boxes"}, nil},
 		{RemoveHouseNote{"lunches at work"}, []string{"Lunch"}},
 	} {
 		_, _, err := s.UpdateKitchen(t.Context(), alex, tc.c)
@@ -157,7 +159,7 @@ func TestKitchenNamesStayUnique(t *testing.T) {
 		{SetStock{Name: "🍋", Tier: "always"}, SetStock{Name: "🍋", Rename: "Lemons"}, SetStock{Name: "🍋", Tier: "always"}},
 		{SetTaste{Subject: "Creme", Strength: "never"}, SetTaste{Subject: "Creme", Rename: "Cream"}, SetTaste{Subject: "Crème", Strength: "loves"}},
 		{SetTaste{User: 1, Subject: "Creme", Strength: "never"}, SetTaste{User: 1, Subject: "Creme", Rename: "Cream"}, SetTaste{User: 1, Subject: "Crème", Strength: "loves"}},
-		{SetEquipment{Name: "Rapé"}, SetEquipment{Name: "Rapé", Rename: "Grater"}, SetEquipment{Name: "RAPE"}},
+		{SetEquipment{Name: "Rapé", Have: new(true)}, SetEquipment{Name: "Rapé", Rename: "Grater"}, SetEquipment{Name: "RAPE", Have: new(true)}},
 		{SetHouseNote{Topic: "Cafe", Text: "Black"}, SetHouseNote{Topic: "Cafe", Rename: "Coffee"}, SetHouseNote{Topic: "Café", Text: "White"}},
 	} {
 		s := newStore(t)
@@ -187,7 +189,7 @@ func TestKitchenReadsOneMoment(t *testing.T) {
 		for i := range 200 {
 			n := fmt.Sprint(i)
 			if _, _, err := s.UpdateKitchen(ctx, alex, SetTaste{Subject: "x", Strength: "loves", Note: &n}, SetStock{Name: "x", Tier: "always", Note: &n},
-				SetEquipment{Name: "x", Note: &n}, SetHouseNote{Topic: "x", Text: n}); err != nil {
+				SetEquipment{Name: "x", Have: new(true), Note: &n}, SetHouseNote{Topic: "x", Text: n}); err != nil {
 				done <- err
 				return
 			}
@@ -258,7 +260,7 @@ func TestEquipmentAndNotes(t *testing.T) {
 	s := newStore(t)
 	did, _ := update(t, s,
 		SetEquipment{Name: "Thermometer", Have: new(false), Note: new("say what to look for")},
-		SetEquipment{Name: "Wok"},
+		SetEquipment{Name: "Wok", Have: new(true)},
 		SetEquipment{Name: "Air fryer", Have: new(true)},
 		SetHouseNote{Topic: "Lunch", Text: "Two boxes\r\nof 500 ml "},
 		SetHouseNote{Topic: "Batches", Text: "Six portions"},
