@@ -165,7 +165,7 @@ dist:
 		dir=niuet_$(VERSION)_$$(echo $$p | tr / _); \
 		CGO_ENABLED=0 GOOS=$${p%/*} GOARCH=$${p#*/} go build -trimpath \
 			-ldflags='-s -w -X main.version=$(VERSION)' -o dist/$$dir/niuet ./cmd/niuet || exit 1; \
-		cp LICENSE README.md dist/$$dir/; \
+		cp LICENSE README.md dist/$$dir/ || exit 1; \
 		tar -C dist -czf dist/$$dir.tar.gz $$dir || exit 1; \
 	done
 	cd dist && sha256sum *.tar.gz > SHA256SUMS
