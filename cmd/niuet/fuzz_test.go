@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime/multipart"
@@ -14,10 +15,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/db/dbtest"
@@ -353,24 +356,41 @@ var calls = [][2]string{
 	{"undo_action", `{"action": 1}`},
 }
 
-// broke is what an error says that comes from the database or the code,
-// rather than from a check of what was asked.
-var broke = regexp.MustCompile(`(?i)sql|constraint|scan|database|context|runtime`)
-
-// broken is what of broke an error says, unless what was asked says it
-// too, and the error may only be repeating it.
-func broken(err error, args string) string {
-	var asked any
-	if json.Unmarshal([]byte(args), &asked) == nil {
-		args += fmt.Sprint(asked) // without its escapes
+// broken reports whether an error comes from the database or the code,
+// rather than from a check of what was asked. It goes by the kind of error:
+// what one says may repeat what was asked.
+func broken(err error) bool {
+	var inDB *sqlite3.Error
+	var code sqlite3.ErrorCode
+	var extended sqlite3.ExtendedErrorCode
+	var inGo runtime.Error
+	if errors.As(err, &inDB) || errors.As(err, &code) || errors.As(err, &extended) || errors.As(err, &inGo) {
+		return true
 	}
-	args = strings.ToLower(args)
-	for _, word := range broke.FindAllString(err.Error(), -1) {
-		if !strings.Contains(args, strings.ToLower(word)) {
-			return word
+	for _, e := range []error{sql.ErrNoRows, sql.ErrTxDone, sql.ErrConnDone, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, e) {
+			return true
 		}
 	}
-	return ""
+	return strings.HasPrefix(err.Error(), "sql: Scan error on column index") // has no kind of its own
+}
+
+func TestBroken(t *testing.T) {
+	d := dbtest.Migrated(t)
+	_, constraint := d.ExecContext(t.Context(), `INSERT INTO users (id, id) VALUES (1)`)
+	var n int
+	scan := d.QueryRowContext(t.Context(), `SELECT 'x'`).Scan(&n)
+	none := d.QueryRowContext(t.Context(), `SELECT 1 WHERE 0`).Scan(&n)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, err := range []error{constraint, scan, none, gone.Err()} {
+		if err == nil || !broken(err) || !broken(fmt.Errorf("saving: %w", err)) && err != scan {
+			t.Errorf("%v isn't taken for broken", err)
+		}
+	}
+	if err := fmt.Errorf("nobody here is %q", "\runtime sql"); broken(err) {
+		t.Errorf("%v is taken for broken", err)
+	}
 }
 
 // FuzzTools calls an assistant's tools with anything. A call that's
@@ -383,7 +403,7 @@ func FuzzTools(f *testing.F) {
 		f.Add(c[0], c[1])
 		seeded[c[0]] = true
 	}
-	f.Add("log_cook", `{"recipe": 2, "by": ["conte\u0078t"]}`)
+	f.Add("log_cook", `{"recipe": 2, "by": ["\u000duntime"]}`)
 	caller := web.Caller{By: house.By{User: 1, Grant: 1}, Name: "Alex", URL: "https://niuet.example.ts.net"}
 	app, err := web.New(web.Config{House: &house.House{}, Photos: &photos.Files{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
@@ -411,8 +431,8 @@ func FuzzTools(f *testing.F) {
 				r.discard()
 				t.Fatalf("%s %s: %v, but %s are now %s", name, args, err, before, after)
 			}
-			if word := broken(err, args); word != "" {
-				t.Fatalf("%s %s: %v (%s)", name, args, err, word)
+			if broken(err) {
+				t.Fatalf("%s %s: %v", name, args, err)
 			}
 			return
 		}
