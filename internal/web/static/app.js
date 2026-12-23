@@ -438,7 +438,6 @@
     fetch: function (url, how) { return fetch(url, how); }, now: function () { return Date.now(); },
   }));
   var there = true; // whether there's signal, as far as is known
-  var lost = 0; // the last look asked for when something couldn't be sent
   var showWaiting = function () {
     each(document.querySelectorAll("form[data-tick]"), function (f) {
       var said = waiting.last(f.getAttribute("action")), b = f.querySelector("button");
@@ -461,7 +460,6 @@
     after = then || after;
     return waiting.send().then(function (all) {
       if (all) return look();
-      lost = asked;
       signal(false);
     });
   };
@@ -480,7 +478,7 @@
       if (pressed || was !== waiting.sent || place < shown) return;
       shown = place;
       draw(text, kept.dataset.swap);
-      signal(place > lost); // or that was before there was none
+      showWaiting(); // there's signal once nothing waits, not before
       if (after) after();
       after = null;
     }).catch(function () {
