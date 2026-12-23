@@ -86,7 +86,10 @@ func serveDemo(ctx context.Context, addr, login string) error {
 	app := exec.CommandContext(ctx, bin, "serve") // #nosec G204 -- the app just built
 	app.Env = []string{
 		"NIUET_ADDR=unix:" + sock, "NIUET_DATA_DIR=" + dir, "NIUET_BACKUP_DIR=" + filepath.Join(dir, "backups"),
-		"NIUET_ALLOWED_LOGINS=" + login, "NIUET_LOG_LEVEL=warn", "TZ=" + os.Getenv("TZ"),
+		"NIUET_ALLOWED_LOGINS=" + login, "NIUET_LOG_LEVEL=warn",
+	}
+	if tz, ok := os.LookupEnv("TZ"); ok { // an empty one would be UTC, not this machine's
+		app.Env = append(app.Env, "TZ="+tz)
 	}
 	app.Stdout, app.Stderr = os.Stdout, os.Stderr
 	app.Cancel = func() error { return app.Process.Signal(syscall.SIGTERM) }

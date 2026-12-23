@@ -612,6 +612,7 @@ func (tr *tour) audit(s *session, path, fold string, within *string) {
 		return true;
 	})()`))
 	png = step(s, "full screenshot "+where, chromedp.FullScreenshot(100))
+	step(s, "put the tab bar back", chromedp.Evaluate[bool](`document.querySelector("nav.tabs")?.style.removeProperty("position"), true`))
 	if err := os.WriteFile(filepath.Join(dir, slug+".full.png"), png, 0o644); err != nil {
 		s.t.Fatal(err)
 	}

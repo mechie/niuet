@@ -18,6 +18,9 @@ sha256=175781202ddace36fc99c5f7ea3d610bb43a6e0bebe318ac61fd4480b0d3f693
 dir="${XDG_CACHE_HOME:-$HOME/.cache}/niuet-e2e"
 mkdir -p "$dir"
 cd "$dir"
+# One at a time: every checkout shares this folder.
+exec 9>lock
+flock 9
 
 bin="$dir/shell-$version/chrome-headless-shell-linux64/chrome-headless-shell"
 if [ ! -x "$bin" ]; then
@@ -28,13 +31,14 @@ if [ ! -x "$bin" ]; then
 		rm shell.zip
 		exit 1
 	fi
-	rm -rf shell-*
+	rm -rf shell-* unzipped
 	if command -v unzip >/dev/null; then
-		unzip -q shell.zip -d "shell-$version"
+		unzip -q shell.zip -d unzipped
 	else
-		python3 -I -m zipfile -e shell.zip "shell-$version"
-		chmod +x "$bin"
+		python3 -I -m zipfile -e shell.zip unzipped
+		chmod +x "unzipped/${bin#"$dir/shell-$version/"}"
 	fi
+	mv unzipped "shell-$version" # last: one cut short is fetched again
 	rm shell.zip
 fi
 
@@ -77,16 +81,17 @@ if [ -n "$missing" ]; then
 fi
 
 if [ -d "$libs" ]; then
-	cat >chrome <<EOF
+	cat >chrome.new <<EOF
 #!/bin/sh
 LD_LIBRARY_PATH="$libs\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" exec "$bin" "\$@"
 EOF
 else
-	cat >chrome <<EOF
+	cat >chrome.new <<EOF
 #!/bin/sh
 exec "$bin" "\$@"
 EOF
 fi
-chmod +x chrome
+chmod +x chrome.new
+mv chrome.new chrome
 "$dir/chrome" --version
 echo "ready: $dir/chrome (the e2e tests find it there; or set NIUET_E2E_CHROME)"

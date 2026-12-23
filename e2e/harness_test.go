@@ -295,12 +295,13 @@ func (b *syncBuffer) String() string {
 
 // session is one test's app and browser tab.
 type session struct {
-	t    *testing.T
-	ctx  context.Context
-	app  *app
-	c    config
-	base string
-	taps int // taps and clicks so far
+	t     *testing.T
+	ctx   context.Context
+	app   *app
+	c     config
+	login string
+	base  string
+	taps  int // taps and clicks so far
 
 	mu       sync.Mutex
 	problems []string // console errors, exceptions, CSP violations, error pages
@@ -356,7 +357,7 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	t.Helper()
 	ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
-	s := &session{t: t, ctx: ctx, app: a, c: c, base: a.proxy(t, login)}
+	s := &session{t: t, ctx: ctx, app: a, c: c, login: login, base: a.proxy(t, login)}
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 		if _, err := cdp.Call(ctx, tg, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
 			Width: c.width, Height: c.height, DeviceScaleFactor: 2.625, Mobile: true,
@@ -496,13 +497,16 @@ func (s *session) finish() {
 		dir = filepath.Join(os.TempDir(), "niuet-e2e-artifacts")
 	}
 	dir = filepath.Join(dir, strings.NewReplacer("/", "_", " ", "_").Replace(s.t.Name()))
+	if s.login != login {
+		dir = filepath.Join(dir, s.login)
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		s.t.Logf("artifacts: %v", err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, stepTimeout)
 	defer cancel()
-	if png, err := chromedp.Run(ctx, chromedp.FullScreenshot(90)); err == nil {
+	if png, err := chromedp.Run(ctx, chromedp.FullScreenshot(100)); err == nil {
 		os.WriteFile(filepath.Join(dir, "screenshot.png"), png, 0o644)
 	}
 	if html, err := chromedp.Run(ctx, chromedp.OuterHTML(chromedp.CSS("html"))); err == nil {
