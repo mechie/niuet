@@ -94,16 +94,15 @@ func (s *Store) Import(ctx context.Context, file io.Reader, check bool) (Importe
 	var out Imported
 	out.Action, err = s.House.Do(ctx, house.By{}, "cooking.import", "", func(a *house.Act) error {
 		im := &importer{Act: a, users: users, now: s.House.Today()}
-		for i, raw := range in.Recipes {
+		out.Recipes = make([]ImportedRecipe, len(in.Recipes))
+		for _, i := range numberedFirst(in.Recipes) {
 			im.in = fmt.Sprintf("recipe %d", i+1)
-			r, err := im.recipe(ctx, raw)
-			if err != nil {
+			if out.Recipes[i], err = im.recipe(ctx, in.Recipes[i]); err != nil {
 				return &ImportError{im.in, err}
 			}
-			out.Recipes = append(out.Recipes, r)
 		}
 		if out.Kitchen, err = im.kitchen(ctx, in.Kitchen); err != nil {
-			return &ImportError{"the kitchen", err}
+			return &ImportError{im.in, err}
 		}
 		a.Subject = out.subject()
 		if check {
@@ -119,6 +118,25 @@ func (s *Store) Import(ctx context.Context, file io.Reader, check bool) (Importe
 	}
 	return out, nil
 }
+
+// numberedFirst is the order to add recipes in: those without a number
+// would take one that a later one has.
+func numberedFirst(recipes []json.RawMessage) []int {
+	var with, without []int
+	for i, raw := range recipes {
+		var in struct{ Number int64 }
+		_ = json.Unmarshal(raw, &in) // recipe says what's wrong with it
+		if in.Number != 0 {
+			with = append(with, i)
+		} else {
+			without = append(without, i)
+		}
+	}
+	return append(with, without...)
+}
+
+// Changes says whether anything wasn't already so.
+func (i Imported) Changes() bool { return i.subject() != "" }
 
 // subject names the first thing and counts the rest.
 func (i Imported) subject() string {
@@ -330,13 +348,24 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 			return out, err
 		}
 	}
+	// They're shown in the order they're added, which is the oldest first.
+	type note struct {
+		in, text string
+		act      *house.Act
+	}
+	var notes []note
 	for i, n := range in.Notes {
 		im.in = fmt.Sprintf("%s, note %d", at, i+1)
 		act, err := im.as(n.On, n.By)
 		if err != nil {
 			return out, err
 		}
-		if err := insertNote(ctx, act, id, n.Text); err != nil {
+		notes = append(notes, note{im.in, n.Text, act})
+	}
+	slices.SortStableFunc(notes, func(a, b note) int { return a.act.At.Compare(b.act.At) })
+	for _, n := range notes {
+		im.in = n.in
+		if err := insertNote(ctx, n.act, id, n.text); err != nil {
 			return out, err
 		}
 	}
@@ -355,9 +384,13 @@ func (im *importer) as(on, by string) (*house.Act, error) {
 		a.By.User = u.ID
 	}
 	if on = strings.TrimSpace(on); on != "" {
+		date, err := fuzzy.Parse(on)
+		if err != nil || date.Precision() != fuzzy.Day {
+			return nil, fmt.Errorf("%q isn't a day, as 2026-03-09", on)
+		}
 		day, err := time.ParseInLocation("2006-01-02", on, im.now.Location())
 		if err != nil {
-			return nil, fmt.Errorf("%q isn't a day, as 2026-03-09", on)
+			return nil, err
 		}
 		if day.After(im.now) {
 			return nil, fmt.Errorf("%s hasn't come yet", on)
@@ -373,26 +406,49 @@ func (im *importer) kitchen(ctx context.Context, raw json.RawMessage) (did []Cha
 	if raw == nil {
 		return nil, nil
 	}
+	im.in = "the kitchen"
 	var in kitchenArgs
 	if err := decode(raw, &in); err != nil {
 		return nil, err
 	}
-	changes, err := in.changes(func(name string) (house.User, error) { return called(im.users, name) })
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range changes {
-		d, err := c.apply(ctx, im.Act)
-		var u *UnknownError
-		if errors.As(err, &u) {
-			return nil, errors.New(u.explain())
-		}
+	// One at a time, to say which is wrong.
+	one := func(kind string, i int, name string, in kitchenArgs) {
 		if err != nil {
-			return nil, err
+			return
 		}
-		did = append(did, d)
+		im.in = fmt.Sprintf("the kitchen, %s %d", kind, i+1)
+		if name = line(name); name != "" {
+			im.in += " (" + name + ")"
+		}
+		var changes []KitchenChange
+		if changes, err = in.changes(func(name string) (house.User, error) { return called(im.users, name) }); err != nil {
+			return
+		}
+		for _, c := range changes {
+			var d Changed
+			d, err = c.apply(ctx, im.Act)
+			if u := (*UnknownError)(nil); errors.As(err, &u) {
+				err = errors.New(u.explain())
+			}
+			if err != nil {
+				return
+			}
+			did = append(did, d)
+		}
 	}
-	return did, nil
+	for i, c := range in.Stock {
+		one("stock", i, c.Name, kitchenArgs{Stock: in.Stock[i : i+1]})
+	}
+	for i, c := range in.Tastes {
+		one("tastes", i, c.Subject, kitchenArgs{Tastes: in.Tastes[i : i+1]})
+	}
+	for i, c := range in.Equipment {
+		one("equipment", i, c.Name, kitchenArgs{Equipment: in.Equipment[i : i+1]})
+	}
+	for i, c := range in.HouseNotes {
+		one("house_notes", i, c.Topic, kitchenArgs{HouseNotes: in.HouseNotes[i : i+1]})
+	}
+	return did, err
 }
 
 // decode reads one JSON value, and nothing v doesn't have.
@@ -403,7 +459,8 @@ func decode(raw []byte, v any) error {
 	var bad *json.SyntaxError
 	switch {
 	case errors.As(err, &bad):
-		return fmt.Errorf("line %d isn't JSON: %w", 1+bytes.Count(raw[:min(int(bad.Offset), len(raw))], []byte("\n")), err)
+		before := raw[:min(max(int(bad.Offset)-1, 0), len(raw))] // the offset counts what's wrong too
+		return fmt.Errorf("line %d isn't JSON: %w", 1+bytes.Count(before, []byte("\n")), err)
 	case err != nil:
 		return err
 	}

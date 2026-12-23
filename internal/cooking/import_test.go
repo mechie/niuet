@@ -36,9 +36,9 @@ func TestImport(t *testing.T) {
 	file := string(m[1])
 	s := newStore(t)
 	const text = `R4 Lentil stew (keeper): 2 versions, 1 cook, 1 note
-Miso: added, always
-raw onion: added, avoid
-peanuts: added, never
+Miso: added, always, out right now
+raw onion (Sam): added, avoid
+peanuts (everyone): added, never
 Pressure cooker: added
 Blender: added
 Batches: added
@@ -153,6 +153,21 @@ func TestImportDefaults(t *testing.T) {
 	}
 }
 
+// A recipe without a number leaves those the others have to them, and
+// notes come oldest first.
+func TestImportOrder(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	did := importing(t, s, `{"recipes": [{"title": "Rice", "versions": [{}]}, {"title": "Beans", "number": 1, "versions": [{}],
+		"notes": [{"text": "b", "on": "2026-02-01"}, {"text": "a", "on": "2026-01-01"}]}]}`, false)
+	if len(did.Recipes) != 2 || did.Recipes[0].Named != (Named{2, "Rice"}) || did.Recipes[1].Named != (Named{1, "Beans"}) {
+		t.Errorf("%+v", did.Recipes)
+	}
+	if n := recipe(t, s, 1, 0).Notes; len(n) != 2 || n[0].Text != "a" || n[1].Text != "b" {
+		t.Errorf("notes: %+v", n)
+	}
+}
+
 // A number that was a recipe's stays its own.
 func TestImportNumberTaken(t *testing.T) {
 	t.Parallel()
@@ -176,13 +191,14 @@ func TestImportRefused(t *testing.T) {
 	add(t, s, Details{Title: "Tomato soup"}, Content{})
 	recipe := func(rest string) string { return `{"recipes": [{"title": "Rice", "versions": [{}]` + rest + `}]}` }
 	for file, want := range map[string]string{
-		"{\n\"recipes\": [\n}":    "the file: line 3 isn't JSON",
-		``:                        "the file: EOF",
-		`{}`:                      `the file: it has neither "recipes" nor a "kitchen"`,
-		`{"recipes": []} {}`:      "the file: there's something after the end",
-		`{"recipe": []}`:          `the file: json: unknown field "recipe"`,
-		`{"recipes": [{"a": 1}]}`: `recipe 1: json: unknown field "a"`,
-		`{"recipes": [{}]}`:       `recipe 1: it needs at least one of "versions"`,
+		"{\n\"recipes\": [\n}":      "the file: line 3 isn't JSON",
+		"{\n\"recipes\": \"a\nb\"}": "the file: line 2 isn't JSON",
+		``:                          "the file: EOF",
+		`{}`:                        `the file: it has neither "recipes" nor a "kitchen"`,
+		`{"recipes": []} {}`:        "the file: there's something after the end",
+		`{"recipe": []}`:            `the file: json: unknown field "recipe"`,
+		`{"recipes": [{"a": 1}]}`:   `recipe 1: json: unknown field "a"`,
+		`{"recipes": [{}]}`:         `recipe 1: it needs at least one of "versions"`,
 		`{"recipes": [{"title": " Rice ", "versions": []}]}`: `recipe 1 (Rice): it needs`,
 		`{"recipes": [{"versions": [{}]}]}`:                  `recipe 1: title: cooking.error.title`,
 
@@ -211,11 +227,14 @@ func TestImportRefused(t *testing.T) {
 		`{"recipes": [{"title": "Rice", "versions": [{}, {"tips": "a", "on": "2026-01-01"}]}]}`: `version 2: it's from before the last one`,
 		`{"recipes": [{"title": "Rice", "versions": [{}, {"tips": "a"}], "cooks": [{}]}]}`:      `cook 1: say in "version" which one they made, from 1 to 2`,
 
-		`{"kitchen": {"stoc": []}}`:                                                                            `the kitchen: json: unknown field "stoc"`,
-		`{"kitchen": {"stock": [{"name": "Tea"}]}}`:                                                            `the kitchen: "Tea" isn't on the list. To add it, say its tier or strength`,
-		`{"kitchen": {"stock": [{"name": "Tea", "tier": "daily"}]}}`:                                           `the kitchen: tier: error.choice`,
-		`{"kitchen": {"tastes": [{"person": "Kim", "subject": "onion"}]}}`:                                     `the kitchen: nobody here`,
-		recipe(`}], "kitchen": {"stock": [{"name": "Tea"}]}, "recipes": [{"title": "Beans", "versions": [{}]`): `the kitchen: "Tea"`,
+		`{"kitchen": {"stoc": []}}`:                 `the kitchen: json: unknown field "stoc"`,
+		`{"kitchen": {"stock": [{"name": "Tea"}]}}`: `the kitchen, stock 1 (Tea): "Tea" isn't on the list. To add it, say its tier or strength`,
+		`{"kitchen": {"stock": [{"name": "Miso", "tier": "always"}, {"name": "Tea", "tier": "daily"}]}}`:       `the kitchen, stock 2 (Tea): tier: error.choice`,
+		`{"kitchen": {"tastes": [{"person": "Kim", "subject": "onion"}]}}`:                                     `the kitchen, tastes 1 (onion): nobody here`,
+		`{"kitchen": {"equipment": [{"name": " ", "have": true}]}}`:                                            `the kitchen, equipment 1: name: cooking.error.name`,
+		`{"kitchen": {"house_notes": [{"topic": "Batches", "text": ""}]}}`:                                     `the kitchen, house_notes 1 (Batches): `,
+		`{"recipes": [{"title": "Rice", "versions": [{"on": "0026-01-18"}]}]}`:                                 `version 1: "0026-01-18" isn't a day`,
+		recipe(`}], "kitchen": {"stock": [{"name": "Tea"}]}, "recipes": [{"title": "Beans", "versions": [{}]`): `the kitchen, stock 1 (Tea): "Tea"`,
 	} {
 		did, err := s.Import(t.Context(), strings.NewReader(file), false)
 		var in *ImportError
