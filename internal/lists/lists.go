@@ -276,24 +276,27 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string, ago tim
 	if err != nil {
 		return i, false, err
 	}
+	at := tickedAt(a.At.Add(-ago))
 	if i = pick(there, itemText, text); i.ID == 0 {
 		i.Text = text
 		if ago > 0 {
 			var bought bool
-			if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log WHERE table_name = 'lists_items' AND op = 'delete'
-				AND before ->> 'list_id' = ? AND before ->> 'folded' = ? AND before ->> 'ticked_at' > ?)`,
-				list, words.Key(text), tickedAt(a.At.Add(-ago))).Scan(&bought); err != nil || bought {
+			if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
+				WHERE a.undone_by IS NULL AND table_name = 'lists_items' AND op = 'delete' AND before ->> 'list_id' = ? AND before ->> 'folded' = ?
+				AND before ->> 'ticked_at' > ?)`,
+				list, words.Key(text), at).Scan(&bought); err != nil || bought {
 				return i, false, err
 			}
 		}
-		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4) RETURNING id`,
-			list, text, a.By.User, words.Key(text)).Scan(&i.ID)
+		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded, wanted_at) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4, ?5) RETURNING id`,
+			list, text, a.By.User, words.Key(text), at).Scan(&i.ID)
 		return i, true, err
 	}
-	if i.Ticked {
-		_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4`,
-			list, i.ID, a.By.User, tickedAt(a.At.Add(-ago)))
+	if !i.Ticked {
+		return i, false, tick(ctx, a, i, false, a.At.Add(-ago))
 	}
+	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, wanted_at = ?4, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4`,
+		list, i.ID, a.By.User, at)
 	return i, false, err
 }
 
@@ -327,14 +330,6 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 			it, db.Time(at)).Scan(&since); err != nil || since {
 			return err
 		}
-		if i.Ticked && on {
-			// It's as they said, but later than it had: what was added
-			// before this and is still to come doesn't put it back. Within
-			// a minute it's the same tick, sent again.
-			_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ? WHERE id = ? AND ticked_at < ?`,
-				tickedAt(at), it, tickedAt(at.Add(-time.Minute)))
-			return err
-		}
 		return tick(ctx, a, i, on, at)
 	})
 }
@@ -342,12 +337,22 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 // tickedAt writes a moment as ticked_at has it.
 func tickedAt(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
+// tick makes an item ticked or not, as of a moment. On one that is as they
+// say already it's written down that it's so as late as that: what was done
+// before, on a phone that's still to have signal, doesn't change it. Within
+// a minute it's the same tick, or the same thing added, sent again.
 func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) error {
 	if i.Ticked == on {
-		return nil
+		since := "wanted_at"
+		if on {
+			since = "ticked_at"
+		}
+		_, err := a.ExecContext(ctx, `UPDATE lists_items SET `+since+` = ? WHERE id = ? AND `+since+` < ?`, // #nosec G202 -- one of two names, above
+			tickedAt(at), i.ID, tickedAt(at.Add(-time.Minute)))
+		return err
 	}
 	if !on {
-		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
+		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, wanted_at = ? WHERE id = ?`, tickedAt(at), i.ID)
 		return err
 	}
 	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(at), a.By.User, i.ID)

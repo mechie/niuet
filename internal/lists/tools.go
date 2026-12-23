@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mechie/butaca/kit/mcp"
@@ -133,7 +134,7 @@ func (t *tools) update(ctx context.Context, raw json.RawMessage) (string, error)
 		return "", errors.New("nothing to change: give create, add, tick, untick, move or remove")
 	}
 	out := didText(did)
-	if action == 0 {
+	if !slices.ContainsFunc(did, func(d Done) bool { return d.Kind != "" }) {
 		return "Nothing changed. " + out + ".", nil
 	}
 	return fmt.Sprintf("%s. For %s. Action %d: undo_action takes it back.", out, t.c.Name, action), nil

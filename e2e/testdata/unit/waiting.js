@@ -305,3 +305,47 @@ test("what the app won't take is said, and the rest goes on", async () => {
   next.w.drop(next.w.refused()[0]);
   equal([p.w.refused(), p.storage.length], [[], 0], "once said");
 });
+
+test("with no room left a refusal is kept by the page, and sent no more", async () => {
+  const p = phone({ answer: () => new Response("", { status: 404 }) });
+  p.w.add("/items", { text: "Milk" }, "That list is gone");
+  p.storage.setItem = () => { throw new Error("full"); };
+  equal(await p.w.send(), true, "sent");
+  equal([p.asked.length, p.w.refused().map((e) => e.body.text), p.storage.length], [1, ["Milk"], 0], "after");
+});
+
+test("one that's dropped while it's being sent isn't brought back", async () => {
+  const slow = later();
+  const p = phone({ answer: () => slow });
+  p.w.trying = () => { p.sending = p.w.sending; };
+  p.w.add("/items", { text: "Milk" }, "That list is gone", "/l/1");
+  const [e] = p.w.all(), sent = p.w.send();
+  equal(p.sending, e.key, "being sent");
+  p.w.drop(e);
+  slow.done(new Response("", { status: 404 }));
+  equal([await sent, p.w.refused(), p.storage.length, p.w.sending], [true, [], 0, null], "after");
+});
+
+test("one that's too long doesn't hold the rest up", async () => {
+  const p = phone();
+  p.answer = (url) => (url === "/long" ? new Response("", { status: 413 }) : yes());
+  p.w.add("/long", { text: "x" }, "Too long");
+  p.w.put("/b", { on: "yes" });
+  equal(await p.w.send(), true, "sent");
+  equal([p.asked.length, p.w.refused().length], [2, 1], "after");
+});
+
+test("what's added while a tick on the same page hangs is from after it", async () => {
+  const slow = later();
+  const p = phone({ answer: () => slow });
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  const sent = p.w.send();
+  p.clock += 5000;
+  p.w.add("/l/1/items", { text: "Eggs" }, "lost", "/l/1");
+  p.w.add("/l/2/items", { text: "Figs" }, "lost", "/l/2");
+  p.clock += 9100;
+  slow.done(yes());
+  p.answer = yes;
+  equal(await sent, true, "sent");
+  equal(p.asked.slice(1), ["/l/1/items text=Eggs ago=4", "/l/2/items text=Figs ago=9"], "asked");
+});

@@ -268,12 +268,54 @@ func TestLateFromTwoPhones(t *testing.T) {
 	}
 }
 
+// What's still needed was said to be so later than a tick that comes after.
+func TestLateWanted(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market")
+	unchanged := func(what string) func(int64, error) {
+		t.Helper()
+		return func(action int64, err error) {
+			t.Helper()
+			if err != nil || action != 0 {
+				t.Errorf("%s: action %d, %v", what, action, err)
+			}
+		}
+	}
+	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 9*time.Hour))
+	eggs := s.find(t, id, "Eggs")
+	unchanged("added again within a minute")(s.LateAdd(t.Context(), alex, id, "Eggs", 9*time.Hour))
+	did(t)(s.LateAdd(t.Context(), alex, id, "eggs", 7*time.Hour))
+	unchanged("ticked before it was added again")(s.LateTick(t.Context(), sam, id, eggs, true, 8*time.Hour))
+	did(t)(s.LateTick(t.Context(), alex, id, eggs, false, 5*time.Hour))
+	unchanged("ticked before it was put back")(s.LateTick(t.Context(), sam, id, eggs, true, 6*time.Hour))
+	s.want(t, id, "Eggs Alex |")
+
+	did(t)(s.LateTick(t.Context(), sam, id, eggs, true, 4*time.Hour))
+	if _, _, err := s.Update(t.Context(), sam, Update{Tick: []On{{List: "Market", Items: []string{"Eggs"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	var subject string // in the history, though it was ticked already
+	if err := s.House.DB.QueryRow(`SELECT subject FROM actions ORDER BY id DESC LIMIT 1`).Scan(&subject); err != nil || subject != "Eggs" {
+		t.Errorf("the update is of %q, %v", subject, err)
+	}
+	unchanged("needed before an assistant ticked it")(s.LateAdd(t.Context(), alex, id, "Eggs", 3*time.Hour))
+	s.want(t, id, "| Eggs Alex")
+
+	// Cleared, but that was undone.
+	clear := did(t)(s.Clear(t.Context(), sam, id))
+	s.undo(t, clear)
+	did(t)(s.Tick(t.Context(), sam, id, eggs, false))
+	did(t)(s.RemoveItem(t.Context(), sam, id, eggs))
+	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 3*time.Hour))
+}
+
 func TestAddItem(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market", "  Eggs ", "Milk")
-	if again, err := s.AddItem(t.Context(), sam, id, "eggs"); again != 0 || err != nil {
-		t.Errorf("added twice: %d, %v", again, err)
+	if _, err := s.AddItem(t.Context(), sam, id, "eggs"); err != nil {
+		t.Error(err)
 	}
+	s.want(t, id, "Eggs Alex, Milk Alex |") // added twice, it's there once
 	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Eggs"), true))
 	back := did(t)(s.AddItem(t.Context(), sam, id, "éggs!"))
 	s.want(t, id, "Milk Alex, Eggs Sam |") // put back at the end, by who asked for it
