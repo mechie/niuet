@@ -131,6 +131,19 @@ swTest("a page that's gone goes, from its tab too", async () => {
   equal(await kept("/lists"), null, "the tab's");
 });
 
+swTest("nor does an older answer bring it back", async () => {
+  const slow = later();
+  answers["/lists/1"] = page("one", { headers: { "Niuet-Page": "/lists/1" } });
+  await open("/lists/1");
+  answers["/lists/1"] = () => slow;
+  const old = ask("/lists/1", { headers: { "Niuet-Open": "1" } });
+  answers["/lists/1"] = page("gone", { status: 404 });
+  await ask("/lists/1").done();
+  slow.done(page("one")());
+  await old.done();
+  equal([await kept("/lists/1"), await kept("/lists")], [null, null], "kept");
+});
+
 swTest("an answer counts though it can't be kept", async () => {
   answers["/lists/1"] = page("one");
   const real = caches.open;

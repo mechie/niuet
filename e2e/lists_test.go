@@ -153,7 +153,14 @@ func TestListsOffline(t *testing.T) {
 	other.open("/lists/1")
 	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
 	other.eventually("it's ticked for the other too", other.shows(ticked))
+	// Sent isn't seen: the signal can go again before the list is.
+	s.offline(func() {
+		s.open("/lists/1")
+		s.eventually("it's ticked still", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.eventually("it says the list may be old", s.shows(`[data-unsent]:not([hidden])`))
+	})
 	s.open("/lists/1")
+	s.eventually("there's signal again", s.shows(`[data-unsent][hidden]`))
 	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
 	if s.count(ticked) != 1 {
 		t.Error("the tick wasn't sent")

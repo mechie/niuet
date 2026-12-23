@@ -96,8 +96,13 @@ async function store(res, body, path, tab, place, open) {
     await put(path);
     if (open) await put(tab);
   } else if (res.status === 404 && place >= (from.get(path) || 0)) {
+    // Nor does an answer from before it was gone bring it back.
+    from.set(path, place);
     await pages.delete(path);
     const on = await pages.match(tab);
-    if (on && on.headers.get("Niuet-Page") === path) await pages.delete(tab);
+    if (on && on.headers.get("Niuet-Page") === path) {
+      from.set(tab, Math.max(place, from.get(tab) || 0));
+      await pages.delete(tab);
+    }
   }
 }
