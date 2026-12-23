@@ -167,6 +167,22 @@ func TestWriteRecipe(t *testing.T) {
 	step(s, "write the title", chromedp.SendKeys(chromedp.CSS(`[name=title]`), "Paper cranes"))
 	step(s, "write the ingredients", chromedp.SendKeys(chromedp.CSS(`[name=ingredients]`), "2 sheets of paper\n1 pinch salt (optional)"))
 	step(s, "write the steps", chromedp.SendKeys(chromedp.CSS(`[name=steps]`), "Fold.\nEat."))
+
+	// A save the server fails keeps what was written.
+	step(s, "fail the next save", chromedp.Evaluate[bool](`(function () {
+		var real = window.fetch;
+		window.fetch = function () {
+			window.fetch = real;
+			return Promise.resolve(new Response("busy", { status: 503 }));
+		};
+		return true;
+	})()`))
+	s.tap(`button.primary`)
+	s.wantText(`.toast`, "Niuet couldn't save that. It's all still here: try again in a moment.")
+	if title := step(s, "title", chromedp.Evaluate[string](`document.querySelector("[name=title]").value`)); title != "Paper cranes" {
+		t.Errorf("the form that failed says %q", title)
+	}
+	step(s, "be done with the toast", chromedp.Evaluate[bool](`(document.querySelector(".toast").remove(), true)`))
 	s.tapToLoad(`button.primary`)
 	s.wantText(`h1`, "Paper cranes")
 	if n := s.count(`.ingredients li`) + s.count(`.steps li`); n != 4 {

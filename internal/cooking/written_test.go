@@ -103,6 +103,8 @@ func TestReadIngredients(t *testing.T) {
 		{"en", "• ½ onion", "½|onion||"},
 		{"en", "☐ 1 (400 g) tin tomatoes", "1|(400 g) tin tomatoes||"},
 		{"en", "200 ml water (optional) (always this much: the cooker needs it)", "200 ml|water||optional always the cooker needs it"},
+		{"en", "2 cups water (always this much: the cooker (a small one) needs it) (optional)", "2 cups|water||optional always the cooker (a small one) needs it"},
+		{"en", "1 onion (big) (optional)", "1|onion (big)||optional"},
 		{"en", "1 egg (always this much)", "1|egg||always"},
 		{"en", "bread (day-old)", "|bread (day-old)||"},
 		{"en", "(optional)", "|||optional"},
@@ -131,6 +133,15 @@ func TestReadIngredients(t *testing.T) {
 	twice := readIngredients(printer(t, "en"), "A:\n1 cup oil\n:\n1 cup oil", []Ingredient{{Name: "oil", Amount: worked}, {Section: "A", Name: "oil", Amount: amount.Parse("1 cup")}})
 	if twice[0].Amount.Text != "1 cup" || twice[1].Amount != worked {
 		t.Errorf("each in its group: %+v", twice)
+	}
+
+	// A line can be both a group and an ingredient of it.
+	odd := []Ingredient{{Section: "Sauce", Name: "Sauce:"}, {Section: "Sauce", Name: "oil"}, {Section: "- Top", Name: "egg"}}
+	if got := readIngredients(printer(t, "en"), writeIngredients(printer(t, "en"), odd), odd); !reflect.DeepEqual(got, odd) {
+		t.Errorf("a line that's both: %+v", got)
+	}
+	if got := readIngredients(printer(t, "en"), "- Sauce:\n- 2 tomatoes", nil); len(got) != 1 || got[0].Section != "Sauce" || got[0].Name != "tomatoes" {
+		t.Errorf("a pasted group: %+v", got)
 	}
 
 	// Lines move between groups, twice the same is two, and each old

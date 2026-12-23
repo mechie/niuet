@@ -21,7 +21,7 @@
       {{end}}
     </div>
   </fieldset>
-  {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}">
+  {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}"><input type="hidden" name="was" value="{{$d.Was}}">
   <label class="field">{{t "cooking.reason"}}<input type="text" name="reason" value="{{$d.Reason}}" autocomplete="off"></label>{{end}}
   <button class="primary"{{if $d.Like}} name="again" value="1"{{end}}>{{if $d.Like}}{{t "cooking.add_anyway"}}{{else}}{{t "action.save"}}{{end}}</button>
 </form>

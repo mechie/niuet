@@ -265,7 +265,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 
 	d.Unarchived = Queued
 	if len(rec.Cooks) > 0 {
-		d.Unarchived = Keeper
+		d.Unarchived = earned(rec.Cooks[0].Ratings)
 	}
 
 	want, _ := strconv.Atoi(v.Get("for"))
