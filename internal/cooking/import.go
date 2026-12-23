@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // importFile is what Import reads. Its words are those of the assistant's
@@ -166,6 +168,27 @@ type importer struct {
 	in    string // where in the file it is
 }
 
+// highest is the highest number a recipe can be given: the next one
+// without gets one higher, and has to be able to.
+const highest = 1_000_000
+
+// free checks that a number was never another recipe's, which has since
+// been deleted: its links and its history would be this one's. The same
+// recipe can have it back, as when an import is undone, put right and done
+// again.
+func (im *importer) free(ctx context.Context, number int64, title string) error {
+	var had string
+	err := im.QueryRowContext(ctx, `SELECT COALESCE(after, before) ->> 'title' FROM change_log
+		WHERE table_name = 'cooking_recipes' AND row_id = ? ORDER BY id DESC LIMIT 1`, number).Scan(&had)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && words.Key(had) == words.Key(title) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("number %d was %s, and isn't given to another: leave it out, or give it that title and change it in the app", number, had)
+}
+
 func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out ImportedRecipe, err error) {
 	var in importRecipe
 	if err := decode(raw, &in); err != nil {
@@ -177,8 +200,8 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 		im.in += " (" + d.Title + ")"
 	}
 	at := im.in
-	if in.Number < 0 {
-		return out, errors.New(`"number" has to be 1 or more`)
+	if in.Number < 0 || in.Number > highest {
+		return out, fmt.Errorf(`"number" has to be from 1 to %d`, highest)
 	}
 	if len(in.Versions) == 0 {
 		return out, errors.New(`it needs at least one of "versions"`)
@@ -246,6 +269,9 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 		if has, err := title(ctx, im, in.Number); err == nil {
 			return out, fmt.Errorf("there's already %s", namedText([]Named{{in.Number, has}}))
 		} else if !errors.Is(err, house.ErrNotFound) {
+			return out, err
+		}
+		if err := im.free(ctx, in.Number, d.Title); err != nil {
 			return out, err
 		}
 	}

@@ -153,6 +153,23 @@ func TestImportDefaults(t *testing.T) {
 	}
 }
 
+// A number that was a recipe's stays its own.
+func TestImportNumberTaken(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	file := func(title string) string {
+		return `{"recipes": [{"title": "` + title + `", "number": 1000000, "versions": [{}]}]}`
+	}
+	undo(t, s, importing(t, s, file("Rice"), false).Action)
+	if _, err := s.Import(t.Context(), strings.NewReader(file("Beans")), false); err == nil || !strings.Contains(err.Error(), "number 1000000 was Rice") {
+		t.Errorf("given to another: %v", err)
+	}
+	undo(t, s, importing(t, s, file("rice"), false).Action)
+	if id := add(t, s, Details{Title: "Beans"}, Content{}); id != 1000001 {
+		t.Errorf("the next is R%d", id)
+	}
+}
+
 func TestImportRefused(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
@@ -170,7 +187,8 @@ func TestImportRefused(t *testing.T) {
 		`{"recipes": [{"versions": [{}]}]}`:                  `recipe 1: title: cooking.error.title`,
 
 		recipe(`, "number": 1`):                                             `recipe 1 (Rice): there's already R1 Tomato soup`,
-		recipe(`, "number": -1`):                                            `recipe 1 (Rice): "number" has to be 1 or more`,
+		recipe(`, "number": -1`):                                            `recipe 1 (Rice): "number" has to be from 1 to 1000000`,
+		recipe(`, "number": 1000001`):                                       `recipe 1 (Rice): "number" has to be from 1 to 1000000`,
 		recipe(`, "status": "eaten"`):                                       `recipe 1 (Rice): status: error.choice`,
 		recipe(`}, {"title": "rice", "versions": [{}]`):                     `recipe 2 (rice): there's already R2 Rice`,
 		recipe(`, "cooks": [{}, {"version": 2}]`):                           `recipe 1 (Rice), cook 2: say in "version" which one they made, from 1 to 1`,

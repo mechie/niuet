@@ -184,7 +184,7 @@ history undoes the import in one step.
 	}
 	defer d.Close()
 	h := &house.House{DB: d}
-	app, err := web.New(web.Config{House: h, Sections: sections()})
+	app, err := web.New(web.Config{House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, Sections: sections()})
 	if err != nil {
 		return err
 	}
@@ -196,14 +196,17 @@ history undoes the import in one step.
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(stdout, did.Text())
+	said := did.Text()
 	switch {
 	case *check:
-		fmt.Fprintln(stdout, "nothing was changed: without -check it will be")
+		said += "nothing was changed: without -check it will be\n"
 	case did.Action == 0:
-		fmt.Fprintln(stdout, "nothing to change: it was already so")
+		said += "nothing to change: it was already so\n"
 	}
-	return nil
+	if _, err = io.WriteString(stdout, said); err != nil && did.Action != 0 {
+		err = fmt.Errorf("it was imported, but what it did couldn't be written: %w", err)
+	}
+	return err
 }
 
 // openExisting opens the database at path, which db.Open would create if
