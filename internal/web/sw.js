@@ -41,7 +41,7 @@ async function readAhead(addresses, again) {
     const headers = new Headers(res.headers);
     headers.set("Niuet-Until", Date.now() + HOURS * 3600000);
     const copy = new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers });
-    if (wanted(url) && !changes.some(([at, path]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
+    if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
   }));
   for (const req of await pages.keys()) {
     const url = new URL(req.url);
@@ -59,21 +59,21 @@ const bare = (path) => path.replace(/\/(\d+)-[^/]*/g, "/$1") + "/";
 const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
-// those that did lately and where, and by page the one whose answer is kept,
+// by address the last that changed something there, and by page the one
+// whose answer is kept,
 // and the last that said it's gone.
 let line = 0, wrote = 0;
-const changes = [];
+const changed = new Map();
 const from = new Map(), gone = new Map();
 
 self.addEventListener("fetch", (e) => {
   const req = e.request, place = ++line, path = new URL(req.url).pathname;
   if (req.method !== "GET") {
     wrote = place;
+    changed.set(path, place);
     // Photos shared to the app come from outside it, where there's no page
     // to say that they couldn't be sent.
     if (req.mode === "navigate" && path === APP.share) e.respondWith(fetch(req).catch(() => caches.match("/offline")));
-    changes.push([place, path]);
-    if (changes.length > 50) changes.shift();
     return;
   }
   const kept = KEPT.find(([, re]) => re.test(path));

@@ -316,6 +316,7 @@ swTest("what's read ahead isn't from before a change to it", async () => {
   const all = tell({ ahead: ["/r/2-stew", "/r/2-stew/steps", "/r/21-pie"] });
   await settle();
   ask("/r/2/edit", { method: "POST" });
+  for (let i = 0; i < 60; i++) ask("/lists/1/items/" + i, { method: "POST" });
   slow.done(page("before")());
   await all;
   equal(await near(), ["/r/2-stew/steps", "/r/21-pie"], "kept");
