@@ -79,17 +79,22 @@ func (n Note) has(text string) bool {
 // like them: the archived ones, or the others. Pinned ones come first,
 // then the last written.
 func (s *Store) Find(ctx context.Context, text string, archived bool) ([]Note, error) {
+	all, err := s.shown(ctx, `WHERE n.archived = ? AND `+newest+`ORDER BY n.pinned DESC, v.created_at DESC, v.id DESC`, archived)
+	return slices.DeleteFunc(all, func(n Note) bool { return !n.has(text) }), err
+}
+
+// shown is load with the notes' photos.
+func (s *Store) shown(ctx context.Context, where string, args ...any) ([]Note, error) {
 	var ps []Photo
 	all, err := house.Read(ctx, s.House, func(tx *sql.Tx) (all []Note, err error) {
 		if ps, err = pictures(ctx, tx, `true`); err != nil {
 			return nil, err
 		}
-		return load(ctx, tx, `WHERE n.archived = ? AND `+newest+`ORDER BY n.pinned DESC, v.created_at DESC, v.id DESC`, archived)
+		return load(ctx, tx, where, args...)
 	})
 	if err != nil {
 		return nil, err
 	}
-	all = slices.DeleteFunc(all, func(n Note) bool { return !n.has(text) })
 	for _, p := range ps {
 		if i := slices.IndexFunc(all, func(n Note) bool { return n.ID == p.Note }); i >= 0 {
 			all[i].Photos = append(all[i].Photos, p)

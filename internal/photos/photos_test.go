@@ -600,3 +600,17 @@ func TestPut(t *testing.T) {
 		t.Errorf("left %v", files)
 	}
 }
+
+func TestMarkdown(t *testing.T) {
+	t.Parallel()
+	f := File{Name: "x.jpg"}
+	for caption, want := range map[string]string{
+		"":            "![Photo](../photos/x.jpg)",
+		`[a] tin\`:    `![\[a\] tin\\](../photos/x.jpg)`,
+		`the \ [lid]`: `![the \\ \[lid\]](../photos/x.jpg)`,
+	} {
+		if got := f.Markdown("..", caption); got != want {
+			t.Errorf("%s: %s", caption, got)
+		}
+	}
+}
