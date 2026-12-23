@@ -53,7 +53,7 @@ func TestScaleRecipe(t *testing.T) {
 	if got := first(); got != "35 ml" {
 		t.Errorf("for 7, the oil is %s", got)
 	}
-	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili?for=7" {
+	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili?for=7&version=2" {
 		t.Errorf("the address is %s", got)
 	}
 	s.tap(`#ingredients button.other`)
