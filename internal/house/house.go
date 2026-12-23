@@ -42,6 +42,8 @@ func Invalid(field, msg string, args ...any) error {
 type House struct {
 	DB  *sql.DB
 	Now func() time.Time // nil: time.Now
+
+	still *sql.Tx // what Still reads
 }
 
 func (h *House) now() time.Time {
@@ -128,6 +130,9 @@ func (a *Act) Next(ctx context.Context, table, column string, parent int64) (int
 // than one query to read: nothing written meanwhile shows in only some of
 // them.
 func Read[T any](ctx context.Context, h *House, read func(*sql.Tx) (T, error)) (T, error) {
+	if h.still != nil {
+		return read(h.still)
+	}
 	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		var none T
@@ -135,4 +140,13 @@ func Read[T any](ctx context.Context, h *House, read func(*sql.Tx) (T, error)) (
 	}
 	defer tx.Rollback()
 	return read(tx)
+}
+
+// Still gives do the house as it is at one moment: every Read of it, one
+// after another, sees that.
+func Still(ctx context.Context, h *House, do func(*House) error) error {
+	_, err := Read(ctx, h, func(tx *sql.Tx) (struct{}, error) {
+		return struct{}{}, do(&House{DB: h.DB, Now: h.Now, still: tx})
+	})
+	return err
 }

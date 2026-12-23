@@ -167,6 +167,50 @@ func TestWriteEmpty(t *testing.T) {
 	}
 }
 
+// What's deleted while it's being written is in all of it, or in none.
+func TestWriteMeanwhile(t *testing.T) {
+	t.Parallel()
+	h := &house.House{DB: dbtest.Migrated(t), Now: func() time.Time { return now }}
+	u, err := h.EnsureUser(t.Context(), "alex@example.com", "Alex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, by := &cooking.Store{House: h}, house.By{User: u.ID}
+	for _, title := range []string{"Buns", "Stew"} {
+		if _, err := s.Add(t.Context(), by, cooking.Details{Title: title, Status: cooking.Statuses()[0]}, cooking.Content{}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deleting := func(ctx context.Context, h *house.House, file func(string, string) error) error {
+		return cooking.Export(ctx, h, func(name, text string) error {
+			if strings.HasPrefix(name, "recipes/1-") {
+				if _, err := s.Delete(ctx, by, 2); err != nil {
+					return err
+				}
+			}
+			return file(name, text)
+		})
+	}
+	var b bytes.Buffer
+	if err := export.Write(t.Context(), &b, h, &photos.Files{Dir: t.TempDir()}, []export.Section{deleting}, "v9"); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := z.Open("recipes/2-stew.md"); err != nil {
+		t.Error(err)
+	}
+	f, err := z.Open("niuet.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := io.ReadAll(f); err != nil || !strings.Contains(string(text), `"Stew"`) {
+		t.Errorf("it isn't in the data (%v): %s", err, text)
+	}
+}
+
 type full struct{ left int }
 
 func (f *full) Write(p []byte) (int, error) {

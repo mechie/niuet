@@ -130,6 +130,8 @@ func recipeMarkdown(r Recipe, versions []Version) string {
 			if g.Section != section {
 				if section = g.Section; section != "" {
 					fmt.Fprintf(&b, "\n%s:\n", section)
+				} else if i > 0 { // or it reads as one of the group before
+					b.WriteString("\nOther:\n")
 				}
 				b.WriteString("\n")
 			}
@@ -139,7 +141,8 @@ func recipeMarkdown(r Recipe, versions []Version) string {
 			if i == 0 {
 				b.WriteString("\n### Steps\n\n")
 			}
-			fmt.Fprintf(&b, "%d. %s\n", i+1, indent(s, 3))
+			mark := fmt.Sprintf("%d. ", i+1)
+			b.WriteString(mark + indent(s, len(mark)) + "\n")
 		}
 		if v.Tips != "" {
 			b.WriteString("\n### Tips\n\n" + v.Tips + "\n")
@@ -164,7 +167,8 @@ func recipeMarkdown(r Recipe, versions []Version) string {
 // indent keeps every line of a text in its item of a list, whose mark is
 // so wide.
 func indent(s string, by int) string {
-	return strings.ReplaceAll(s, "\n", "\n"+strings.Repeat(" ", by))
+	margin := strings.Repeat(" ", by)
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", "\n"+margin), "\n"+margin+"\n", "\n\n")
 }
 
 func shots(b *strings.Builder, margin string, ps []Photo) {
