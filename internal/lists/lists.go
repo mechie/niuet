@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strings"
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
@@ -42,6 +41,9 @@ func lists(ctx context.Context, q db.Querier, where string, args ...any) ([]List
 	}, listQuery+where, args...)
 }
 
+// inUse are the lists that aren't archived.
+const inUse = `WHERE NOT l.archived ORDER BY l.id`
+
 // Lists returns the lists in use, or the archived ones, oldest first.
 func (s *Store) Lists(ctx context.Context, archived bool) ([]List, error) {
 	return lists(ctx, s.House.DB, `WHERE l.archived = ? ORDER BY l.id`, archived)
@@ -55,9 +57,13 @@ func (s *Store) List(ctx context.Context, id int64) (List, []Item, error) {
 		if l, err = list(ctx, tx, id); err != nil {
 			return nil, err
 		}
-		return items(ctx, tx, `WHERE i.list_id = ?`, id)
+		return itemsOf(ctx, tx, id)
 	})
 	return l, all, err
+}
+
+func itemsOf(ctx context.Context, q db.Querier, list int64) ([]Item, error) {
+	return items(ctx, q, `WHERE i.list_id = ?`, list)
 }
 
 // split parts a list's items into those still to do and the ticked ones.
@@ -114,13 +120,10 @@ func named(ctx context.Context, q db.Querier, name string) (List, error) {
 	return pick(all, func(l List) string { return l.Name }, name), nil
 }
 
-// pick is the one of all that text names: written the same but for its
-// capitals, else for its accents and punctuation too.
+// pick is the one of all that text names, by its words.Key as the tables
+// keep it.
 func pick[T any](all []T, is func(T) string, text string) T {
-	i := slices.IndexFunc(all, func(v T) bool { return strings.EqualFold(is(v), text) })
-	if fold := words.Fold(text); i < 0 && fold != "" {
-		i = slices.IndexFunc(all, func(v T) bool { return words.Fold(is(v)) == fold })
-	}
+	i := slices.IndexFunc(all, func(v T) bool { return words.Key(is(v)) == words.Key(text) })
 	if i < 0 {
 		var none T
 		return none
@@ -242,14 +245,14 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string) (i Item
 	if text = words.Line(text); text == "" {
 		return i, false, house.Invalid("text", "lists.error.item")
 	}
-	there, err := items(ctx, a, `WHERE i.list_id = ?`, list)
+	there, err := itemsOf(ctx, a, list)
 	if err != nil {
 		return i, false, err
 	}
 	if i = pick(there, itemText, text); i.ID == 0 {
 		i.Text = text
-		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by) VALUES (?1, ?2, `+last+`, nullif(?3, 0)) RETURNING id`,
-			list, text, a.By.User).Scan(&i.ID)
+		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4) RETURNING id`,
+			list, text, a.By.User, words.Key(text)).Scan(&i.ID)
 		return i, true, err
 	}
 	if i.Ticked {
@@ -281,7 +284,7 @@ func tick(ctx context.Context, a *house.Act, i Item, on bool) error {
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, db.Time(a.At), a.By.User, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, a.At.UTC().Format("2006-01-02T15:04:05.000Z"), a.By.User, i.ID)
 	return err
 }
 
@@ -319,17 +322,18 @@ func (s *Store) EditItem(ctx context.Context, by house.By, id, it int64, text st
 			return house.Invalid("text", "lists.error.there", other.Text, l.Name)
 		}
 		a.Subject = about(text, l.Name)
-		if _, err := a.ExecContext(ctx, `UPDATE lists_items SET text = ? WHERE id = ?`, text, it); err != nil || to == id {
+		if to == id {
+			_, err := a.ExecContext(ctx, `UPDATE lists_items SET text = ?, folded = ? WHERE id = ?`, text, words.Key(text), it)
 			return err
 		}
-		a.Kind = "item.move"
+		a.Kind, i.Text = "item.move", text
 		return moveItem(ctx, a, i, to)
 	})
 }
 
-// moveItem puts an item at the end of another list.
+// moveItem puts an item at the end of another list, saying i.Text.
 func moveItem(ctx context.Context, a *house.Act, i Item, to int64) error {
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET list_id = ?1, position = `+last+` WHERE id = ?2`, to, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET list_id = ?1, position = `+last+`, text = ?3, folded = ?4 WHERE id = ?2`, to, i.ID, i.Text, words.Key(i.Text))
 	return err
 }
 

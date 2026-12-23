@@ -191,6 +191,38 @@ func TestEditItem(t *testing.T) {
 	s.want(t, market, "a dozen eggs Alex, Milk Alex |")
 }
 
+// Undoing never leaves something on a list twice.
+func TestUndoTwice(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Eggs"), s.with(t, "Hardware store")
+	eggs := s.find(t, market, "Eggs")
+	for name, do := range map[string]func() (int64, error){
+		"removed": func() (int64, error) { return s.RemoveItem(t.Context(), alex, market, eggs) },
+		"edited":  func() (int64, error) { return s.EditItem(t.Context(), alex, market, eggs, "Flour", market) },
+		"moved":   func() (int64, error) { return s.EditItem(t.Context(), alex, market, eggs, "Eggs", tools) },
+	} {
+		action := did(t)(do())
+		again := did(t)(s.AddItem(t.Context(), sam, market, "eggs"))
+		if _, err := s.House.Undo(t.Context(), alex, action); !errors.Is(err, house.ErrChanged) {
+			t.Errorf("%s, and there again: %v", name, err)
+		}
+		s.undo(t, again)
+		s.undo(t, action)
+		s.want(t, market, "Eggs Alex |")
+	}
+}
+
+// Two ticked within a second are still one after the other.
+func TestTickOrder(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Eggs", "Milk")
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	s.House.Now = func() time.Time { now = now.Add(20 * time.Millisecond); return now }
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Eggs"), true))
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Milk"), true))
+	s.want(t, id, "| Milk Alex, Eggs Alex")
+}
+
 func TestLists(t *testing.T) {
 	s := newStore(t)
 	market, tools := s.with(t, "Market", "Eggs", "Milk"), s.with(t, "Hardware store")
