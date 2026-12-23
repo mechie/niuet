@@ -110,7 +110,8 @@ chrome:
 # Visual review: the e2e tour (e2e/tour_test.go) on the demo house, saving
 # screenshots of every page in each setup, and report.txt (small tap
 # targets and the rest), to QA_SHOTS, even when the tour fails.
-QA_SHOTS ?= $(CURDIR)/qa-shots
+QA_SHOTS ?= qa-shots
+override QA_SHOTS := $(if $(filter /%,$(firstword $(QA_SHOTS))),$(QA_SHOTS),$(CURDIR)/$(QA_SHOTS))
 qa: chrome
 	cd e2e && NIUET_QA_SHOTS="$(QA_SHOTS)" go test -count=1 -run '^TestTour' ./...
 

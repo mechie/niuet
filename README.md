@@ -18,6 +18,10 @@ Beyond Go's standard library:
 
 - [`ncruces/go-sqlite3`](https://github.com/ncruces/go-sqlite3): SQLite
   without cgo, so the binary is static and cross-compiles.
+- [`chromedp`](https://github.com/chromedp/chromedp) and its `cdproto`, in
+  the browser tests' own module (`e2e/`): they drive Chrome without Node.
+  The pages' accessibility is checked by a copy of
+  [axe-core](https://github.com/dequelabs/axe-core).
 
 The interface's typeface is [Figtree](https://github.com/erikdkennedy/figtree),
 under the SIL Open Font License (`internal/web/static/fonts/OFL.txt`).

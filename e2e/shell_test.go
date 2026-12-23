@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 const (
@@ -40,6 +42,27 @@ func TestSettingsTwoAtOnce(t *testing.T) {
 	step(s, "tapping two choices at once", chromedp.Evaluate[bool](
 		`document.querySelector("input[value=dark]").click(), document.querySelector("input[value=ca]").click(), true`))
 	s.eventually("both saved", s.shows(`html[lang=ca][data-theme=dark]`))
+}
+
+// Whoever goes through the choices with the keyboard stays where they were
+// as each is saved, and a tap leaves nothing marked.
+func TestSettingsKeyboard(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/settings")
+	focused := chromedp.Evaluate[string](`document.activeElement.name + " " + document.activeElement.value`)
+	step(s, "tab to the themes", chromedp.Evaluate[bool](`document.querySelector("input[name=theme]:checked").focus(), true`))
+	for _, want := range []string{"light", "dark"} {
+		step(s, "the next theme", chromedp.KeyEvent(kb.ArrowRight))
+		s.eventually("it's saved", s.shows(`html[data-theme=`+want+`]`))
+		s.eventually("the page to be drawn", s.shows(`[data-save][hidden]`))
+		if got := step(s, "focus", focused); got != "theme "+want {
+			t.Errorf("the focus is on %q, want the %s theme", got, want)
+		}
+	}
+	s.tapToLoad(catalan)
+	if got := step(s, "focus", focused); strings.HasPrefix(got, "locale") {
+		t.Errorf("after a tap the focus is on %q", got)
+	}
 }
 
 // Saving a form where it is leaves nothing to go back through.
