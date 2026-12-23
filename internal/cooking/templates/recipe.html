@@ -7,7 +7,7 @@
     {{dish .Data.Dish "dish"}}
     <div>
       <h1>{{.Title}}</h1>
-      <p class="meta">{{if .Data.Rating}}{{stars .Data.Rating}}{{if ne .Data.Rated .Data.Version.Number}}<span>{{t "cooking.version_short" .Data.Rated}}</span>{{end}}{{end}}<span>{{if .Data.Cooks}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
+      <p class="meta">{{if .Data.Rating}}{{stars .Data.Rating}}{{if ne .Data.Rated .Data.Version.Number}}<span>{{t "cooking.version_short" .Data.Rated}}</span>{{end}}{{end}}<span>{{if or .Data.Cooks (ne .Data.Status "queued")}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
       {{with .Data.Version}}{{if .Total}}<p class="meta">{{minutes .Total}}{{if .Active}}{{if ne .Active .Total}}, {{t "cooking.active" (minutes .Active)}}{{end}}{{end}}</p>{{else if .Active}}<p class="meta">{{minutes .Active}}</p>{{end}}{{end}}
     </div>
   </div>
@@ -29,7 +29,7 @@
     <h2>{{t "cooking.ingredients"}}</h2>
     <div class="servings">
       {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
-      <span aria-live="polite">{{$d.Makes}}</span>
+      <span data-say>{{$d.Makes}}</span>
       {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
     </div>
   </div>

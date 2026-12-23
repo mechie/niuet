@@ -12,7 +12,7 @@
   {{with .Status}}<input type="hidden" name="status" value="{{.}}">{{end}}
   {{with .Tag}}<input type="hidden" name="tag" value="{{.}}">{{end}}
 </form>
-<nav id="filters" class="chips" aria-label="{{t "cooking.filters"}}">
+<nav id="filters" class="chips" data-typed aria-label="{{t "cooking.filters"}}">
   {{with .Tag}}<a class="chip" href="{{$.Data.Drop}}" aria-label="{{t "cooking.drop_tag" .}}">{{.}}{{icon "close"}}</a>{{end}}
   {{range .Filters}}<a class="chip" href="{{.URL}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>
   {{end}}
@@ -28,7 +28,7 @@
       <span class="name">{{.Title}}</span>
       <span class="meta">
         {{if .Stars}}{{stars .Stars}}{{if ne .Rated .Version}}<span>{{t "cooking.version_short" .Rated}}</span>{{end}}{{end}}
-        {{if .Cooks}}<span>{{t (printf "cooking.status.%s" .Status)}}</span>{{else}}<span class="tag">{{t "cooking.not_made"}}</span>{{end}}
+        {{if or .Cooks (ne .Status "queued")}}<span>{{t (printf "cooking.status.%s" .Status)}}</span>{{else}}<span class="tag">{{t "cooking.not_made"}}</span>{{end}}
         {{with .Total}}<span>{{minutes .}}</span>{{end}}
       </span>
     </span>
