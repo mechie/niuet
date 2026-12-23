@@ -608,14 +608,17 @@
     var show = function () {
       var now = last = {};
       box.replaceChildren();
-      each(input.files, function (file) {
-        paint(file, function (c) { c.width = c.height = 208; }).then(function (c) {
+      // One at a time: a phone has little memory for them all.
+      Array.from(input.files).reduce(function (before, file) {
+        return before.then(function () {
+          return now === last && paint(file, function (c) { c.width = c.height = 208; });
+        }).then(function (c) {
           if (now !== last) return; // others were picked meanwhile
           c.setAttribute("role", "img");
           c.setAttribute("aria-label", file.name);
           box.append(c);
         }).catch(function () {});
-      });
+      }, Promise.resolve());
     };
     input.addEventListener("change", show);
     if (input.files.length) show(); // the browser remembered them
@@ -625,7 +628,7 @@
   var body = function (form, data) {
     if (form.enctype !== "multipart/form-data") return Promise.resolve(new URLSearchParams(data));
     var parts = Array.from(data.entries()), out = new FormData();
-    // One at a time: a phone has little memory for them all.
+    // One at a time here too.
     return parts.reduce(function (before, part) {
       return before.then(function () { return smaller(part[1]); }).then(function (v) {
         if (v instanceof Blob) out.append(part[0], v, "photo");
@@ -641,6 +644,7 @@
   function post(form, button) {
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
+    files(form, false); // others picked meanwhile would hide what became of these
     body(form, data).then(function (sent) {
       return fetch(form.getAttribute("action") || location.href, {
         method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: sent,
@@ -696,9 +700,15 @@
     });
   }
 
+  // files lets photos be picked in a form, or not.
+  function files(form, on) {
+    each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
+  }
+
   // ready lets a form be sent again.
   function ready(form, button) {
     delete form.dataset.sent;
+    files(form, true);
     busy(button, false);
     root.classList.remove("loading");
   }
@@ -728,6 +738,7 @@
     root.classList.remove("loading");
     each(document.querySelectorAll("form[data-sent]"), function (f) {
       delete f.dataset.sent;
+      files(f, true);
     });
     each(document.querySelectorAll(".busy"), function (b) {
       busy(b, false);

@@ -11,10 +11,12 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -296,6 +298,9 @@ func TestPNGBytesPerPixel(t *testing.T) {
 
 func TestBytesPerPixel(t *testing.T) {
 	t.Parallel()
+	if got := bytesPerPixel(image.Config{ColorModel: color.NYCbCrAModel}, "webp", nil); got != 7 {
+		t.Errorf("a WebP: %g, want 7", got)
+	}
 	for name, c := range map[string]struct {
 		jpg  []byte
 		want float64
@@ -401,6 +406,36 @@ func TestCopyCutShort(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(to, name)); string(got) != "whole" {
 		t.Errorf("the copy is %q", got)
+	}
+}
+
+// One picture that can't be copied doesn't keep the others from it.
+func TestCopyOneFails(t *testing.T) {
+	t.Parallel()
+	from, to := t.TempDir(), t.TempDir()
+	for _, c := range []string{"a", "b"} {
+		if err := os.WriteFile(filepath.Join(from, strings.Repeat(c, 26)+".jpg"), []byte("whole"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(to, strings.Repeat("a", 26)+".jpg.tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Copy(to, from); n != 1 || err == nil {
+		t.Errorf("copied %d: %v", n, err)
+	}
+}
+
+// goneEntry is a picture that was deleted since its folder was read.
+type goneEntry struct{ fs.DirEntry }
+
+func (goneEntry) Name() string               { return strings.Repeat("a", 26) + ".jpg" }
+func (goneEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
+
+func TestWholeGone(t *testing.T) {
+	t.Parallel()
+	if same, err := whole(t.TempDir(), goneEntry{}); !same || err != nil {
+		t.Errorf("a deleted one is left to copy: %v, %v", same, err)
 	}
 }
 

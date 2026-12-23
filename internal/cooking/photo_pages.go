@@ -80,7 +80,7 @@ func (s *pages) photoSave(w http.ResponseWriter, r *http.Request) {
 	case f.Has("cover"):
 		action, err = s.Cover(r.Context(), by, d.ID, f.Get("cover") == "yes")
 	case f.Get("caption") != f.Get("was"): // or it would undo what someone else wrote meanwhile
-		action, err = s.Caption(r.Context(), by, d.ID, f.Get("caption"))
+		action, err = s.Caption(r.Context(), by, d.ID, f.Get("was"), f.Get("caption"))
 	}
 	if err != nil {
 		s.Fail(w, r, err)

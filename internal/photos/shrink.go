@@ -95,6 +95,8 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 			need *= 2
 		}
 		return need
+	case format == "webp": // a see-through one's colours, how see-through they are, and both
+		return 7
 	}
 	return 4
 }

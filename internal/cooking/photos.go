@@ -65,8 +65,8 @@ func (s *Store) AddPhotos(ctx context.Context, by house.By, recipe int64, files 
 	})
 }
 
-// addPhotos adds pictures to a recipe, or to a cook of it. The first a
-// recipe gets is its cover.
+// addPhotos adds pictures to a recipe, or to a cook of it. A recipe's only
+// one is its cover: with others there, its drawing was picked over them.
 func addPhotos(ctx context.Context, a *house.Act, recipe, cook int64, files []photos.File) error {
 	for _, f := range files {
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_photos (recipe_id, cook_id, file, width, height, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -78,17 +78,29 @@ func addPhotos(ctx context.Context, a *house.Act, recipe, cook int64, files []ph
 		if err != nil {
 			return err
 		}
-		if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ? WHERE id = ? AND cover_id IS NULL`, id, recipe); err != nil {
+		if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ?1 WHERE id = ?2 AND cover_id IS NULL AND NOT EXISTS (SELECT 1 FROM cooking_photos WHERE recipe_id = ?2 AND id <> ?1)`, id, recipe); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Caption changes what is said about a photo.
-func (s *Store) Caption(ctx context.Context, by house.By, photo int64, caption string) (action int64, err error) {
+// Caption changes what is said about a photo, from what it was: if someone
+// else changed it since, it's refused with house.ErrChanged.
+func (s *Store) Caption(ctx context.Context, by house.By, photo int64, was, caption string) (action int64, err error) {
+	caption = line(caption)
 	return s.onPhoto(ctx, by, "photo.edit", photo, func(a *house.Act, _ int64) error {
-		_, err := a.ExecContext(ctx, `UPDATE cooking_photos SET caption = ?2 WHERE id = ?1 AND caption <> ?2`, photo, line(caption))
+		var now string
+		if err := a.QueryRowContext(ctx, `SELECT caption FROM cooking_photos WHERE id = ?`, photo).Scan(&now); err != nil {
+			return err
+		}
+		if now == caption {
+			return nil
+		}
+		if now != was {
+			return house.ErrChanged
+		}
+		_, err := a.ExecContext(ctx, `UPDATE cooking_photos SET caption = ? WHERE id = ?`, caption, photo)
 		return err
 	})
 }

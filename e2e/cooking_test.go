@@ -264,12 +264,12 @@ func TestPhotoOfCook(t *testing.T) {
 		};
 		return new Promise(function (done) {
 			c.toBlob(function (b) {
-				["slow.png", "quick.png"].forEach(function (name) {
+				["slow.png", "quick.png"].forEach(function (name, i) { setTimeout(function () {
 					var picked = new DataTransfer(), input = document.querySelector("input[type=file]");
 					picked.items.add(new File([b], name, { type: "image/png" }));
 					input.files = picked.files;
 					input.dispatchEvent(new Event("change"));
-				});
+				}, i * 100); });
 				setTimeout(function () { window.createImageBitmap = real; done(true); }, 500);
 			});
 		});
