@@ -408,6 +408,13 @@ func TestImportCmd(t *testing.T) {
 	write(`{"kitchen": {}}`)
 	is(0, "nothing to change: it was already so\n", "", file)
 
+	write(`{"recipes": [{"title": "Peas", "versions": [{}]}]}`)
+	var stderr strings.Builder
+	if code := run(t.Context(), []string{"import", file}, fullDisk{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "it was imported, but") {
+		t.Errorf("a report nobody got: %d %q", code, &stderr)
+	}
+	write(`{"kitchen": {}}`)
+
 	// - is standard input.
 	stdin := os.Stdin
 	defer func() { os.Stdin = stdin }()

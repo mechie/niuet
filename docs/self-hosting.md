@@ -198,7 +198,7 @@ Niuet can write the file from notes in any shape:
       {"person": "Sam", "subject": "raw onion", "strength": "avoid"},
       {"subject": "peanuts", "strength": "never", "note": "allergy"}
     ],
-    "equipment": [{"name": "Pressure cooker"}, {"name": "Blender", "have": false}],
+    "equipment": [{"name": "Pressure cooker", "have": true}, {"name": "Blender", "have": false}],
     "house_notes": [{"topic": "Batches", "text": "Double anything that freezes."}]
   }
 }
@@ -207,7 +207,7 @@ Niuet can write the file from notes in any shape:
 Only a recipe's `title` and `versions` are needed.
 
 - `number` is the one people know it by (R4). Without it a recipe gets the
-  next.
+  next. One that was a recipe's can't be another's.
 - A version only says what it changes from the one before; a list, such as
   the ingredients, is given whole. The last one is the recipe as it is now.
 - `on` is the day (YYYY-MM-DD); without it, a version or a note is from the
