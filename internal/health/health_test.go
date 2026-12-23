@@ -93,6 +93,22 @@ func TestCheckerCachesAndLogsChanges(t *testing.T) {
 	failing("disk")
 }
 
+// A check is told the time it starts at, not the one before it did.
+func TestCheckerClock(t *testing.T) {
+	t.Parallel()
+	now := t0
+	var told []time.Duration
+	look := func(_ context.Context, at time.Time) error {
+		told = append(told, at.Sub(t0))
+		now = now.Add(2 * time.Minute)
+		return nil
+	}
+	c := &Checker{Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return now }, Checks: []Check{{Name: "a", Run: look}, {Name: "b", Run: look}}}
+	if c.Failing(t.Context()); !slices.Equal(told, []time.Duration{0, 2 * time.Minute}) {
+		t.Errorf("told %v", told)
+	}
+}
+
 // A check that hangs holds up only its own run: callers give up when
 // their context ends, get the last result plus the hung check, and don't
 // start another run behind it.

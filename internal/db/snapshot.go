@@ -34,6 +34,9 @@ func SnapshotName(t time.Time) string {
 // Names are to the second. If now's is taken, the next free second's is used: an
 // existing snapshot is never overwritten, and a later one still sorts
 // after it.
+//
+// dir has to be there. One that isn't is most likely a volume that isn't
+// mounted, and making it would keep the backups where nobody looks.
 func Snapshot(ctx context.Context, db *sql.DB, dir string, now time.Time) (string, error) {
 	var final, tmp string
 	for tries := 0; final == ""; tries++ {

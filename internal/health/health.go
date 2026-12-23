@@ -95,7 +95,7 @@ func (c *Checker) run(now time.Time, done chan struct{}) {
 		c.mu.Lock()
 		c.current = ch.Name
 		c.mu.Unlock()
-		err := ch.Run(context.Background(), now)
+		err := ch.Run(context.Background(), c.now()) // the one before may have taken a while
 		switch {
 		case err != nil && !c.failed[ch.Name]:
 			c.Log.Error("health: check failing", "check", ch.Name, "err", err)
