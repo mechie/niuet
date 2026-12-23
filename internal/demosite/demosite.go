@@ -98,7 +98,7 @@ func Open(ctx context.Context, snapshot []byte, cfg Config) (*Server, error) {
 	}
 	app, err := web.New(web.Config{
 		House: &house.House{DB: d}, Photos: &photos.Files{Dir: cfg.Photos}, Sections: sections.All(),
-		AllowedLogins: []string{Login}, Log: cfg.Log, Version: cfg.Version,
+		AllowedLogins: []string{Login}, Log: cfg.Log, Version: cfg.Version, UndoDays: demo.UndoDays,
 	})
 	if err != nil {
 		return fail(err)

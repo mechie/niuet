@@ -21,7 +21,8 @@ const connected = `SELECT count(*) > 0 FROM oauth_grants WHERE revoked_at IS NUL
 
 // features is what the demo house must show: each query finds something.
 var features = map[string]string{
-	"two people": `SELECT group_concat(display_name || ' ' || auth_subject, ', ' ORDER BY id) = 'Alex alex@example.com, Sam sam@example.com' FROM users`,
+	"two people":             `SELECT group_concat(display_name || ' ' || auth_subject, ', ' ORDER BY id) = 'Alex alex@example.com, Sam sam@example.com' FROM users`,
+	"action too old to undo": `SELECT count(*) > 0 FROM actions WHERE id NOT IN (SELECT action_id FROM change_log)`,
 
 	"recipe of each status":              `SELECT count(DISTINCT status) = 4 FROM cooking_recipes`,
 	"recipe with no drawing":             `SELECT count(*) > 0 FROM cooking_recipes WHERE dish_vessel IS NULL`,

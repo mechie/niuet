@@ -53,6 +53,7 @@ type Config struct {
 	Log           *slog.Logger
 	Version       string
 	Now           func() time.Time // nil: time.Now
+	UndoDays      int              // for how many days what's done can be undone; 0: always
 	// Health returns the names of failing checks beyond the database's
 	// (backups, disk), for /healthz; nil: none.
 	Health func(context.Context) []string

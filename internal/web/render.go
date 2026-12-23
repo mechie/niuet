@@ -165,6 +165,8 @@ func (a *App) Fail(w http.ResponseWriter, r *http.Request, err error) {
 		text = p.T("error.changed")
 	case errors.Is(err, house.ErrUndone):
 		text = p.T("error.undone")
+	case errors.Is(err, house.ErrForgotten):
+		text = p.T("error.forgotten")
 	case errors.As(err, &v):
 		status, text = http.StatusUnprocessableEntity, p.T(v.Msg, v.Args...)
 	default:

@@ -99,7 +99,14 @@ func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
 	for _, p := range removed {
 		fmt.Fprintln(stdout, "pruned", p)
 	}
-	return errors.Join(err, copyPhotos(stdout, backup.PhotosIn(cfg.BackupDir), cfg.photosDir()))
+	copied, deleted, failed := backup.Photos(cfg.BackupDir, cfg.photosDir(), now)
+	if copied > 0 {
+		fmt.Fprintln(stdout, "copied", copied, "photo files to", backup.PhotosIn(cfg.BackupDir))
+	}
+	if deleted > 0 {
+		fmt.Fprintln(stdout, "pruned", deleted, "photo files")
+	}
+	return errors.Join(err, failed)
 }
 
 func exportCmd(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
@@ -256,7 +263,10 @@ the check that nothing has the database open, for one too broken to ask.
 	// Those only the previous database names stay a day, or going back to it
 	// would find them gone.
 	renewed := photos.Renew(cfg.photosDir())
-	copied := copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir))
+	n, copied := photos.Copy(cfg.photosDir(), backup.PhotosIn(cfg.BackupDir))
+	if n > 0 {
+		fmt.Fprintln(stdout, "copied", n, "photo files to", cfg.photosDir())
+	}
 	nowhere := "neither in %s nor in the backup"
 	if copied != nil { // the backup may have them
 		nowhere = "not in %s"
@@ -280,14 +290,6 @@ func lacking(ctx context.Context, cfg config, stdout io.Writer, nowhere string) 
 		fmt.Fprintln(stdout, "missing", name)
 	}
 	return fmt.Errorf("the database is restored, but %d photo files it names are %s", len(missing), nowhere)
-}
-
-func copyPhotos(stdout io.Writer, to, from string) error {
-	n, err := photos.Copy(to, from)
-	if n > 0 {
-		fmt.Fprintln(stdout, "copied", n, "photo files to", to)
-	}
-	return err
 }
 
 func healthcheck(ctx context.Context, cfg config) error {
@@ -334,7 +336,8 @@ func healthcheck(ctx context.Context, cfg config) error {
 }
 
 // chores keeps the query planner's statistics fresh, and forgets expired
-// sign-ins and photos nothing has, at startup and every day after.
+// sign-ins, what can no longer be undone and photos nothing has, at startup
+// and every day after.
 func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 	t := time.NewTicker(24 * time.Hour)
 	defer t.Stop()
@@ -344,6 +347,13 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 		}
 		if err := app.PruneConnections(ctx); err != nil && ctx.Err() == nil {
 			log.Warn("forgetting expired sign-ins", "err", err)
+		}
+		if app.UndoDays > 0 {
+			if n, err := app.House.Forget(ctx, time.Now().AddDate(0, 0, -app.UndoDays)); err != nil && ctx.Err() == nil {
+				log.Warn("forgetting what can no longer be undone", "err", err)
+			} else if n > 0 {
+				log.Info("forgot what can no longer be undone", "actions", n)
+			}
 		}
 		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("deleting photos nothing has", "err", err)
