@@ -10,6 +10,7 @@
 // missing), and now, the time in milliseconds.
 window.niuetWaiting = window.niuetWaiting || function (how) {
   var PREFIX = "waiting:";
+  var PATIENCE = 10000; // how long to wait for an answer
   var mine = {}; // what the browser wouldn't store: gone with this page
   var last = 0, going = null;
   var w = {
@@ -46,12 +47,17 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
 
   // put leaves something to be sent. It says what url should be, rather
   // than to change it: it goes instead of what waits for the same url, and
-  // sending it twice does no harm.
+  // sending it twice does no harm. If one of those was being sent, it may
+  // have arrived, whether or not an answer comes back, and this has to count
+  // as from after it: after is the latest that can have been.
   w.put = function (url, body) {
     last = Math.max(last + 1, how.now());
     var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
     var before = w.all().filter(function (e) { return e.url === url; });
-    var text = JSON.stringify({ url: url, body: body, at: last });
+    var after = before.reduce(function (t, e) {
+      return Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
+    }, 0);
+    var text = JSON.stringify({ url: url, body: body, at: last, after: after });
     try {
       how.storage.setItem(key, text);
     } catch (e) { // full, or not allowed
@@ -67,9 +73,9 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     } catch (err) {}
   }
 
-  // restamp has one be from now.
-  function restamp(e) {
-    var text = JSON.stringify(Object.assign({}, e, { at: how.now(), key: undefined }));
+  // trying notes that one is being sent, for put.
+  function trying(e) {
+    var text = JSON.stringify(Object.assign({}, e, { tried: how.now(), key: undefined }));
     if (mine[e.key]) {
       mine[e.key] = text;
       return;
@@ -103,19 +109,17 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     if (!e) return Promise.resolve(true);
     // How long ago, since this clock and the server's may not agree. No
     // more than it is: what's done here before it would count as since.
-    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - e.at) / 1000)) }, e.body));
+    var from = Math.max(e.at, e.after || 0);
+    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - from) / 1000)) }, e.body));
+    trying(e);
     return how.fetch(e.url, {
-      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(10000),
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
     }).then(function (r) {
       // Refused, or on something that's gone, it won't do better later. An
       // answer that isn't the app's (a café's sign-in page) doesn't count.
       if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 422].indexOf(r.status) < 0) return false;
       drop(e);
       w.sent++;
-      // What was said of it meanwhile comes after this, not before.
-      w.all().forEach(function (later) {
-        if (later.url === e.url) restamp(later);
-      });
       return drain();
     });
   }

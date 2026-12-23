@@ -127,6 +127,24 @@ test("what's put while the same is sent isn't from before it", async () => {
   equal(p.asked, ["/a on=yes ago=0", "/b on=yes ago=9", "/a on=no ago=0"], "asked");
 });
 
+test("nor when no answer comes, though it may have arrived", async () => {
+  const lost = later();
+  const p = phone({ answer: () => lost });
+  p.w.put("/a", { on: "yes" });
+  const sent = p.w.send();
+  p.clock += 2000;
+  p.w.put("/a", { on: "maybe" });
+  p.w.put("/a", { on: "no" });
+  p.clock += 7900;
+  lost.done(Promise.reject(new Error("no signal")));
+  equal([await sent, p.w.all().length], [false, 1], "not sent");
+  p.answer = yes;
+  // As if the app was closed and opened an hour later.
+  const next = phone({ storage: p.storage, clock: p.clock + 3600000 });
+  equal(await next.w.send(), true, "sent");
+  equal(next.asked, ["/a on=no ago=3599"], "asked");
+});
+
 test("nor does it miss what's put as it ends", async () => {
   const end = later();
   const p = phone({ locks: { request: async (_, how, f) => { const all = await f(); await end; return all; } } });
