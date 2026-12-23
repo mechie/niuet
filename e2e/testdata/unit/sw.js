@@ -295,6 +295,34 @@ swTest("what's read ahead goes when it's not wanted", async () => {
   equal(await near(), ["/r/3"], "half a day later");
 });
 
+swTest("one that's cut short doesn't stop the others", async () => {
+  const slow = later();
+  answers["/r/2"] = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("cut")) }));
+  answers["/r/2/steps"] = () => slow;
+  answers["/r/3"] = page("ok");
+  const all = tell({ ahead: ["/r/2", "/r/2/steps", "/r/3"] });
+  await settle();
+  slow.done(page("a step")());
+  await all;
+  equal(await near(), ["/r/2/steps", "/r/3"], "kept");
+});
+
+swTest("saving the settings, or an undo, lets go of what was read ahead", async () => {
+  answers["/r/2"] = answers["/settings"] = page("ok");
+  await tell({ ahead: ["/r/2"] });
+  const slow = later();
+  answers["/r/3"] = () => slow;
+  const reading = tell({ ahead: ["/r/3"] });
+  await settle();
+  ask("/history/7/undo", { method: "POST" });
+  slow.done(page("before")());
+  await reading;
+  equal(await near(), ["/r/2"], "read before the undo");
+  answers["/offline"] = page("no signal");
+  await open("/settings");
+  equal(await near(), [], "after the settings");
+});
+
 swTest("of two read ahead at once, the last asked for stays", async () => {
   const slow = later();
   answers["/r/2"] = page("the recipe");
@@ -348,6 +376,9 @@ swTest("what's read ahead isn't shown once it's old", async () => {
     equal(await open("/r/2"), "no signal", "half a day later");
     answers["/r/2"] = page("new");
     equal(await ask("/r/2", { headers: { "Niuet-Ahead": "1" } }).text, "new", "a swap");
+    await tell({ ahead: ["/r/2"] });
+    answers = {};
+    equal(await open("/r/2"), "new", "read again, unasked");
   } finally {
     Date.now = now;
   }

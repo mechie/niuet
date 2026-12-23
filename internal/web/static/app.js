@@ -812,8 +812,11 @@
       // app starts again), wouldn't leave anything of what was written.
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
       if (to) {
-        var on = go.bind(null, new URL(to, location.href));
-        return outdate(new URL(form.getAttribute("action") || "", location.href).pathname).then(on, on);
+        // What was changed shows where it goes too: a note of a recipe's
+        // has an address of its own.
+        to = new URL(to, location.href);
+        var on = go.bind(null, to);
+        return outdate([new URL(form.getAttribute("action") || "", location.href).pathname, to.pathname]).then(on, on);
       }
       return r.text().then(function (page) {
         document.open();
@@ -835,17 +838,20 @@
     each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
   }
 
-  // outdate lets go of the pages read ahead that a change at path may show
-  // in: the one it was made to and those it's under. An address may have a
+  // outdate lets go of the pages read ahead that changes at these paths may
+  // show in: the ones they were made to and those they're under, or any if
+  // it's an undo. An address may have a
   // name after its number, or not ("/2-stew/edit", "/2/edit"). The worker
   // goes by the same (under in sw.js) for those it's reading.
-  function outdate(path) {
+  function outdate(paths) {
     var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1") + "/"; };
     if (!window.caches) return Promise.resolve();
     return caches.open("niuet-ahead").then(function (c) {
       return c.keys().then(function (all) {
         return Promise.all(all.map(function (page) {
-          return bare(path).indexOf(bare(new URL(page.url).pathname)) === 0 && c.delete(page);
+          return paths.some(function (path) {
+            return path.indexOf("/history/") === 0 || bare(path).indexOf(bare(new URL(page.url).pathname)) === 0;
+          }) && c.delete(page);
         }));
       });
     });

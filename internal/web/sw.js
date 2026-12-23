@@ -34,7 +34,8 @@ async function readAhead(addresses, again) {
   const wanted = (url) => latest.get(url.pathname).has(url.href);
   const pages = await caches.open(AHEAD);
   await Promise.all(want.map(async (url) => {
-    if (!again && await pages.match(url.href)) return;
+    const was = !again && await pages.match(url.href);
+    if (was && !old(was)) return;
     const place = ++line;
     const res = await fetch(url.href).catch(() => null);
     if (!res || !res.ok || res.redirected) return;
@@ -42,7 +43,7 @@ async function readAhead(addresses, again) {
     headers.set("Niuet-Until", Date.now() + HOURS * 3600000);
     const copy = new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers });
     if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
-  }));
+  }).map((read) => read.catch(() => {}))); // one that's cut short doesn't stop the others
   for (const req of await pages.keys()) {
     const url = new URL(req.url);
     const mine = want.some((w) => w.href === url.href);
@@ -54,14 +55,13 @@ const old = (res) => Boolean(res) && Number(res.headers.get("Niuet-Until")) < Da
 
 // under is whether a change at path may show in the page at another, as
 // outdate has it in app.js.
-const under = (path, page) => bare(path).startsWith(bare(page));
+const under = (path, page) => path.startsWith("/history/") || bare(path).startsWith(bare(page));
 const bare = (path) => path.replace(/\/(\d+)-[^/]*/g, "/$1") + "/";
 const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
 // by address the last that changed something there, and by page the one
-// whose answer is kept,
-// and the last that said it's gone.
+// whose answer is kept and the last that said it's gone.
 let line = 0, wrote = 0;
 const changed = new Map();
 const from = new Map(), gone = new Map();
@@ -88,8 +88,9 @@ self.addEventListener("fetch", (e) => {
   if (req.mode === "navigate") {
     const now = fetch(req).then((res) => {
       // Saving the settings ends here: the page for no signal looks and
-      // reads as they say.
+      // reads as they say. What was read ahead may be in another language.
       if (path === "/settings") {
+        e.waitUntil(caches.delete(AHEAD).catch(() => {}));
         e.waitUntil(offlineAgain().catch(() => {}));
       }
       return res;
