@@ -129,8 +129,23 @@ func (d Details) check() error {
 	return nil
 }
 
+// A TitleError is why AddUnlike refuses a note: this one has its title.
+type TitleError struct{ Note Note }
+
+func (e *TitleError) Error() string { return e.Note.Title + ": there's a note with that title" }
+
 // Add writes a new note.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content) (id, action int64, err error) {
+	return s.addNote(ctx, by, d, c, false)
+}
+
+// AddUnlike is Add, but refused with a TitleError when a note has the
+// title, in the archive or not.
+func (s *Store) AddUnlike(ctx context.Context, by house.By, d Details, c Content) (id, action int64, err error) {
+	return s.addNote(ctx, by, d, c, true)
+}
+
+func (s *Store) addNote(ctx context.Context, by house.By, d Details, c Content, unlike bool) (id, action int64, err error) {
 	action, err = s.House.Do(ctx, by, "note.add", "", func(a *house.Act) error {
 		c, err := c.clean()
 		if err != nil {
@@ -138,6 +153,15 @@ func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content) (id,
 		}
 		if err := d.check(); err != nil {
 			return err
+		}
+		if unlike {
+			all, err := load(ctx, a, `WHERE `+newest+`ORDER BY n.archived, n.id`)
+			if err != nil {
+				return err
+			}
+			if i := slices.IndexFunc(all, func(n Note) bool { return words.Key(n.Title) == words.Key(c.Title) }); i >= 0 {
+				return &TitleError{all[i]}
+			}
 		}
 		a.Subject = c.Title
 		if err := a.QueryRowContext(ctx, `INSERT INTO notes_notes (colour, pinned, archived) VALUES (?, ?, ?) RETURNING id`, d.Colour, d.Pinned, d.Archived).Scan(&id); err != nil {

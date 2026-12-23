@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/mechie/butaca/kit/mcp"
 
+	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/words"
@@ -112,7 +112,7 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 func (t *tools) full(n Note) string {
 	about := []string{fmt.Sprintf("Note %d, version %d", n.ID, n.Number)}
 	if n.By != "" {
-		about = append(about, "last written by "+n.By+" on "+n.At.Format("2006-01-02"))
+		about = append(about, "last written by "+n.By+" on "+string(fuzzy.DayOf(n.At.In(t.House.Today().Location()))))
 	}
 	if n.Pinned {
 		about = append(about, "pinned")
@@ -157,13 +157,19 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 		var d Details
 		var c Content
 		onto(&d, &c)
-		if !in.Again {
-			if err := t.unlike(ctx, c.Title); err != nil {
-				return "", err
-			}
-		}
 		verb = "Saved"
-		in.Note, action, err = t.Add(ctx, t.c.By, d, c)
+		if in.Again {
+			in.Note, action, err = t.Add(ctx, t.c.By, d, c)
+		} else {
+			in.Note, action, err = t.AddUnlike(ctx, t.c.By, d, c)
+		}
+		if like := (*TitleError)(nil); errors.As(err, &like) {
+			where := ""
+			if like.Note.Archived {
+				where = ", in the archive"
+			}
+			return "", fmt.Errorf("not saved: there's note %d, %s%s. Change that one, or send again: true if they want another", like.Note.ID, like.Note.Title, where)
+		}
 	} else {
 		if in.Version == 0 && (in.Title != nil || in.Text != nil) {
 			return "", errors.New("say which version you're changing: read the note with search_notes first")
@@ -193,25 +199,4 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 		}
 		return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
 	}), nil
-}
-
-// unlike refuses a title that a note has.
-func (t *tools) unlike(ctx context.Context, title string) error {
-	if words.Fold(title) == "" {
-		return nil
-	}
-	for _, archived := range []bool{false, true} {
-		all, err := t.Find(ctx, "", archived)
-		if err != nil {
-			return err
-		}
-		if i := slices.IndexFunc(all, func(n Note) bool { return words.Fold(n.Title) == words.Fold(title) }); i >= 0 {
-			where := ""
-			if archived {
-				where = ", in the archive"
-			}
-			return fmt.Errorf("not saved: there's note %d, %s%s. Change that one, or send again: true if they want another", all[i].ID, all[i].Title, where)
-		}
-	}
-	return nil
 }
