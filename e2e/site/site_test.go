@@ -209,6 +209,11 @@ func TestSite(t *testing.T) {
 	run(t, ctx, "the landing page", chromedp.WaitVisible(chromedp.CSS("[data-open]")))
 	run(t, ctx, "the Catalan page", chromedp.Click(chromedp.CSS(`a[hreflang="ca"]`)))
 	waitFor(t, ctx, "/ca.html", `location.pathname === "/ca.html"`)
+	// The English one turns to the language that was picked, with where to go.
+	run(t, ctx, "English with a deep link", chromedp.Navigate(base+"/?to=%2Fhistory"))
+	waitFor(t, ctx, "Catalan with it", `location.pathname + location.search === "/ca.html?to=%2Fhistory"`)
+	run(t, ctx, "English without", chromedp.Navigate(base+"/?utm_source=example"))
+	waitFor(t, ctx, "Catalan without", `location.pathname + location.search === "/ca.html"`)
 	run(t, ctx, "back to English", chromedp.Click(chromedp.CSS(`a[hreflang="en"]`)))
 	waitFor(t, ctx, "the English landing page", `location.pathname === "/" && document.documentElement.lang === "en" && !!document.querySelector("[data-open]")`)
 	run(t, ctx, "open the demo again", chromedp.Click(chromedp.CSS("[data-open]")))
@@ -219,6 +224,10 @@ func TestSite(t *testing.T) {
 			t.Errorf("%s: title %q", p, title)
 		}
 	}
+	// It opens where it was left.
+	run(t, ctx, "the landing page again", chromedp.Navigate(base+"/"))
+	run(t, ctx, "open the demo where it was left", chromedp.Click(chromedp.CSS("[data-open]")))
+	waitFor(t, ctx, "the notes", `location.pathname === "/notes" && `+appPage)
 
 	open(t, ctx, base+"/lists/1")
 	add(t, ctx)
@@ -369,13 +378,13 @@ func TestLanding(t *testing.T) {
 	release.Store(true)
 	slow.Store(true)
 	delay.Store(int64(150 * time.Millisecond))
-	eval[bool](t, ctx, `(navigator.serviceWorker.getRegistration().then((r) => r.update()), true)`)
+	eval[bool](t, ctx, `(navigator.serviceWorker.getRegistration().then((r) => { window.last = r.active; return r.update(); }), true)`)
 	waitFor(t, ctx, "the next release installing", `navigator.serviceWorker.getRegistration().then((r) => !!r.installing)`)
 	add(t, ctx)
 	if !eval[bool](t, ctx, `navigator.serviceWorker.getRegistration().then((r) => !!r.installing)`) {
 		t.Fatal("the next release took over before the item was saved: slow its download further")
 	}
-	waitFor(t, ctx, "the next release in charge", `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active?.state === "activated")`)
+	waitFor(t, ctx, "the next release in charge", `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active !== window.last && r.active?.state === "activated")`)
 	slow.Store(false)
 	open(t, ctx, srv.URL+"/lists/1")
 	if !eval[bool](t, ctx, added) {

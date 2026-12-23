@@ -114,13 +114,18 @@ func newServer(d *sql.DB, name string, app http.Handler) *Server {
 // site is where the jar thinks the app is: https, so Secure cookies stick.
 var site = &url.URL{Scheme: "https", Host: "demo.invalid", Path: "/"}
 
-// Do serves r as the visitor. A service worker sees neither the page's
+// Do serves r as the visitor. A service worker's requests say neither the page's
 // cookies nor how it asked, so Do keeps the app's cookies itself and
 // takes mode (Request.mode: navigate, cors, …) and tz (what the page puts
-// in the "tz" cookie) from the caller.
+// in the "tz" cookie) from the caller. Of the cookies r has, only those
+// that app.js sets for where the app was left go on.
 func (s *Server) Do(r *http.Request, mode, tz string) *http.Response {
 	u := site.ResolveReference(&url.URL{Path: r.URL.Path, RawQuery: r.URL.RawQuery})
+	left := append(r.CookiesNamed("at"), r.CookiesNamed("tab")...)
 	r.Header.Del("Cookie")
+	for _, c := range left {
+		r.AddCookie(c)
+	}
 	for _, c := range s.jar.Cookies(u) {
 		r.AddCookie(c)
 	}
