@@ -7,7 +7,8 @@ import (
 )
 
 // Sections meet in the shell and in this command, never in each other: a
-// section imports no other, and nothing they build on imports one.
+// section imports no other, nor what's inside one, and nothing they build
+// on does.
 func TestSectionsStandAlone(t *testing.T) {
 	t.Parallel()
 	const internal = "github.com/mechie/niuet/internal/"
@@ -26,7 +27,7 @@ func TestSectionsStandAlone(t *testing.T) {
 	for _, pkg := range append([]string{"web", "export", "photos"}, names...) {
 		for _, dep := range deps(pkg) {
 			for _, name := range names {
-				if dep == internal+name && name != pkg {
+				if name != pkg && (dep == internal+name || strings.HasPrefix(dep, internal+name+"/")) {
 					t.Errorf("internal/%s imports the %s section", pkg, name)
 				}
 			}

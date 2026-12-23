@@ -9,6 +9,7 @@ import (
 	"github.com/mechie/niuet/internal/demo"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/words"
 )
 
 var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
@@ -146,6 +147,16 @@ func TestLengthen(t *testing.T) {
 			t.Errorf("%s: %d", name, n)
 		}
 	}
+	// What's found by its words still is.
+	for table, column := range map[string]string{
+		"lists_lists": "name", "lists_items": "text", "cooking_tastes": "subject",
+		"cooking_stock": "name", "cooking_equipment": "name", "cooking_house_notes": "topic",
+	} {
+		var name, folded string
+		if err := h.DB.QueryRowContext(t.Context(), `SELECT `+column+`, folded FROM `+table+` ORDER BY id DESC LIMIT 1`).Scan(&name, &folded); err != nil || folded != words.Key(name) {
+			t.Errorf("%s: %q is found by %q (%v)", table, name, folded, err)
+		}
+	}
 	// Every text column people write in is on its list: the ones it
 	// leaves say what they are.
 	left := map[string]bool{
@@ -158,8 +169,15 @@ func TestLengthen(t *testing.T) {
 		"cooking_revisions.created_at": true, "cooking_cooks.cooked_on": true, "cooking_cooks.created_at": true, // times
 		"cooking_recipe_notes.created_at": true, "cooking_photos.created_at": true, "lists_items.ticked_at": true,
 		"notes_versions.created_at": true, "notes_photos.created_at": true,
+		"users.created_at": true, "actions.at": true, "oauth_clients.created_at": true,
+		"oauth_grants.created_at": true, "oauth_grants.expires_at": true, "oauth_grants.used_at": true,
+		"oauth_grants.revoked_at": true, "oauth_grants.deleted_at": true,
+		"users.auth_subject": true, "users.locale": true, "users.theme": true, "actions.kind": true,
+		"oauth_clients.id": true, "oauth_clients.redirect_uris": true, "oauth_grants.client_id": true,
+		"oauth_grants.token_tail": true, "oauth_grants.scope": true, "oauth_grants.resource": true, "oauth_grants.revoked_by": true,
+		"oauth_grants.name": true, // of a token, and Niuet makes none
 	}
-	for _, table := range db.Audited() {
+	for _, table := range append(db.Audited(), "users", "actions", "oauth_clients", "oauth_grants") {
 		rows, err := h.DB.QueryContext(t.Context(), `SELECT name FROM pragma_table_info(?) WHERE type = 'TEXT'`, table)
 		if err != nil {
 			t.Fatal(err)

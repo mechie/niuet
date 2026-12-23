@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/mechie/niuet/internal/words"
 )
 
 // Lengthen makes every name, title and text in a house Seed filled long,
@@ -43,12 +45,19 @@ func Lengthen(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
+// nameRunes is how long a person's name gets.
+const nameRunes = 60
+
+// LongName is what a person of a house that's been through Lengthen is
+// called, for the header they sign in with.
+func LongName(name string) string { return long(name, nameRunes) }
+
 // longColumns are the texts people write, with how long each gets.
 var longColumns = []struct {
 	table, column string
 	runes         int
 }{
-	{"users", "display_name", 60},
+	{"users", "display_name", nameRunes},
 	{"actions", "subject", 120},
 	{"oauth_clients", "name", 60},
 	{"cooking_recipes", "title", 120},
@@ -82,14 +91,29 @@ var longColumns = []struct {
 	{"notes_photos", "caption", 160},
 }
 
+// foldedOf are the tables that find a text by its words.Key, which they
+// keep in "folded", with the text's column.
+var foldedOf = map[string]string{
+	"cooking_tastes": "subject", "cooking_stock": "name", "cooking_equipment": "name", "cooking_house_notes": "topic",
+	"lists_lists": "name", "lists_items": "text",
+}
+
 func lengthen(ctx context.Context, tx *sql.Tx, table, column string, runes int) error {
 	texts, err := readTexts(ctx, tx, table, column)
 	if err != nil {
 		return err
 	}
 	for id, s := range texts {
+		s = longer(s, runes)
 		// #nosec G202 -- table and column come from the list above, never from input
-		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET `+column+` = ? WHERE rowid = ?`, longer(s, runes), id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET `+column+` = ? WHERE rowid = ?`, s, id); err != nil {
+			return err
+		}
+		if foldedOf[table] != column {
+			continue
+		}
+		// #nosec G202 -- as above
+		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET folded = ? WHERE rowid = ?`, words.Key(s), id); err != nil {
 			return err
 		}
 	}

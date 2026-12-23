@@ -106,7 +106,11 @@ func serveDemo(ctx context.Context, addr, login string, long bool) error {
 	if err := app.Start(); err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: proxy(sock, login)}
+	name := "Alex"
+	if long {
+		name = demo.LongName(name)
+	}
+	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: proxy(sock, login, name)}
 	failed := make(chan error, 2)
 	go func() { failed <- app.Wait() }()
 	go func() { failed <- srv.ListenAndServe() }()
@@ -131,7 +135,7 @@ func serveDemo(ctx context.Context, addr, login string, long bool) error {
 }
 
 // proxy forwards to the app's socket with the headers Tailscale Serve adds.
-func proxy(sock, login string) http.Handler {
+func proxy(sock, login, name string) http.Handler {
 	return &httputil.ReverseProxy{
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return new(net.Dialer).DialContext(ctx, "unix", sock)
@@ -140,7 +144,7 @@ func proxy(sock, login string) http.Handler {
 			r.SetURL(&url.URL{Scheme: "http", Host: "app"})
 			r.Out.Host = r.In.Host
 			r.Out.Header.Set("Tailscale-User-Login", login)
-			r.Out.Header.Set("Tailscale-User-Name", "Alex")
+			r.Out.Header.Set("Tailscale-User-Name", name)
 		},
 	}
 }
