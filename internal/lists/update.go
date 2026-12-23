@@ -189,22 +189,25 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 		if err != nil {
 			return nil, err
 		}
-		// One that's on the other list too becomes that one, to do if
-		// either was.
-		if pick(there, itemText, i.Text).ID != 0 {
-			if !i.Ticked {
-				if _, _, err := addItem(ctx, a, to.ID, i.Text); err != nil {
+		// One that's on the other list too takes that one's place and
+		// words, to do if either was. It's the one that stays, for lastPut
+		// to see where it went.
+		is := i.Text
+		if other := pick(there, itemText, i.Text); other.ID != 0 {
+			if err := removeItem(ctx, a, other); err != nil {
+				return nil, err
+			}
+			if !other.Ticked {
+				if err := tick(ctx, a, i, false); err != nil {
 					return nil, err
 				}
 			}
-			err = removeItem(ctx, a, i)
-		} else {
-			err = moveItem(ctx, a, i, to.ID)
+			i.Text = other.Text
 		}
-		if err != nil {
+		if err := moveItem(ctx, a, i, to.ID); err != nil {
 			return nil, err
 		}
-		did = append(did, Done{List: to.Name, Kind: "item.move", Item: i.Text, From: from.Name})
+		did = append(did, Done{List: to.Name, Kind: "item.move", Item: is, From: from.Name})
 	}
 	return did, nil
 }
