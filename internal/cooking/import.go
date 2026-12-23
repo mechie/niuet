@@ -94,6 +94,10 @@ func (s *Store) Import(ctx context.Context, file io.Reader, check bool) (Importe
 	var out Imported
 	out.Action, err = s.House.Do(ctx, house.By{}, "cooking.import", "", func(a *house.Act) error {
 		im := &importer{Act: a, users: users, now: s.House.Today()}
+		if err := im.QueryRowContext(ctx, `SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'cooking_recipes'
+			AND EXISTS (SELECT 1 FROM actions a WHERE a.id <> ? AND NOT EXISTS (SELECT 1 FROM change_log WHERE action_id = a.id))`, a.ID).Scan(&im.lost); err != nil {
+			return err
+		}
 		out.Recipes = make([]ImportedRecipe, len(in.Recipes))
 		for _, i := range numberedFirst(in.Recipes) {
 			im.in = fmt.Sprintf("recipe %d", i+1)
@@ -184,6 +188,7 @@ type importer struct {
 	users []house.User
 	now   time.Time
 	in    string // where in the file it is
+	lost  int64  // the highest number given before, once the log has forgotten any action
 }
 
 // highest is the highest number a recipe can be given: the next one
@@ -198,6 +203,9 @@ func (im *importer) free(ctx context.Context, number int64, title string) error 
 	var had string
 	err := im.QueryRowContext(ctx, `SELECT COALESCE(after, before) ->> 'title' FROM change_log
 		WHERE table_name = 'cooking_recipes' AND row_id = ? ORDER BY id DESC LIMIT 1`, number).Scan(&had)
+	if errors.Is(err, sql.ErrNoRows) && number <= im.lost {
+		return fmt.Errorf("number %d may have been a deleted recipe's, too long ago to tell: leave it out", number)
+	}
 	if errors.Is(err, sql.ErrNoRows) || err == nil && words.Key(had) == words.Key(title) {
 		return nil
 	}

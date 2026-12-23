@@ -197,6 +197,30 @@ func TestImportNumberTaken(t *testing.T) {
 	}
 }
 
+// Once the log has forgotten what was deleted, a number that was given may
+// have been another recipe's, and only the numbers after it are free.
+func TestImportNumberForgotten(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	file := func(recipes string) string { return `{"recipes": [` + recipes + `]}` }
+	undo(t, s, importing(t, s, file(`{"title": "Rice", "number": 5, "versions": [{}]}`), false).Action)
+	importing(t, s, file(`{"title": "Beans", "number": 3, "versions": [{}]}`), true) // the log says it wasn't
+	if _, err := s.House.Forget(t.Context(), s.House.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, number := range []string{"3", "5"} {
+		in := file(`{"title": "Beans", "number": ` + number + `, "versions": [{}]}`)
+		if _, err := s.Import(t.Context(), strings.NewReader(in), true); err == nil || !strings.Contains(err.Error(), "number "+number+" may have been") {
+			t.Errorf("number %s: %v", number, err)
+		}
+	}
+	// What the file itself adds first doesn't count.
+	got := importing(t, s, file(`{"title": "Beans", "number": 9, "versions": [{}]}, {"title": "Soup", "number": 6, "versions": [{}]}`), false)
+	if len(got.Recipes) != 2 || got.Recipes[0].ID != 9 || got.Recipes[1].ID != 6 {
+		t.Errorf("%+v", got.Recipes)
+	}
+}
+
 func TestImportRefused(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)

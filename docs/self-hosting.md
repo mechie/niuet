@@ -227,7 +227,8 @@ Niuet can write the file from notes in any shape:
 Only a recipe's `title` and `versions` are needed.
 
 - `number` is the one people know it by (R4). Without it a recipe gets the
-  next. One that was a recipe's can't be another's.
+  next. One that was a recipe's can't be another's; once undo has expired
+  (`NIUET_UNDO_DAYS`), nor can any up to the highest there's been.
 - A version only says what it changes from the one before; a list, such as
   the ingredients, is given whole. The last one is the recipe as it is now.
 - `on` is the day (YYYY-MM-DD); without it, a version or a note is from the
