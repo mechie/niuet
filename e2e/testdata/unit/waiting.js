@@ -151,6 +151,11 @@ test("what's put while the same is sent isn't from before it", async () => {
   first.done(yes());
   equal(await sent, true, "sent");
   equal(p.asked, ["/a on=yes ago=0", "/b on=yes ago=9", "/a on=no ago=0"], "asked");
+  p.w.add("/c", { text: "x" }, "lost");
+  p.w.add("/c", { text: "y" }, "lost");
+  p.clock += 9900;
+  await p.w.send();
+  equal(p.asked.slice(3), ["/c text=x ago=9", "/c text=y ago=9"], "things besides one another");
 });
 
 test("nor when no answer comes, though it may have arrived", async () => {

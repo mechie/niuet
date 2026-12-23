@@ -194,7 +194,7 @@ func TestListsAddRefused(t *testing.T) {
 		s.expectError(s.base + "/lists/2/items")
 	})
 	s.open("/lists/1")
-	s.wantText(`.toast`, "Hinges: It couldn't be added. Is that list still there?")
+	s.wantText(`.toast`, "Hinges: It couldn't be added. That list may have been archived or deleted.")
 }
 
 // What the other does with the list itself shows too, and what's being

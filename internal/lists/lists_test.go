@@ -183,6 +183,40 @@ func TestLateAdd(t *testing.T) {
 	s.want(t, id, "Milk Alex | Eggs Alex")
 	late(true, "Eggs", 0) // needed again
 	s.want(t, id, "Milk Alex, Eggs Alex |")
+
+	did(t)(s.Tick(t.Context(), sam, id, s.find(t, id, "Eggs"), true))
+	did(t)(s.Clear(t.Context(), sam, id))
+	late(false, "eggs", 3*time.Minute) // they had it by then
+	other := s.with(t, "Hardware")
+	if action, err := s.LateAdd(t.Context(), alex, other, "Eggs", 2*time.Minute); err != nil || action == 0 {
+		t.Errorf("on another list: action %d, %v", action, err)
+	}
+	late(true, "Eggs", 0)
+	did(t)(s.RemoveItem(t.Context(), sam, id, s.find(t, id, "Eggs")))
+	late(true, "Eggs", 2*time.Minute) // which nobody bought
+
+	did(t)(s.Archive(t.Context(), sam, id))
+	var refused *house.ValidationError
+	if _, err := s.LateAdd(t.Context(), alex, id, "Bread", time.Minute); !errors.As(err, &refused) {
+		t.Errorf("on an archived list: %v", err)
+	}
+}
+
+// What waited is in the order it was done in, not the one it came in.
+func TestLateTogether(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Milk")
+	milk := s.find(t, id, "Milk")
+	if _, err := s.House.DB.Exec(`UPDATE actions SET at = '2020-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	did(t)(s.LateTick(t.Context(), alex, id, milk, true, time.Hour))
+	s.want(t, id, "| Milk Alex")
+	if action, err := s.LateAdd(t.Context(), sam, id, "Milk", 90*time.Minute); err != nil || action != 0 {
+		t.Errorf("wanted before it was ticked: action %d, %v", action, err)
+	}
+	did(t)(s.LateAdd(t.Context(), sam, id, "Milk", 30*time.Minute))
+	s.want(t, id, "Milk Sam |")
 }
 
 func TestAddItem(t *testing.T) {
