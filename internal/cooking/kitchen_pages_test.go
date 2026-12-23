@@ -65,6 +65,7 @@ func TestKitchenPages(t *testing.T) {
 		Has("White miso is already there", `name="was" value="Rice"`, `value="usually" checked`, "&lt;x&gt;")
 	b.Post(stock, url.Values{"name": {" "}, "tier": {"usually"}}).OK(422).Has("Give it a name", "Add to the stock").Lacks(`name="was"`)
 	b.Post(stock, url.Values{"was": {"Rice"}, "tier": {"daily"}}).OK(422).Lacks(`name="category"`)
+	b.Post(stock, url.Values{"was": {"Rice"}, "out": {"maybe"}}).OK(422)
 	do(stock+"/remove", url.Values{"was": {"Rice"}}, "Sometimes: White miso (sweet),")
 	b.Post(stock+"/remove", url.Values{"was": {"Rice"}}).OK(404)
 
@@ -78,11 +79,19 @@ func TestKitchenPages(t *testing.T) {
 	b.Post(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"9"}}).OK(404)
 	b.Post(tastes, url.Values{"name": {"lime"}, "strength": {"loves"}, "who": {"0"}}).OK(422).Has("Lime is already there")
 	b.Get(tastes + "/item?name=Lime&who=2").OK(404)
+	b.Post(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"sam"}}).OK(404) // not everyone's
+	do(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"2"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Nuts Never,")
+	b.Get(tastes+"/item?name=N%C3%BCts&who=2").OK(200).Has(`name="was" value="Nuts"`, `value="never" checked`)
+	// Two people who go by one name aren't one.
+	b.Exec(`INSERT INTO users (display_name, auth_subject) VALUES ('sam', 'sam@other.example')`)
+	do(tastes, url.Values{"name": {"Lime"}, "strength": {"loves"}, "who": {"3"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Nuts Never, | sam: Lime Loves,")
 
 	do(tools, url.Values{"name": {"Wok"}, "have": {"yes"}}, "We have: Wok,")
 	do(tools, url.Values{"name": {"Oven"}, "have": {"no"}, "note": {"broken"}}, "We have: Wok, | We don&#39;t: Oven (broken),")
 	do(tools, url.Values{"was": {"Oven"}, "have": {"yes"}}, "We have: Oven (broken), Wok,")
 	b.Get(tools+"/item?name=Oven").OK(200).Has(`name="have" value="yes" checked`, `value="broken"`)
+	b.Get(tools+"/item?name=oven").OK(200).Has(`name="was" value="Oven"`, `name="name" value="Oven"`)
+	b.Post(tools, url.Values{"was": {"Oven"}, "have": {"maybe"}}).OK(422).Has("Pick one")
 	b.Post(tools, url.Values{"name": {"oven"}, "have": {"no"}}).OK(422).Has("Oven is already there")
 	do(tools+"/remove", url.Values{"was": {"Oven"}}, "We have: Wok,")
 

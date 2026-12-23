@@ -12,6 +12,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/web"
+	"github.com/mechie/niuet/internal/words"
 )
 
 const kitchenTab = "/cooking/kitchen"
@@ -55,6 +56,7 @@ type kitchenPage struct {
 
 type kitchenGroup struct {
 	Name string
+	who  int64 // whose tastes: two people can go by one name
 	Rows []kitchenRow
 }
 
@@ -119,8 +121,8 @@ func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 	}
 	// add puts a row in the group it goes in, the last or a new one.
 	add := func(group, now string, row kitchenRow) {
-		if n := len(d.Groups); n == 0 || d.Groups[n-1].Name != group {
-			d.Groups = append(d.Groups, kitchenGroup{Name: group})
+		if n := len(d.Groups); n == 0 || d.Groups[n-1].Name != group || d.Groups[n-1].who != row.Who {
+			d.Groups = append(d.Groups, kitchenGroup{Name: group, who: row.Who})
 		}
 		row.URL, row.Edit = kitchenTab+"/"+part, itemURL(part, row.Name, row.Who)
 		row.Field, row.Choices = choices(p, part, now)
@@ -239,28 +241,37 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, found := "", false
+	// is reports whether name is what the address says, which may have
+	// been respelled since, and takes it as it's kept.
+	is := func(name string) bool {
+		if words.Key(name) != words.Key(d.Was) {
+			return false
+		}
+		d.Was, d.Name = name, name
+		return true
+	}
 	switch d.Part {
 	case "stock":
 		for _, i := range k.Stock {
-			if i.Name == d.Was {
+			if is(i.Name) {
 				now, found, d.Category, d.Note = i.Tier, true, i.Category, i.Note
 			}
 		}
 	case "tastes":
 		for _, t := range k.Tastes {
-			if t.Subject == d.Was && t.User == d.Who {
+			if t.User == d.Who && is(t.Subject) {
 				now, found, d.Note = t.Strength, true, t.Note
 			}
 		}
 	case "equipment":
 		for _, e := range k.Equipment {
-			if e.Name == d.Was {
+			if is(e.Name) {
 				now, found, d.Note = yesNo(e.Have), true, e.Note
 			}
 		}
 	case "notes":
 		for _, n := range k.Notes {
-			if n.Topic == d.Was {
+			if is(n.Topic) {
 				found, d.Text = true, n.Text
 			}
 		}
@@ -309,6 +320,11 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 		}
 		return nil
 	}
+	for _, k := range []string{"out", "have"} {
+		if f.Has(k) && f.Get(k) != "yes" && f.Get(k) != "no" {
+			return nil, invalid(k, "error.choice")
+		}
+	}
 	yes := func(k string) *bool {
 		if !f.Has(k) {
 			return nil
@@ -330,20 +346,28 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text"), Only: only}, nil
 }
 
-// knows reports whether a form's person is one of the house's, or the
-// whole household.
-func (s *pages) knows(r *http.Request, who string) bool {
+// knows is nil if a form's person is one of the house's, or the whole
+// household.
+func (s *pages) knows(r *http.Request) error {
+	who := r.PostForm.Get("who")
 	if who == "" || who == "0" {
-		return true
+		return nil
 	}
 	people, err := s.House.Users(r.Context())
-	return err == nil && slices.ContainsFunc(people, func(u house.User) bool { return strconv.FormatInt(u.ID, 10) == who })
+	if err == nil && !slices.ContainsFunc(people, func(u house.User) bool { return strconv.FormatInt(u.ID, 10) == who }) {
+		err = house.ErrNotFound
+	}
+	return err
 }
 
 func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 	f, part := r.PostForm, kitchenPart(r)
-	if part == "" || !s.knows(r, f.Get("who")) {
+	if part == "" {
 		s.NotFound(w, r)
+		return
+	}
+	if err := s.knows(r); err != nil {
+		s.Fail(w, r, err)
 		return
 	}
 	var action int64
@@ -377,6 +401,10 @@ func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {
 	}[part]
 	if c == nil {
 		s.NotFound(w, r)
+		return
+	}
+	if err := s.knows(r); err != nil {
+		s.Fail(w, r, err)
 		return
 	}
 	_, action, err := s.UpdateKitchen(r.Context(), s.By(r), c)
