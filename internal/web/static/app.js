@@ -122,6 +122,9 @@
         return;
       }
       var to = r.headers.get("Niuet-Go");
+      // An error, or an answer that isn't the app's (the proxy's, while the
+      // app starts again), wouldn't leave anything of what was written.
+      if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
       if (to) {
         go(new URL(to, location.href));
         return;
@@ -131,7 +134,7 @@
         document.write(pages.createHTML(page));
         document.close();
       });
-    }).catch(function () {
+    }).catch(function (err) {
       delete form.dataset.sent;
       delete form.dataset.again;
       each(form.querySelectorAll("[data-save]"), function (b) {
@@ -144,7 +147,7 @@
       t.dataset.hook = "toast";
       t.setAttribute("role", "alert");
       var s = document.createElement("span");
-      s.textContent = document.body.dataset.offline;
+      s.textContent = document.body.dataset[err instanceof Response ? "failed" : "offline"];
       t.append(s);
       document.querySelector("main").prepend(t);
       float(t);

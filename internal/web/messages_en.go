@@ -18,6 +18,7 @@ var en = map[string]string{
 	"error.not_found": "There's nothing here",
 	"error.changed":   "Something has changed since, so this can't be done any more.",
 	"error.undone":    "That was already undone.",
+	"error.form":      "Niuet couldn't save that. It's all still here: try again in a moment.",
 	"error.choice":    "Pick one of the options.",
 
 	"offline.title": "Can't reach home",

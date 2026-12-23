@@ -18,6 +18,7 @@ var ca = map[string]string{
 	"error.not_found": "Aquí no hi ha res",
 	"error.changed":   "Ha canviat alguna cosa des d'aleshores i ja no es pot fer.",
 	"error.undone":    "Això ja s'havia desfet.",
+	"error.form":      "Niuet no ho ha pogut desar. Encara és tot aquí: torna-ho a provar d'aquí a un moment.",
 	"error.choice":    "Tria una de les opcions.",
 
 	"offline.title": "No s'arriba a casa",

@@ -54,6 +54,7 @@ type App struct {
 	types    map[string]reflect.Type
 	tabs     []Tab
 	kinds    map[string]bool
+	mux      *http.ServeMux // every page, once it's known who asks
 	handler  http.Handler
 }
 
@@ -84,6 +85,7 @@ func New(cfg Config) (*App, error) {
 	}
 
 	mux := http.NewServeMux()
+	a.mux = mux
 	a.routes(mux)
 	for _, s := range cfg.Sections {
 		if s.Routes != nil {

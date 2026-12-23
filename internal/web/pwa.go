@@ -40,7 +40,9 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 // serviceWorker keeps the app shell for starting offline and shows the
 // offline page when a navigation fails. Pages themselves are never cached:
 // they must be fresh. The cache name carries the static files' hash, so
-// changing them replaces the shell.
+// changing them replaces the shell. It's fetched past the browser's own
+// cache, which keeps static files for a day: some of an older version
+// would stay in the new one's shell.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -51,7 +53,7 @@ const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `
   "/static/favicon.svg", "/static/art/asleep.svg", "/offline"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

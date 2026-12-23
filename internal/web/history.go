@@ -2,6 +2,8 @@ package web
 
 import (
 	"net/http"
+	"net/url"
+	pathpkg "path"
 	"strconv"
 	"time"
 
@@ -103,5 +105,39 @@ func (a *App) undo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Toast(w, done, act.Kind, act.Subject)
-	Redirect(w, r, "/history")
+	SeeOther(w, r, a.standing(r, r.PostFormValue("back")))
 }
+
+// standing is the page at path, or when what it showed is gone, as after
+// undoing its adding, the nearest one above it that's still there. With
+// none, it's the history.
+func (a *App) standing(r *http.Request, path string) string {
+	if !localPath(path) {
+		return "/history"
+	}
+	to, err := url.Parse(path)
+	if err != nil {
+		return "/history"
+	}
+	for to.Path != "/" {
+		get := r.Clone(r.Context())
+		get.Method, get.URL, get.Body = http.MethodGet, to, http.NoBody
+		get.Form, get.PostForm = nil, nil
+		w := statusOnly{header: http.Header{}, code: http.StatusOK}
+		if a.mux.ServeHTTP(&w, get); w.code != http.StatusNotFound {
+			return to.String()
+		}
+		to = &url.URL{Path: pathpkg.Dir(to.Path)}
+	}
+	return "/history"
+}
+
+// statusOnly is a response nobody reads but for its status.
+type statusOnly struct {
+	header http.Header
+	code   int
+}
+
+func (w *statusOnly) Header() http.Header         { return w.header }
+func (w *statusOnly) Write(b []byte) (int, error) { return len(b), nil }
+func (w *statusOnly) WriteHeader(code int)        { w.code = code }

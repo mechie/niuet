@@ -77,6 +77,14 @@ func shelves() web.Section {
 				a.Toast(w, id, "shelf.add", name)
 				web.Redirect(w, r, "/shelves")
 			})
+			mux.HandleFunc("GET /shelves/{id}/jars", func(w http.ResponseWriter, r *http.Request) {
+				var there bool
+				if err := a.House.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM shelves WHERE id = ?)`, r.PathValue("id")).Scan(&there); err != nil || !there {
+					a.NotFound(w, r)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+			})
 			mux.HandleFunc("GET /fail/{how}", func(w http.ResponseWriter, r *http.Request) {
 				a.Fail(w, r, map[string]error{
 					"gone": house.ErrNotFound, "changed": house.ErrChanged, "undone": house.ErrUndone, "broken": errors.New("secret cause"),
@@ -93,7 +101,7 @@ func shelves() web.Section {
 func newShelves(t *testing.T) *webtest.Client {
 	t.Helper()
 	c := webtest.New(t, shelves())
-	if _, err := c.House.DB.Exec(`CREATE TABLE shelves (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT`); err != nil {
+	if _, err := c.House.DB.Exec(`CREATE TABLE shelves (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL) STRICT`); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := c.House.DB.Begin()
@@ -416,6 +424,19 @@ func TestHistoryUndone(t *testing.T) {
 	}
 }
 
+// Undoing goes back to the page it was asked from, or when that took the
+// page away, to the one above it.
+func TestUndoOfThePageShown(t *testing.T) {
+	t.Parallel()
+	c := newShelves(t)
+	c.Post("/shelves", url.Values{"name": {"Spices"}})
+	c.Post("/shelves", url.Values{"name": {"Oils"}})
+	c.Post("/history/2/undo", url.Values{"back": {"/shelves/1/jars?at=2"}}).To("/shelves/1/jars?at=2")
+	c.Post("/history/1/undo", url.Values{"back": {"/shelves/1/jars?at=2"}}).To("/shelves")
+	c.Post("/history/3/undo", url.Values{"back": {"/nowhere/at/all"}}).To("/history")
+	c.Post("/history/4/undo", url.Values{"back": {"https://evil.example/"}}).To("/history")
+}
+
 // order fails the test unless text holds each of these, one after another.
 func order(t *testing.T, text string, want ...string) {
 	t.Helper()
@@ -468,6 +489,9 @@ func TestPWA(t *testing.T) {
 	// Everything the service worker keeps is there, at the address pages
 	// ask for it by.
 	sw := c.Get("/sw.js").OK(200).Body.String()
+	if !strings.Contains(sw, `{ cache: "reload" }`) {
+		t.Error("the shell may keep an older version's files")
+	}
 	_, list, _ := strings.Cut(sw, "SHELL = ")
 	list, _, _ = strings.Cut(list, ";")
 	var shell []string
