@@ -121,6 +121,39 @@ required() {
 e2e}"
 }
 
+# wait_for COMMIT CHECKS WHAT FIX waits until each check, one a line, has
+# passed on a commit, and says how to go on if one fails. One that never
+# starts, as when the rules name a check no workflow has, is an error soon.
+wait_for() {
+	start=$(date +%s)
+	while :; do
+		runs=$(checks "$1")
+		waiting=
+		missing=
+		while IFS= read -r want; do
+			run=$(printf '%s\n' "$runs" | awk -F '\t' -v n="$want" '$1 == n')
+			[ -n "$run" ] || missing="$missing${missing:+, }$want"
+			case $(printf '%s' "$run" | cut -f2,3 | tr '\t' /) in
+			completed/success | completed/neutral | completed/skipped) ;;
+			completed/*) die "check '$want' failed on $3: $(printf '%s' "$run" | cut -f4)
+$4" ;;
+			*) waiting="$waiting${waiting:+, }$want" ;;
+			esac
+		done <<EOF
+$2
+EOF
+		[ -n "$waiting" ] || break
+		waited=$(($(date +%s) - start))
+		[ -z "$missing" ] || [ "$waited" -lt 600 ] ||
+			die "nothing has started on $3 in ten minutes for: $missing"
+		[ "$waited" -lt 3600 ] ||
+			die "still waiting after an hour for: $waiting; run again to keep waiting"
+		printf '\rwaiting on %s for: %s ' "$3" "$waiting"
+		sleep 30
+	done
+	echo
+}
+
 open_pr() {
 	PR_NUMBER=$(gh api "repos/$REPO/pulls" -f title="chore(release): $TAG" \
 		-f head="$HEAD_BRANCH" -f base="$BASE" \
@@ -235,35 +268,19 @@ fi
 if [ -z "$SHA" ]; then
 	# Wait for the PR's required checks, then merge it.
 	HEAD_SHA=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
-	need=$(required "$BASE")
-	deadline=$(($(date +%s) + 3600))
-	while :; do
-		runs=$(checks "$HEAD_SHA")
-		waiting=
-		while IFS= read -r want; do
-			run=$(printf '%s\n' "$runs" | awk -F '\t' -v n="$want" '$1 == n')
-			case $(printf '%s' "$run" | cut -f2,3 | tr '\t' /) in
-			completed/success | completed/neutral | completed/skipped) ;;
-			completed/*) die "check '$want' failed on PR #$PR_NUMBER: $(printf '%s' "$run" | cut -f4)
-Push a fix to $HEAD_BRANCH and run again, or close the PR and delete that branch to start over." ;;
-			*) waiting="$waiting${waiting:+, }$want" ;;
-			esac
-		done <<EOF
-$need
-EOF
-		[ -n "$waiting" ] || break
-		[ "$(date +%s)" -lt "$deadline" ] ||
-			die "still waiting after an hour for: $waiting; run again to keep waiting"
-		printf '\rwaiting for: %s ' "$waiting"
-		sleep 30
-	done
-	echo
+	wait_for "$HEAD_SHA" "$(required "$BASE")" "PR #$PR_NUMBER" \
+		"Push a fix to $HEAD_BRANCH and run again, or close the PR and delete that branch to start over."
 	# sha: merge only the head whose checks passed; a newer push makes GitHub refuse.
 	SHA=$(gh api -X PUT "repos/$REPO/pulls/$PR_NUMBER/merge" -f merge_method=merge -f sha="$HEAD_SHA" --jq .sha) ||
 		die "GitHub refused the merge (see above); if $HEAD_BRANCH moved, run again to check its new head, else fix it on PR #$PR_NUMBER"
 	gh api -X DELETE "repos/$REPO/git/refs/heads/$HEAD_BRANCH" >/dev/null 2>&1 || true
 	echo "Merged PR #$PR_NUMBER as $SHA."
 fi
+
+# What's tagged is what the tests ran on: the merge can have in it what
+# landed on the branch since the pull request's own ran.
+wait_for "$SHA" "test
+e2e" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE first."
 
 git fetch -q origin "refs/heads/$BASE"
 git cat-file -e "$SHA^{commit}" || die "can't find $SHA after fetching $BASE"
