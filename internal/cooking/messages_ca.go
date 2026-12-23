@@ -78,6 +78,7 @@ var ca = map[string]string{
 	"cooking.changed.tips":        "Els consells",
 	"cooking.changed.order":       "L'ordre dels ingredients",
 	"cooking.changed.ingredient":  "On va: %s",
+	"cooking.changed.details":     "%s: detalls",
 	"cooking.changed.steps.one":   "%d pas",
 	"cooking.changed.steps.other": "%d passos",
 	"cooking.also_changed":        "També ha canviat: %s",

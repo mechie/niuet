@@ -7,7 +7,7 @@
     {{dish .Data.Dish "dish"}}
     <div>
       <h1>{{.Title}}</h1>
-      <p class="meta">{{with .Data.Rating}}{{stars .}}{{end}}<span>{{if .Data.Cooks}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
+      <p class="meta">{{if .Data.Rating}}{{stars .Data.Rating}}{{if ne .Data.Rated .Data.Version.Number}}<span>{{t "cooking.version_short" .Data.Rated}}</span>{{end}}{{end}}<span>{{if .Data.Cooks}}{{t (printf "cooking.status.%s" .Data.Status)}}{{else}}{{t "cooking.not_made"}}{{end}}</span></p>
       {{with .Data.Version}}{{if .Total}}<p class="meta">{{minutes .Total}}{{if .Active}}{{if ne .Active .Total}}, {{t "cooking.active" (minutes .Active)}}{{end}}{{end}}</p>{{else if .Active}}<p class="meta">{{minutes .Active}}</p>{{end}}{{end}}
     </div>
   </div>

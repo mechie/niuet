@@ -234,7 +234,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	d.Rating, d.Rated = rounded(stars), of
 
 	want, _ := strconv.Atoi(v.Get("for"))
-	factor := d.scale(p, want, version)
+	factor := d.scale(p, want)
 	for i, g := range rec.Version.Ingredients {
 		if n := len(d.Groups); n == 0 || d.Groups[n-1].Name != g.Section {
 			d.Groups = append(d.Groups, ingredientGroup{Name: g.Section})
@@ -265,8 +265,9 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 }
 
 // scale fills in how much the page is for, want or what the recipe says,
-// and returns how many times the recipe that is.
-func (d *recipePage) scale(p *i18n.Printer, want, version int) float64 {
+// and returns how many times the recipe that is. Its links stay on the
+// version shown, or a new one's ingredients would join this one's steps.
+func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
 	y := d.Recipe.Version.Yield
 	base := y.Low
 	if base == 0 {
@@ -293,20 +294,14 @@ func (d *recipePage) scale(p *i18n.Printer, want, version int) float64 {
 		if n < 1 || n > most {
 			return ""
 		}
-		u := url.Values{}
+		u := url.Values{"version": {strconv.Itoa(d.Recipe.Version.Number)}}
 		if n != base {
 			u.Set("for", strconv.Itoa(int(n)))
-		}
-		if version > 0 {
-			u.Set("version", strconv.Itoa(version))
-		}
-		if len(u) == 0 {
-			return d.URL
 		}
 		return d.URL + "?" + u.Encode()
 	}
 	// From 1½, to whole numbers.
-	d.Fewer, d.More = to(math.Ceil(now)-1), to(math.Floor(now)+1)
+	d.Fewer, d.More = to(min(math.Ceil(now)-1, most)), to(math.Floor(now)+1)
 	return factor
 }
 
@@ -415,8 +410,12 @@ func changes(p *i18n.Printer, c Comparison) (lines []changeLine, others []string
 	}
 	for _, g := range c.Ingredients {
 		l := changeLine{Name: g.Name(), From: much(g.From, g.To), To: much(g.To, g.From)}
-		if l.From == l.To { // moved to another group, or now optional
-			others = append(others, p.T("cooking.changed.ingredient", l.Name))
+		if l.From == l.To {
+			what := "cooking.changed.details" // it's optional now, say
+			if g.From.Section != g.To.Section {
+				what = "cooking.changed.ingredient"
+			}
+			others = append(others, p.T(what, l.Name))
 			continue
 		}
 		lines = append(lines, l)
