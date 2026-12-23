@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mechie/butaca/kit/mcp"
 
 	"github.com/mechie/niuet/internal/cooking/amount"
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
@@ -188,7 +190,7 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 				}, "subject")),
 				"equipment": list("", thing(map[string]any{
 					"name": plain,
-					"have": yes("false: worth knowing they don't have it. true, if not given."),
+					"have": yes("false: worth knowing they don't have it. Needed to add one."),
 					"note": plain,
 				}, "name")),
 				"house_notes": list("How things are done here: batch sizes, lunch boxes, how to answer.", thing(map[string]any{
@@ -897,10 +899,21 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 			l.Version = was.Current
 		}
 		if i := slices.IndexFunc(was.Cooks, func(c Cook) bool {
-			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && len(l.On) == len("2006-01-02") &&
-				c.by(l.By)
+			return c.Version == l.Version && c.On == l.On && c.Changes == l.Changes && c.Notes == l.Notes && c.by(l.By)
 		}); i >= 0 {
-			return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(was.Cooks[i])) + t.limits(ctx), nil
+			// Two in one month can be two, unless they're told together. The
+			// last one logged is the first here.
+			again := len(l.On) == len("2006-01-02")
+			if !again {
+				var at string
+				if err := t.House.DB.QueryRowContext(ctx, `SELECT created_at FROM cooking_cooks WHERE id = ?`, was.Cooks[i].ID).Scan(&at); err != nil {
+					return "", err
+				}
+				again = at >= db.Time(t.House.Today().Add(-retry))
+			}
+			if again {
+				return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(was.Cooks[i])) + t.limits(ctx), nil
+			}
 		}
 	}
 	cook, action, err := t.LogCook(ctx, t.c.By, in.Recipe, l)
@@ -920,6 +933,9 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 			changesText(was, now) + t.done(action) + t.limits(ctx), nil
 	}), nil
 }
+
+// retry is how long after a call the same one is taken for it again.
+const retry = 10 * time.Minute
 
 // by reports whether these are the ones who cooked it.
 func (c Cook) by(users []int64) bool {
@@ -1055,7 +1071,7 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 		if len(u.Like) > 0 {
 			return "", fmt.Errorf("%s. Did they mean %s?", msg, strings.Join(u.Like, " or "))
 		}
-		return "", fmt.Errorf("%s. To add it, say its tier or strength", msg)
+		return "", fmt.Errorf("%s. To add it, say its tier or strength, or for equipment, that they have it", msg)
 	}
 	if err != nil {
 		return "", err
