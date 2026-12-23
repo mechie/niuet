@@ -65,6 +65,16 @@ func TestGetLists(t *testing.T) {
 	a.refuses("get_lists", `{"list": "Party"}`, `there's no list called "Party". There's Market, Pharmacy. Use one of those if it's plainly the one meant, or put it in create if they asked for a new list`)
 }
 
+// Asked for a list that's in the archive, it brings that one back.
+func TestCreateArchivedList(t *testing.T) {
+	a := assistant{t, newStore(t)}
+	party := a.s.with(t, "Party", "Balloons")
+	did(t)(a.s.Archive(t.Context(), alex, party))
+	a.says("update_lists", `{"create": ["party"]}`, "Party: out of the archive. For Alex. Action 4: undo_action takes it back.")
+	a.s.want(t, party, "Balloons Alex |")
+	a.says("get_lists", `{}`, "Party: Balloons\n")
+}
+
 // "Out of tomatoes and bleach, and need a PVC pipe: the first two on the
 // market list, the last on a new hardware store list."
 func TestUpdateLists(t *testing.T) {
