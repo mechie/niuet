@@ -64,6 +64,8 @@ func TestListPages(t *testing.T) {
 		t.Helper()
 		b.Post(fmt.Sprintf("/lists/1/items/%d/tick", item), url.Values{"on": {on}}).To("/lists/1")
 	}
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}, "ago": {"3600"}}).To("/lists/1") // from before it was there
+	want("Eggs alex, Milk sam, Bread &amp; butter alex")
 	tick(1, "yes")
 	want("Milk sam, Bread &amp; butter alex, x Eggs alex").Has(`aria-label="Untick Eggs"`, `action="/lists/1/clear"`).Lacks("All done!", "Undo")
 	tick(1, "no")
