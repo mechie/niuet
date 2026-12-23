@@ -56,11 +56,10 @@ func TestListsShared(t *testing.T) {
 	other.eventually("they're there too", other.shows(`#items [aria-label="Tick Figs"]`))
 }
 
-// What the page asked for before a tick was sent, and comes after, doesn't
-// undo the tick on the screen.
-func TestListsLateAnswer(t *testing.T) {
-	s := start(t, seeded)
-	s.open("/lists/1")
+// holdAnswer has the page ask for what's new, and keeps the answer from it
+// until releaseAnswer.
+func (s *session) holdAnswer() {
+	s.t.Helper()
 	step(s, "hold the next answer back", chromedp.Evaluate[bool](`(() => {
 		const real = window.fetch;
 		window.fetch = async (url, how) => {
@@ -79,13 +78,45 @@ func TestListsLateAnswer(t *testing.T) {
 		held, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.held === true`))
 		return err == nil && held
 	})
+}
+
+// releaseAnswer gives the page its answer, once a tap just made is over:
+// till then the page wouldn't use it.
+func (s *session) releaseAnswer() {
+	s.t.Helper()
+	step(s, "the late answer", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.release(); setTimeout(r, 300, true); }, 100))`, chromedp.EvalAwaitPromise))
+}
+
+// What the page asked for before a tick was sent, and comes after, doesn't
+// undo the tick on the screen.
+func TestListsLateAnswer(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.holdAnswer()
 	s.tap(`#items [aria-label="Tick Carrots"]`)
 	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
 	s.eventually("it's ticked", s.shows(ticked))
-	step(s, "the late answer", chromedp.Evaluate[bool](`(window.release(), new Promise((r) => setTimeout(r, 300, true)))`, chromedp.EvalAwaitPromise))
+	s.releaseAnswer()
 	if s.count(ticked) != 1 {
 		t.Error("the late answer took the tick back")
 	}
+}
+
+// An answer from when there was signal doesn't hide that there's none and a
+// tick is waiting.
+func TestListsUnsentStays(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.holdAnswer()
+	s.offline(func() {
+		s.tap(`#items [aria-label="Tick Carrots"]`)
+		s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+		s.releaseAnswer()
+		if s.count(`[data-unsent]:not([hidden])`) != 1 {
+			t.Error("the late answer hid that there's no signal")
+		}
+	})
+	s.eventually("it's sent after", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
 }
 
 // In the shop, without signal: the lists open, and what's ticked is sent
@@ -147,6 +178,9 @@ func TestListsKeepUp(t *testing.T) {
 	other.tap(`[data-hook=list-menu] summary`)
 	other.tapToLoad(`form[action$="/archive"] button`)
 	s.eventually("it's archived", s.shows(`#away form`))
+	if s.count(`[data-hook=list-menu] form[action$="/archive"]`) != 0 {
+		t.Error("its menu still offers to archive it")
+	}
 	if s.count(`#add`) != 0 {
 		t.Error("an archived list still takes things")
 	}

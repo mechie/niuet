@@ -141,4 +141,38 @@ swTest("an answer counts though it can't be kept", async () => {
     delete caches.open;
   }
   equal(caches.open === real, true, "put back");
+  const match = caches.match;
+  caches.match = () => Promise.reject(new Error("broken"));
+  try {
+    answers["/lists/2"] = page("two");
+    equal(await open("/lists/2"), "two", "without the page for no signal");
+  } finally {
+    delete caches.match;
+  }
+  equal(caches.match === match, true, "put back too");
+});
+
+swTest("of two kept at once, the later stays", async () => {
+  const real = Cache.prototype.put, first = later();
+  let puts = 0;
+  Cache.prototype.put = async function (...args) {
+    if (!puts++) await first;
+    return real.apply(this, args);
+  };
+  try {
+    answers["/lists/1"] = page("old");
+    const old = ask("/lists/1", { open: true });
+    await old.text;
+    await new Promise((r) => setTimeout(r, 20)); // it's being kept
+    answers["/lists/1"] = page("new");
+    const now = ask("/lists/1", { open: true });
+    await now.text;
+    await new Promise((r) => setTimeout(r, 20));
+    first.done();
+    await old.done();
+    await now.done();
+  } finally {
+    Cache.prototype.put = real;
+  }
+  equal([await kept("/lists/1"), await kept("/lists")], ["new", "new"], "kept");
 });

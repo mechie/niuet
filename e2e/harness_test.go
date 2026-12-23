@@ -315,9 +315,9 @@ type session struct {
 
 	mu       sync.Mutex
 	away     bool
-	dropped  map[string]bool // the paths asked for while away
-	problems []string        // console errors, exceptions, CSP violations, error pages
-	errorAt  string          // the URL that is meant to answer with an error
+	dropped  map[string]time.Time // when each URL was last asked for while away
+	problems []string             // console errors, exceptions, CSP violations, error pages
+	errorAt  string               // the URL that is meant to answer with an error
 }
 
 type config struct {
@@ -457,7 +457,9 @@ func (s *session) watch() error {
 		case *cdplog.EventEntryAdded:
 			// CSP violations arrive here as errors from the "security"
 			// source; failed loads as errors from "network".
-			if e := ev.Entry; e.Level == cdplog.EntryLevelError && (e.Source != cdplog.EntrySourceNetwork || !s.mayFail(e.URL)) {
+			if e := ev.Entry; e.Level == cdplog.EntryLevelError && s.wasDropped(e) {
+				return
+			} else if e.Level == cdplog.EntryLevelError && (e.Source != cdplog.EntrySourceNetwork || !s.mayFail(e.URL)) {
 				s.problem("log (%s): %s %s", e.Source, e.Text, e.URL)
 			}
 		case *network.EventResponseReceived:
@@ -501,24 +503,26 @@ func (s *session) drop(path string) bool {
 	defer s.mu.Unlock()
 	if s.away {
 		if s.dropped == nil {
-			s.dropped = map[string]bool{}
+			s.dropped = map[string]time.Time{}
 		}
-		s.dropped[s.base+path] = true
+		s.dropped[s.base+path] = time.Now()
 	}
 	return s.away
+}
+
+// wasDropped is whether e is what the browser says of a request that was
+// dropped. It may be told later, but it failed then.
+func (s *session) wasDropped(e *cdplog.Entry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.dropped[e.URL]
+	return ok && strings.Contains(e.Text, "net::ERR_") && time.UnixMilli(int64(e.Timestamp)).Before(at.Add(time.Second))
 }
 
 func (s *session) problem(format string, args ...any) {
 	p := fmt.Sprintf(format, args...)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// The browser says so of each request that was dropped, sometimes
-	// later.
-	if _, url, ok := strings.Cut(p, "net::ERR_"); ok {
-		if f := strings.Fields(url); len(f) > 1 && s.dropped[f[len(f)-1]] {
-			return
-		}
-	}
 	s.problems = append(s.problems, p)
 }
 

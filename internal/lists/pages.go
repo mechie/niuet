@@ -134,9 +134,9 @@ func (s *pages) open(w http.ResponseWriter, r *http.Request, id int64, refused e
 		s.Fail(w, r, err)
 		return
 	}
+	w.Header().Set("Niuet-Page", listURL(id))
 	// Not when a script asks for it, to have it at hand.
 	if m := r.Header.Get("Sec-Fetch-Mode"); m == "" || m == "navigate" {
-		w.Header().Set("Niuet-Page", listURL(id))
 		http.SetCookie(w, &http.Cookie{Name: listCookie, Value: strconv.FormatInt(id, 10), Path: home,
 			MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	}

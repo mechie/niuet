@@ -61,7 +61,8 @@ async function keep(e, path, tab, place) {
   e.waitUntil(now.then(() => saved, () => {}));
   if (!open) return now;
   const was = await caches.open(PAGES).then((c) => c.match(path)).catch(() => {});
-  const instead = was || await caches.match("/offline");
+  const instead = was || await caches.match("/offline").catch(() => {});
+  if (!instead) return now;
   const late = new Promise((done) => setTimeout(done, was ? APP.patience : 3 * APP.patience, instead));
   return Promise.race([now.then((res) => (was && res.status >= 500 ? was : res), () => instead), late]);
 }
@@ -75,8 +76,17 @@ async function offlineAgain() {
 
 // save keeps the answer to the request at place, unless what's there is
 // from a later one, or something has been changed since it was asked for.
+// They're kept one after another: of two at once, the first could end last.
+let saving = Promise.resolve();
 async function save(res, path, tab, place, open) {
-  const body = await res.blob(), pages = await caches.open(PAGES);
+  const body = await res.blob();
+  const mine = saving.then(() => store(res, body, path, tab, place, open));
+  saving = mine.catch(() => {});
+  return mine;
+}
+
+async function store(res, body, path, tab, place, open) {
+  const pages = await caches.open(PAGES);
   const put = (key) => {
     if (place < wrote || place < (from.get(key) || 0)) return;
     from.set(key, place);

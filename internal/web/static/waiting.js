@@ -98,7 +98,8 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   };
 
   // alone keeps other pages from sending the same: an older one arriving
-  // last would undo a newer one.
+  // last would undo a newer one. Every browser that can show the app has
+  // locks, though not over plain HTTP, which is only for trying it out.
   function alone(f) {
     if (!how.locks) return f();
     return how.locks.request("niuet-waiting", { signal: soon(20000) }, f);
