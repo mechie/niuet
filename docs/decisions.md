@@ -159,7 +159,8 @@ thing says which it's on already. It's an offer: the kitchen and the lists stay
 separate, so ticking "Rice" off a list says nothing about the kitchen.
 - **Which list**: the one the last such thing is on now. Moving one to the
   right list teaches it, without a setting or a question on every tap. At
-  first it's the oldest list.
+  first it's the oldest list, and again once the last time is longer ago than
+  can be undone: it's read from the log.
 - The kitchen and the lists still don't know each other: a section can say
   which of its actions mean that something ran out, another where the
   shopping goes (`web.Shopping`), and the shell connects them.

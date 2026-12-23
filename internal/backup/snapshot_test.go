@@ -238,7 +238,7 @@ func TestNightlyPhotos(t *testing.T) {
 	}
 	clock = clock.AddDate(0, 0, 1)
 	n.Tick(t.Context())
-	if !strings.Contains(logs.String(), "copying photos failed") {
+	if !strings.Contains(logs.String(), "backing up photos failed") {
 		t.Error("it says nothing when they can't be copied")
 	}
 }

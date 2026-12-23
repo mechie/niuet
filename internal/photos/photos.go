@@ -388,7 +388,11 @@ func Trim(to, from string, needed func() (map[string]bool, error)) (int, error) 
 		if need[name] {
 			continue
 		}
-		if err := os.Remove(filepath.Join(to, name)); err != nil {
+		err := os.Remove(filepath.Join(to, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // another backup under way deleted it
+		}
+		if err != nil {
 			return n, err
 		}
 		n++

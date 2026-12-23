@@ -785,8 +785,6 @@ func TestChoresConnections(t *testing.T) {
 	}
 }
 
-// The app as the container runs it: on a socket, asked by a proxy, then
-// told to stop.
 // The chores forget what can no longer be undone, unless it's for ever.
 func TestChoresForget(t *testing.T) {
 	for days, want := range map[int]int{0: 2, 180: 1} {
@@ -820,6 +818,8 @@ func TestChoresForget(t *testing.T) {
 	}
 }
 
+// The app as the container runs it: on a socket, asked by a proxy, then
+// told to stop.
 func TestServe(t *testing.T) {
 	dataDir, backupDir := testEnv(t)
 	dataDir, backupDir = filepath.Join(dataDir, "new"), filepath.Join(backupDir, "new") // which it makes

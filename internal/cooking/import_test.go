@@ -197,6 +197,27 @@ func TestImportNumberTaken(t *testing.T) {
 	}
 }
 
+// The versions of an import that was undone don't leave their numbers to
+// others, or an edit of one of them could save over another.
+func TestImportVersionsUndone(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	file := func(versions string) string {
+		return `{"recipes": [{"title": "Rice", "number": 5, "versions": [` + versions + `]}]}`
+	}
+	undo(t, s, importing(t, s, file(`{}, {"tips": "Salt"}, {"tips": "Rinse it"}`), false).Action)
+	importing(t, s, file(`{}, {"tips": "Salt"}`), false)
+	edit := func(base int, tips string) (Saved, error) {
+		return s.Edit(t.Context(), alex, 5, base, "", func(_ *Details, c *Content) { c.Tips = tips })
+	}
+	if got, err := edit(2, "Toast it"); err != nil || got.Version != 4 {
+		t.Errorf("the next version: %+v, %v", got, err)
+	}
+	if got, err := edit(3, "Soak it"); !errors.Is(err, house.ErrChanged) {
+		t.Errorf("from one that was undone: %+v, %v", got, err)
+	}
+}
+
 // Once the log has forgotten what was deleted, a number that was given may
 // have been another recipe's, and only the numbers after it are free.
 func TestImportNumberForgotten(t *testing.T) {

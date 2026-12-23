@@ -534,8 +534,7 @@ func TestExpire(t *testing.T) {
 	}
 }
 
-// A copy goes once no snapshot can name it: some time after its picture
-// did. While that's there, the copy is made new again now and then.
+// A copy goes once its picture is gone and no snapshot names it.
 func TestTrim(t *testing.T) {
 	t.Parallel()
 	from, to := t.TempDir(), t.TempDir()
@@ -575,6 +574,17 @@ func TestTrim(t *testing.T) {
 	trim(from, nil, 0, there, "other.jpg")
 	if asked != 0 {
 		t.Error("it asked what's needed with nothing to delete")
+	}
+
+	// Nor does it fail for one that another backup deleted meanwhile.
+	twice := t.TempDir()
+	for _, name := range []string{needed, gone} {
+		if err := os.WriteFile(filepath.Join(twice, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := Trim(twice, from, func() (map[string]bool, error) { return nil, os.Remove(filepath.Join(twice, needed)) }); n != 1 || err != nil {
+		t.Errorf("one already deleted: deleted %d, %v", n, err)
 	}
 
 	// One that can't be deleted isn't counted: here a full folder took its
