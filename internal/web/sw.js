@@ -23,6 +23,7 @@ self.addEventListener("message", (e) => {
 
 // readAhead keeps the pages with these addresses, in place of others with
 // the same paths, and lets go of what was read too long ago to be wanted.
+// Each says in itself that it's a copy, for it to show (.is-copy).
 async function readAhead(addresses, again) {
   const pages = await caches.open(AHEAD), want = addresses.map((a) => new URL(a, location));
   await Promise.all(want.map(async (url) => {
@@ -31,18 +32,18 @@ async function readAhead(addresses, again) {
     if (!res || !res.ok || res.redirected) return;
     const headers = new Headers(res.headers);
     headers.set("Niuet-Read", Date.now());
-    await pages.put(url.href, new Response(await res.blob(), { headers }));
+    await pages.put(url.href, new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers }));
   }));
   for (const req of await pages.keys()) {
     const url = new URL(req.url);
     if (want.some((w) => w.href === url.href)) continue;
     const res = await pages.match(req);
-    const old = Date.now() - Number(res && res.headers.get("Niuet-Read")) > HOURS * 3600000;
-    if (old || want.some((w) => w.pathname === url.pathname)) await pages.delete(req);
+    if (old(res) || want.some((w) => w.pathname === url.pathname)) await pages.delete(req);
   }
 }
 
-const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).catch(() => {});
+const old = (res) => Date.now() - Number(res && res.headers.get("Niuet-Read")) > HOURS * 3600000;
+const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
 // by page the one whose answer is kept, and by page the last that said it's

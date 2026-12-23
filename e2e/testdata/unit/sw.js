@@ -294,3 +294,19 @@ swTest("what's read ahead goes when it's not wanted", async () => {
   }
   equal(await near(), ["/r/3"], "half a day later");
 });
+
+swTest("what's read ahead isn't shown once it's old", async () => {
+  answers["/r/2"] = page("<!doctype html><html lang=en>");
+  await tell({ ahead: ["/r/2"] });
+  answers = {};
+  equal(await open("/r/2"), "<!doctype html><html data-is-copy lang=en>", "the copy, which says so");
+  const now = Date.now;
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    equal(await open("/r/2"), "no signal", "half a day later");
+    answers["/r/2"] = page("new");
+    equal(await ask("/r/2", { headers: { "Niuet-Ahead": "1" } }).text, "new", "a swap");
+  } finally {
+    Date.now = now;
+  }
+});

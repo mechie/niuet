@@ -812,8 +812,8 @@
       // app starts again), wouldn't leave anything of what was written.
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
       if (to) {
-        go(new URL(to, location.href));
-        return;
+        var on = go.bind(null, new URL(to, location.href));
+        return outdate(new URL(form.getAttribute("action") || "", location.href).pathname).then(on, on);
       }
       return r.text().then(function (page) {
         document.open();
@@ -833,6 +833,19 @@
   // files lets photos be picked in a form, or not.
   function files(form, on) {
     each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
+  }
+
+  // outdate lets go of the pages read ahead that a change at path may show
+  // in: the one it was made to and those it's under.
+  function outdate(path) {
+    if (!window.caches) return Promise.resolve();
+    return caches.open("niuet-ahead").then(function (c) {
+      return c.keys().then(function (all) {
+        return Promise.all(all.map(function (page) {
+          return (path + "/").indexOf(new URL(page.url).pathname + "/") === 0 && c.delete(page);
+        }));
+      });
+    });
   }
 
   // ready lets a form be sent again.

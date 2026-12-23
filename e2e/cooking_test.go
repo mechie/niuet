@@ -465,6 +465,9 @@ func TestCookingWithoutSignal(t *testing.T) {
 		s.eventually("the step it was at", s.shows(`.at .past:nth-of-type(2)`))
 		s.tapToLoad(`.steps-top a[href="` + at + `"]`)
 		s.wantText("h1", "Smoky black bean chili")
+		if s.count(`:root[data-is-copy] .is-copy`) != 1 {
+			t.Error("the recipe doesn't say it's a copy")
+		}
 		s.open(at + "/steps?for=7&version=2")
 		for s.count(`[data-key=next][data-swap]`) == 1 {
 			n := s.count(`.at .past`)
@@ -474,6 +477,15 @@ func TestCookingWithoutSignal(t *testing.T) {
 		s.tapToLoad(`[data-key=next]`)
 		if s.count(`.rate`) != 1 {
 			t.Errorf("it ends at %s", s.path())
+		}
+	})
+	s.open(at)
+	s.tap(`[data-hook=recipe-menu] summary`)
+	s.tapToLoad(`form[action$="/status"] button`)
+	s.offline(func() {
+		s.open(at)
+		if s.count(`[data-art=asleep]`) != 1 {
+			t.Error("the copy from before a change is still shown")
 		}
 	})
 }
