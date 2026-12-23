@@ -27,7 +27,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -264,8 +263,9 @@ var demoHouse = sync.OnceValues(func() (string, error) {
 })
 
 // proxy returns the URL of a proxy in front of the app that signs
-// requests in as login, and drops them while away.
-func (a *app) proxy(t *testing.T, login string, away *atomic.Bool) string {
+// requests in as login, and drops them while away, which returns true for
+// each that's to be dropped.
+func (a *app) proxy(t *testing.T, login string, away func(path string) bool) string {
 	t.Helper()
 	target := &url.URL{Scheme: "http", Host: "app"}
 	rp := &httputil.ReverseProxy{Transport: a.transport, Rewrite: func(r *httputil.ProxyRequest) {
@@ -277,7 +277,7 @@ func (a *app) proxy(t *testing.T, login string, away *atomic.Bool) string {
 		r.Out.Header.Set("Accept-Language", "en")
 	}}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if away.Load() {
+		if away(r.URL.RequestURI()) {
 			panic(http.ErrAbortHandler)
 		}
 		rp.ServeHTTP(w, r)
@@ -312,10 +312,10 @@ type session struct {
 	login   string
 	base    string
 	taps    int // taps and clicks so far
-	away    atomic.Bool
-	wasAway atomic.Bool // at some time
 
 	mu       sync.Mutex
+	away     bool
+	dropped  map[string]bool // the paths asked for while away
 	problems []string // console errors, exceptions, CSP violations, error pages
 	errorAt  string   // the URL that is meant to answer with an error
 }
@@ -370,7 +370,7 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
 	s := &session{t: t, ctx: ctx, app: a, c: c, login: login}
-	s.base = a.proxy(t, login, &s.away)
+	s.base = a.proxy(t, login, s.drop)
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 		if _, err := cdp.Call(ctx, tg, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
 			Width: c.width, Height: c.height, DeviceScaleFactor: 2.625, Mobile: true,
@@ -486,20 +486,39 @@ func (s *session) mayFail(url string) bool {
 // signal.
 func (s *session) offline(do func()) {
 	s.t.Helper()
-	s.wasAway.Store(true)
-	s.away.Store(true)
+	set := func(away bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.away = away
+	}
+	set(true)
 	do()
-	s.away.Store(false)
+	set(false)
+}
+
+func (s *session) drop(path string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.away {
+		if s.dropped == nil {
+			s.dropped = map[string]bool{}
+		}
+		s.dropped[s.base+path] = true
+	}
+	return s.away
 }
 
 func (s *session) problem(format string, args ...any) {
 	p := fmt.Sprintf(format, args...)
-	// The browser says so of each request that failed, sometimes later.
-	if s.wasAway.Load() && strings.Contains(p, "net::ERR_") {
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// The browser says so of each request that was dropped, sometimes
+	// later.
+	if _, url, ok := strings.Cut(p, "net::ERR_"); ok {
+		if f := strings.Fields(url); len(f) > 1 && s.dropped[f[len(f)-1]] {
+			return
+		}
+	}
 	s.problems = append(s.problems, p)
 }
 

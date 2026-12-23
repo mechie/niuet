@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"time"
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
@@ -269,11 +270,26 @@ const last = `(SELECT coalesce(max(position), 0) + 1 FROM lists_items WHERE list
 // item should be rather than to change it, so that a tick sent twice, or
 // by two people, is one.
 func (s *Store) Tick(ctx context.Context, by house.By, id, it int64, on bool) (int64, error) {
+	return s.LateTick(ctx, by, id, it, on, 0)
+}
+
+// LateTick is Tick for one made that long ago, on a phone without signal.
+// If someone else has done something with the item since, that stands:
+// what was ticked is no longer what's there.
+func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool, ago time.Duration) (int64, error) {
 	kind := "item.tick"
 	if !on {
 		kind = "item.untick"
 	}
-	return s.onItem(ctx, by, kind, id, it, func(a *house.Act, i Item, _ List) error { return tick(ctx, a, i, on) })
+	return s.onItem(ctx, by, kind, id, it, func(a *house.Act, i Item, _ List) error {
+		var since bool
+		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ? AND (a.user_id IS NOT ? OR a.grant_id IS NOT NULL))`,
+			it, db.Time(a.At.Add(-max(ago, 0))), by.User).Scan(&since); err != nil || since {
+			return err
+		}
+		return tick(ctx, a, i, on)
+	})
 }
 
 func tick(ctx context.Context, a *house.Act, i Item, on bool) error {

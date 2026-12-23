@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	_ "embed" // sw.js
 	"encoding/json"
 	"net/http"
 
@@ -46,7 +47,8 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 // signal (Section.Kept), each as it was last seen: it shows that when the
 // network fails, or hasn't answered in a few seconds. A page that keeps
 // itself up to date asks for itself with the header Niuet-Open, which
-// makes it the one its section's tab opens.
+// makes it the one its section's tab opens; the answer's Niuet-Page says
+// which page that is, so that it goes when the page is gone.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -55,77 +57,17 @@ func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{
 		"cache": a.shell(),
 		"shell": []string{
-			"/static/app.css" + v, "/static/app.js" + v, "/static/fonts/figtree-latin.woff2",
+			"/static/app.css" + v, "/static/app.js" + v, "/static/waiting.js" + v, "/static/fonts/figtree-latin.woff2",
 			"/static/favicon.svg", "/static/art/asleep.svg", "/offline",
 		},
-		"kept": a.kept, // tabs' paths, and what the pages to keep match
+		"kept":     a.kept, // tabs' paths, and what the pages to keep match
+		"patience": 3000,   // in milliseconds, for a page with a copy; without one, three times that
 	})
 	w.Write([]byte(serviceWorkerJS))
 }
 
-const serviceWorkerJS = `const PAGES = "niuet-pages";
-const KEPT = APP.kept.map(([tab, path]) => [tab, new RegExp(path)]);
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(APP.cache).then((c) => c.addAll(APP.shell.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== APP.cache && k !== PAGES).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
-});
-
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  const path = new URL(req.url).pathname;
-  const kept = KEPT.find(([, re]) => re.test(path));
-  if (kept) {
-    e.respondWith(keep(e, path, kept[0]));
-    return;
-  }
-  if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((res) => {
-      // Saving the settings ends here: the page for no signal looks and
-      // reads as they say.
-      if (path === "/settings") {
-        e.waitUntil(fetch("/offline", { cache: "reload" }).then(async (page) => {
-          // One of a newer version asks for files that this doesn't keep.
-          if (page.ok && page.headers.get("Niuet-Shell") === APP.cache) await (await caches.open(APP.cache)).put("/offline", page);
-        }).catch(() => {}));
-      }
-      return res;
-    }, () => caches.match("/offline")));
-    return;
-  }
-  if (path.startsWith("/static/")) {
-    // A page kept from before an update asks for the files of its time.
-    e.respondWith(caches.match(req).then((hit) => hit ||
-      fetch(req).catch((err) => caches.match(req, { ignoreSearch: true }).then((old) => old || Promise.reject(err)))));
-  }
-});
-
-async function keep(e, path, tab) {
-  const req = e.request, open = req.mode === "navigate";
-  const pages = await caches.open(PAGES);
-  const now = fetch(req).then(async (res) => {
-    if (res.ok) {
-      await pages.put(path, res.clone());
-      if (open || req.headers.get("Niuet-Open")) await pages.put(tab, res.clone());
-    } else if (res.status === 404) {
-      await pages.delete(path);
-    }
-    return res;
-  });
-  e.waitUntil(now.catch(() => {}));
-  if (!open) return now;
-  const was = await pages.match(path);
-  if (!was) return now.catch(() => caches.match("/offline"));
-  const late = new Promise((done) => setTimeout(done, 3000, was));
-  return Promise.race([now.catch(() => was), late]);
-}
-`
+//go:embed sw.js
+var serviceWorkerJS string
 
 // shell is the name of the cache with the app shell of this version.
 func (a *App) shell() string { return "niuet-" + assetVersion + "-" + a.Version }

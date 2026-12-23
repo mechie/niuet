@@ -497,6 +497,9 @@ func TestPWA(t *testing.T) {
 	// Everything the service worker keeps is there, at the address pages
 	// ask for it by.
 	sw := c.Get("/sw.js").OK(200).Body.String()
+	if !strings.Contains(sw, "/static/waiting.js?v=") {
+		t.Error("the shell lacks a script pages use")
+	}
 	if !strings.Contains(sw, `{ cache: "reload" }`) {
 		t.Error("the shell may keep an older version's files")
 	}
@@ -517,7 +520,7 @@ func TestPWA(t *testing.T) {
 	}
 	for _, p := range app.Shell {
 		c.Get(p).OK(200)
-		if strings.HasPrefix(p, "/static/app.") {
+		if strings.Contains(p, "?v=") {
 			page.Has(`"` + p + `"`)
 		}
 	}

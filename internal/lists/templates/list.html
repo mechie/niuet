@@ -1,5 +1,5 @@
 {{define "header"}}{{""}}{{end}}
-{{define "heading"}}{{$d := .Data}}<div class="heading name"><h1>{{.Title}}</h1>
+{{define "heading"}}{{$d := .Data}}<div class="heading name"><h1 id="name">{{.Title}}</h1>
   <details class="menu" data-hook="list-menu">
     <summary class="icon-button" aria-label="{{t "lists.more"}}">{{icon "more"}}</summary>
     <div class="card">
@@ -21,10 +21,11 @@
 {{if not $d.List.ID}}
 {{template "empty" dict "Art" "nest" "Text" (t "lists.none") "Head" false "URL" "/lists/new" "Action" (t "lists.new")}}
 {{else}}
-{{if gt (len $d.Lists) 1}}<nav class="chips" id="lists" data-near aria-label="{{t "lists.which"}}">{{range $d.Lists}}<a class="chip" href="/lists/{{.ID}}"{{if eq .ID $d.List.ID}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
-{{if $d.List.Archived}}<div class="card padded foot"><span>{{t "lists.is_archived"}}</span><form method="post" action="{{$d.URL}}/unarchive"><button>{{t "lists.unarchive"}}</button></form></div>{{end}}
+<div id="lists">{{if gt (len $d.Lists) 1}}<nav class="chips" data-near aria-label="{{t "lists.which"}}">{{range $d.Lists}}<a class="chip" href="/lists/{{.ID}}"{{if eq .ID $d.List.ID}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}</div>
+<div id="away">{{if $d.List.Archived}}<div class="card padded foot"><span>{{t "lists.is_archived"}}</span><form method="post" action="{{$d.URL}}/unarchive"><button>{{t "lists.unarchive"}}</button></form></div>{{end}}</div>
 <p class="card padded" role="status" data-unsent hidden>{{t "lists.no_signal"}}</p>
-<div data-poll="{{$d.URL}}" data-swap="items lists" hidden></div>
+<p class="card padded" role="status" data-unkept hidden>{{t "lists.not_kept"}}</p>
+<div data-poll="{{$d.URL}}" data-swap="name lists away items adding" hidden></div>
 <div id="items" class="todo">
   {{if $d.Open}}<ul class="card" aria-label="{{t "lists.open"}}">{{range $d.Open}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
   {{else if $d.Ticked}}{{template "empty" dict "Art" "all-done" "Text" (t "lists.all_done") "Head" false "URL" "" "Action" ""}}
@@ -32,10 +33,10 @@
   {{if $d.Ticked}}<ul class="card ticked" aria-label="{{t "lists.ticked"}}">{{range $d.Ticked}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
   <form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>{{end}}
 </div>
-{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-stay="#items ul:not(.ticked) li:last-child">
+<div id="adding">{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-stay="#items ul:not(.ticked) li:last-child">
   <label class="search">{{icon "plus"}}<span class="unseen">{{t "lists.add_to" $d.List.Name}}</span>
-    <input name="text" placeholder="{{t "lists.add_to" $d.List.Name}}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" required></label>
+    <input name="text" placeholder="{{t "lists.add_to" $d.List.Name}}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" data-key="add" required></label>
   <button class="unseen">{{t "lists.add"}}</button>
-</form>{{end}}
+</form>{{end}}</div>
 {{end}}
 {{end}}

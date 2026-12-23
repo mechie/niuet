@@ -26,6 +26,8 @@
 //                  (value yes or no; data-yes and data-no are its labels).
 //                  It's so at once, and is sent when there's signal
 //   data-unsent    hidden text for while there's none
+//   data-unkept    hidden text for when this device can't keep what's to be
+//                  sent
 //   data-stay="sel"  form that stays where it is once sent, emptied, with
 //                  what sel finds in view
 //   data-near      links to pages worth having without signal (pwa.go)
@@ -168,13 +170,19 @@
     document.body.append(said);
   }
 
-  // draw puts a page's elements with these ids in this one.
+  // draw puts a page's elements with these ids in this one. What's typed
+  // in them stays, and one that's being sent is left for its answer.
   var draw = function (text, ids) {
     var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
     var focused = document.activeElement, focus = focused && focused.dataset.key;
+    document.title = page.title;
     ids.split(" ").forEach(function (id) {
       var was = document.getElementById(id), now = page.getElementById(id);
-      if (!was || !now || was.isEqualNode(now)) return;
+      if (!was || !now || was.isEqualNode(now) || was.querySelector("form[data-sent]")) return;
+      each(was.querySelectorAll("input[name], textarea[name]"), function (f) {
+        var to = now.querySelector('[name="' + CSS.escape(f.name) + '"]');
+        if (to && f.value !== f.defaultValue) to.value = f.value;
+      });
       was.replaceWith(now);
       others(now);
       timers(now);
@@ -183,7 +191,7 @@
       if (said && say && says(say) !== says(old)) said.textContent = says(say);
       if (focus && was.contains(focused)) {
         // At the last of them there's only the way back, beside what's said.
-        var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
+        var again = now.querySelector(':is(a, button, input)[data-key="' + CSS.escape(focus) + '"]') ||
           (say && say.parentNode.querySelector("a[data-key]"));
         if (again) again.focus({ preventScroll: true });
       }
@@ -419,95 +427,77 @@
     run(t);
   });
 
-  // What's ticked shows at once and is sent when it can be, in the order
-  // it was ticked: it waits in localStorage, so also after closing the
-  // app. The server is told what each thing should be, not to change it,
-  // so sending one twice does no harm.
-  var ticks = {}, sending = false, pressed = false;
-  var stored = function () {
-    try {
-      ticks = JSON.parse(localStorage.getItem("ticks")) || {};
-    } catch (e) {}
-  };
-  var store = function () {
-    try {
-      localStorage.setItem("ticks", JSON.stringify(ticks));
-    } catch (e) {}
-  };
-  var showTicks = function () {
+  // What's ticked shows at once and is sent when it can be (waiting.js),
+  // from whatever page is open then.
+  var storage;
+  try {
+    storage = window.localStorage;
+  } catch (e) {} // not allowed
+  var waiting = window.niuetSends || (window.niuetSends = niuetWaiting({
+    storage: storage, locks: navigator.locks,
+    fetch: function (url, how) { return fetch(url, how); }, now: function () { return Date.now(); },
+  }));
+  var there = true; // whether there's signal, as far as is known
+  var showWaiting = function () {
     each(document.querySelectorAll("form[data-tick]"), function (f) {
-      var on = ticks[f.getAttribute("action")], b = f.querySelector("button");
-      if (!on) return;
-      b.value = on === "yes" ? "no" : "yes";
+      var said = waiting.last(f.getAttribute("action")), b = f.querySelector("button");
+      if (!said) return;
+      b.value = said.on === "yes" ? "no" : "yes";
       b.setAttribute("aria-label", b.dataset[b.value]);
     });
+    if (!waiting.all().length) there = true;
+    each(document.querySelectorAll("[data-unsent]"), function (e) { e.hidden = there || !waiting.lasting(); });
+    each(document.querySelectorAll("[data-unkept]"), function (e) { e.hidden = waiting.lasting(); });
   };
-  var signal = function (there) {
-    each(document.querySelectorAll("[data-unsent]"), function (e) { e.hidden = there; });
+  var signal = function (is) {
+    there = is;
+    showWaiting();
   };
-  var soon = function (ms) { // for a request: poor signal can leave one hanging
-    var c = new AbortController();
-    setTimeout(function () { c.abort(); }, ms);
-    return c.signal;
-  };
-  // send sends what waits, one at a time, and then sees what's new.
+  // send sends what waits, and then sees what's new. What's to be done
+  // with that, then, may wait for a later look.
+  var after;
   var send = function (then) {
-    if (sending) return;
-    var url = Object.keys(ticks)[0];
-    if (!url) {
-      look(then);
-      return;
-    }
-    var on = ticks[url];
-    sending = true;
-    fetch(url, {
-      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: new URLSearchParams({ on: on }), signal: soon(10000),
-    }).then(function (r) {
-      // Refused, or on something that's gone, it won't do better later.
-      if (!r.ok && r.status !== 404 && r.status !== 409 && r.status !== 422) throw new Error(r.status);
-      if (ticks[url] === on) delete ticks[url];
-      store();
-      sending = false;
-      sent++;
-      send(then);
-    }).catch(function () {
-      sending = false;
+    after = then || after;
+    return waiting.send().then(function (all) {
+      if (all) return look();
       signal(false);
     });
   };
   // look draws again what the page keeps up to date. It waits for a finger
   // to leave the screen: a tap on what's replaced under it is lost. An
-  // answer older than what was sent since is dropped: another is coming.
-  var sent = 0;
-  var look = function (then) {
-    var kept = document.querySelector("[data-poll]"), was = sent;
+  // answer older than one that's shown, or than what was sent since, is
+  // dropped: another is coming.
+  var asked = 0, shown = 0, pressed = false;
+  var look = function () {
+    var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
-    fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: soon(10000) }).then(function (r) {
+    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
+      if (r.status === 404) location.reload(); // it's gone, and the page says so
       return r.ok ? r.text() : Promise.reject(new Error(r.status));
     }).then(function (text) {
-      signal(true);
-      if (pressed || was !== sent) return;
+      if (pressed || was !== waiting.sent || place < shown) return;
+      shown = place;
       draw(text, kept.dataset.swap);
-      showTicks();
-      if (then) then();
-    }).catch(function () { signal(false); });
-  };
-  if (document.querySelector("[data-poll]")) {
-    stored();
-    showTicks();
-    window.addEventListener("storage", stored);
-    document.addEventListener("pointerdown", function () { pressed = true; });
-    ["pointerup", "pointercancel"].forEach(function (up) {
-      document.addEventListener(up, function () { setTimeout(function () { pressed = false; }, 50); });
+      signal(true);
+      if (after) after();
+      after = null;
+    }).catch(function () {
+      if (place > shown) signal(false);
     });
-    var seen = function () {
-      if (document.visibilityState === "visible") send();
-    };
-    setInterval(seen, 5000);
-    window.addEventListener("online", seen);
-    window.addEventListener("pageshow", seen);
-    document.addEventListener("visibilitychange", seen);
-  }
+  };
+  showWaiting();
+  window.addEventListener("storage", showWaiting);
+  document.addEventListener("pointerdown", function () { pressed = true; });
+  ["pointerup", "pointercancel"].forEach(function (up) {
+    document.addEventListener(up, function () { setTimeout(function () { pressed = false; }, 50); });
+  });
+  var seen = function () {
+    if (document.visibilityState === "visible" && (document.querySelector("[data-poll]") || waiting.all().length)) send();
+  };
+  setInterval(seen, 5000);
+  window.addEventListener("online", seen);
+  window.addEventListener("pageshow", seen);
+  document.addEventListener("visibilitychange", seen);
 
   // The screen stays on; the browser lets go of it whenever the page is
   // hidden.
@@ -537,11 +527,8 @@
     if (ev.defaultPrevented) return;
     if (form.dataset.tick !== undefined) {
       ev.preventDefault();
-      var action = form.getAttribute("action");
-      delete ticks[action]; // so that it's the last
-      ticks[action] = form.querySelector("button").value;
-      store();
-      showTicks();
+      waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value });
+      showWaiting();
       send();
       return;
     }
@@ -592,7 +579,7 @@
       if (to && form.dataset.stay !== undefined) {
         ready(form, button);
         form.reset();
-        sent++;
+        waiting.sent++;
         send(function () {
           var added = document.querySelector(form.dataset.stay);
           if (added) added.scrollIntoView({ block: "nearest" });
@@ -687,12 +674,15 @@
   });
 
   if ("serviceWorker" in navigator) {
-    // The other lists are a tap away in the shop too.
-    if (navigator.serviceWorker.controller) {
+    // The other lists are a tap away in the shop too. On the first visit
+    // there's nobody to keep them until the worker is ready.
+    var near = function () {
       each(document.querySelectorAll("[data-near] a:not([aria-current])"), function (a) {
         fetch(a.href, { credentials: "same-origin" }).catch(function () {});
       });
-    }
+    };
+    if (navigator.serviceWorker.controller) near();
+    else navigator.serviceWorker.addEventListener("controllerchange", near, { once: true });
     navigator.serviceWorker.register(pages.createScriptURL("/sw.js"), { updateViaCache: "none" }).catch(function () {});
   }
 })();
