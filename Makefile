@@ -14,7 +14,7 @@ GITLEAKS = go tool -modfile="$(CURDIR)/tools/gitleaks/go.mod" gitleaks
 GOLANGCI = $(TOOL) golangci-lint
 
 # JUNIT=<file> also writes the run as a JUnit report (CI's test analytics).
-GOTEST = $(if $(JUNIT),$(TOOL) gotestsum --format standard-quiet --junitfile $(JUNIT) --,go test)
+GOTEST = $(if $(JUNIT),$(TOOL) gotestsum --format standard-quiet --junitfile "$(JUNIT)" --,go test)
 
 # Rules off: G104 flags deferred Closes and ResponseWriter writes, G304
 # any file opened by name (here, the operator's flags; G703 still traces
@@ -54,10 +54,12 @@ vuln:
 	$(GOVULNCHECK) ./...
 
 # Looks for secrets in every commit, or in those after the commit SINCE.
-# gitleaks passes on a range git refuses, so SINCE is checked first.
+# gitleaks passes on a range git refuses, so SINCE is checked first. -m
+# shows what a merge itself changed, which git log leaves out; the other two
+# are what gitleaks looks at when it isn't told.
 secrets:
 	$(if $(SINCE),git rev-parse --verify "$(SINCE)^{commit}" >/dev/null)
-	$(GITLEAKS) git --redact --no-banner --verbose $(if $(SINCE),--log-opts="$(SINCE)..HEAD")
+	$(GITLEAKS) git --redact --no-banner --verbose --log-opts="-m $(if $(SINCE),$(SINCE)..HEAD,--full-history --all)"
 
 # Coverage of the tests: writes COVER/index.html (open it) and
 # COVER/profile.txt. A map of what nothing runs, not a target to chase.

@@ -22,11 +22,11 @@ Gremlins is pinned in `tools/go.mod`; from the repo root:
 
 ```sh
 cap="systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=300% nice"
-G="$cap go tool -modfile=$PWD/tools/go.mod gremlins"
+G() { $cap go tool -modfile="$PWD/tools/go.mod" gremlins "$@"; }
 limits="--workers 2 --test-memory-limit 1G"
 dir=$(mktemp -d "${TMPDIR:-/tmp}/gremlins.XXXXXX")
 base=main # or the branch this pull request targets
-$G unleash $limits --silent --test-selection --diff $base -o "$dir/report.json"
+G unleash $limits --silent --test-selection --diff $base -o "$dir/report.json"
 ```
 
 **Never run it without both caps.** A mutant that breaks a loop's end
@@ -93,7 +93,7 @@ them, in the package's style.
 ## Prove it
 
 ```sh
-$G unleash $limits --silent --test-selection --mutant <id> -o "$dir/mutant.json"
+G unleash $limits --silent --test-selection --mutant <id> -o "$dir/mutant.json"
 ```
 
 Exit 0 is KILLED, and `killed_by` should name your test. Mutant IDs
