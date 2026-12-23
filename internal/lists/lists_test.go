@@ -248,12 +248,18 @@ func TestLateFromTwoPhones(t *testing.T) {
 	if action, err := s.LateTick(t.Context(), sam, id, eggs, true, 2*time.Hour); err != nil || action != 0 {
 		t.Errorf("ticked before it was: action %d, %v", action, err)
 	}
-	if action, err := s.Tick(t.Context(), sam, id, eggs, true); err != nil || action != 0 {
-		t.Errorf("ticked again with signal: action %d, %v", action, err)
-	}
 	s.want(t, id, "| Eggs Alex")
 	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 30*time.Minute))
 	s.want(t, id, "Eggs Alex |")
+
+	// So does one with signal, from a page that hadn't kept up.
+	did(t)(s.LateTick(t.Context(), alex, id, eggs, true, 20*time.Minute))
+	did(t)(s.Tick(t.Context(), sam, id, eggs, true))
+	if action, err := s.LateAdd(t.Context(), alex, id, "Eggs", 10*time.Minute); err != nil || action != 0 {
+		t.Errorf("needed before it was bought with signal: action %d, %v", action, err)
+	}
+	s.want(t, id, "| Eggs Alex")
+	did(t)(s.AddItem(t.Context(), alex, id, "Eggs"))
 
 	// Only what waited says when it was done.
 	var waited bool

@@ -327,7 +327,7 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 			it, db.Time(at)).Scan(&since); err != nil || since {
 			return err
 		}
-		if i.Ticked && on && ago > 0 {
+		if i.Ticked && on {
 			// It's as they said, but later than it had: what was added
 			// before this and is still to come doesn't put it back. Within
 			// a minute it's the same tick, sent again.
