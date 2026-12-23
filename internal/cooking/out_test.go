@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/mechie/niuet/internal/house"
@@ -36,7 +37,14 @@ func TestRanOut(t *testing.T) {
 	do(url.Values{"name": {"Miso"}, "tier": {"always"}}).Lacks(offer, there)
 	do(url.Values{"was": {"Rice"}, "out": {"yes"}}).Has(there, "On DIY").Lacks(offer, "toast offers")
 	do(url.Values{"was": {"Miso"}, "out": {"yes"}}).Has("toast offers", `<span class="clip">Add to Market</span>`,
-		`action="/shop/1/put"`, `name="text" value="Miso"`, `name="back" value="/cooking/kitchen"`, `name="back" value="/cooking/kitchen/stock"`)
+		`<form method="post" action="/shop/1/put">
+    <input type="hidden" name="text" value="Miso"><input type="hidden" name="back" value="/cooking/kitchen">`, // the toast's
+		`name="back" value="/cooking/kitchen/stock"`) // the row's
+	long := strings.Repeat("Miso", 60) // the toast clips it
+	do(url.Values{"name": {long}, "tier": {"always"}})
+	do(url.Values{"was": {long}, "out": {"yes"}}).Has(`<input type="hidden" name="text" value="`+long+`"><input type="hidden" name="back" value="/cooking/kitchen">`, long[:199]+"…")
+	b.Post(stock+"/remove", url.Values{"was": {long}})
+	b.Get("/cooking/kitchen").Lacks(long)
 	b.Get("/cooking/kitchen").Has(offer).Lacks("toast")
 	do(url.Values{"was": {"Miso"}, "out": {"no"}}).Has("toast").Lacks(offer)
 

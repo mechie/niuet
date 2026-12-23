@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/url"
@@ -85,15 +86,26 @@ func (a *App) takeToast(w http.ResponseWriter, r *http.Request) *toast {
 		return nil
 	}
 	t := &toast{Text: text, Action: id}
-	if thing := v.Get("s"); slices.Contains(a.runsOut, v.Get("k")) {
-		s, err := a.Shopping(r.Context())
-		if err != nil {
+	if slices.Contains(a.runsOut, v.Get("k")) {
+		if err := a.offer(r.Context(), t); err != nil {
 			a.Log.Error("where the shopping goes", "err", err) // the toast does without
-		} else if s.To.URL != "" && s.On(thing).URL == "" {
-			t.Thing, t.To = thing, s.To
 		}
 	}
 	return t
+}
+
+// offer has t offer to put what ran out on a list, by its whole name: the
+// cookie may have it clipped.
+func (a *App) offer(ctx context.Context, t *toast) error {
+	act, err := a.House.Action(ctx, t.Action)
+	if err != nil {
+		return err
+	}
+	s, err := a.Shopping(ctx)
+	if err == nil && s.To.URL != "" && s.On(act.Subject).URL == "" {
+		t.Thing, t.To = act.Subject, s.To
+	}
+	return err
 }
 
 // describe says what an action of kind did to subject; "" for a kind no

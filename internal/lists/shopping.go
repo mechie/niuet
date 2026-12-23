@@ -10,9 +10,10 @@ import (
 	"github.com/mechie/niuet/internal/web"
 )
 
-// lastPut is the list that what was last put on one is on: moved to
-// another since, that one; ticked and cleared since, the one it was on.
-const lastPut = `SELECT coalesce((SELECT list_id FROM lists_items WHERE id = c.row_id), c.after ->> 'list_id')
+// lastPut is the list that what was last put on one is on, also if it was
+// moved there since, or was on when it was taken off.
+const lastPut = `SELECT (SELECT coalesce(l.after, l.before) ->> 'list_id' FROM change_log l
+		WHERE l.table_name = c.table_name AND l.row_id = c.row_id ORDER BY l.id DESC LIMIT 1)
 	FROM change_log c WHERE c.table_name = 'lists_items' AND c.action_id =
 		(SELECT id FROM actions WHERE kind = 'item.put' AND undone_by IS NULL ORDER BY id DESC LIMIT 1)`
 
