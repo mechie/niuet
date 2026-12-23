@@ -445,7 +445,6 @@
       b.value = said.on === "yes" ? "no" : "yes";
       b.setAttribute("aria-label", b.dataset[b.value]);
     });
-    if (!waiting.all().length) there = true;
     each(document.querySelectorAll("[data-unsent]"), function (e) { e.hidden = there || !waiting.lasting(); });
     each(document.querySelectorAll("[data-unkept]"), function (e) { e.hidden = waiting.lasting(); });
   };
@@ -459,8 +458,21 @@
   var send = function (then) {
     after = then || after;
     return waiting.send().then(function (all) {
-      if (all) return look();
-      signal(false);
+      if (!all) return signal(false);
+      catchUp();
+      return document.querySelector("[data-poll]") ? look() : signal(true);
+    });
+  };
+  // catchUp asks for the pages that show what was sent and aren't this
+  // one, for the copies of them that are kept (sw.js) to have it.
+  var catchUp = function () {
+    var here = document.querySelector("[data-poll]"), sent = waiting.behind(), asked = {};
+    sent.forEach(function (e) {
+      if (asked[e.page] || (here && here.dataset.poll === e.page)) return;
+      asked[e.page] = true;
+      fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000) }).then(function (r) {
+        if ((r.ok || r.status === 404) && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
+      }).catch(function () {});
     });
   };
   // look draws again what the page keeps up to date. It waits for a finger
@@ -471,6 +483,7 @@
   var look = function () {
     var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
+    var sent = waiting.behind(kept.dataset.poll);
     return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
       if (r.status === 404) location.reload(); // it's gone, and the page says so
       return r.ok ? r.text() : Promise.reject(new Error(r.status));
@@ -478,7 +491,8 @@
       if (pressed || was !== waiting.sent || place < shown) return;
       shown = place;
       draw(text, kept.dataset.swap);
-      showWaiting(); // there's signal once nothing waits, not before
+      sent.forEach(waiting.drop); // it says so itself now
+      signal(there || !waiting.all().length); // there's signal once nothing waits, not before
       if (after) after();
       after = null;
     }).catch(function () {
@@ -492,9 +506,11 @@
     document.addEventListener(up, function () { setTimeout(function () { pressed = false; }, 50); });
   });
   var seen = function () {
-    if (document.visibilityState === "visible" && (document.querySelector("[data-poll]") || waiting.all().length)) send();
+    if (document.visibilityState === "visible" && (document.querySelector("[data-poll]") || waiting.all().length || waiting.behind().length)) send();
   };
-  setInterval(seen, 5000);
+  // One of them: a page written in another's place runs this again.
+  clearInterval(window.niuetSeen);
+  window.niuetSeen = setInterval(seen, 5000);
   window.addEventListener("online", seen);
   window.addEventListener("pageshow", seen);
   document.addEventListener("visibilitychange", seen);
@@ -527,7 +543,7 @@
     if (ev.defaultPrevented) return;
     if (form.dataset.tick !== undefined) {
       ev.preventDefault();
-      waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value });
+      waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value }, document.querySelector("[data-poll]").dataset.poll);
       showWaiting();
       send();
       return;

@@ -61,6 +61,32 @@ test("without signal it all stays, and goes later", async () => {
   equal(await p.w.send(), true, "then");
 });
 
+test("what was sent stays until its page is seen again", async () => {
+  const p = phone();
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  p.w.put("/l/2/items/3", { on: "yes" }, "/l/2");
+  equal(p.w.behind().length, 0, "before");
+  equal(await p.w.send(), true, "sent");
+  equal([p.w.all().length, p.w.lasting(), p.w.behind().map((e) => e.page), p.w.behind("/l/2").length], [0, true, ["/l/1", "/l/2"], 1], "after");
+  equal(p.w.last("/l/1/items/2"), { on: "yes" }, "what it should be");
+  p.w.behind("/l/2").forEach(p.w.drop);
+  equal(await p.w.send(), true, "again");
+  equal([p.asked.length, p.w.behind().length, p.w.last("/l/2/items/3")], [2, 1, null], "after seeing one");
+  // Another word on it goes instead, and what's refused isn't behind.
+  p.w.put("/l/1/items/2", { on: "no" }, "/l/1");
+  equal([p.w.behind().length, p.w.last("/l/1/items/2")], [0, { on: "no" }], "changed");
+  p.answer = () => new Response("", { status: 404 });
+  equal([await p.w.send(), p.w.behind().length], [true, 0], "refused");
+});
+
+test("with no room left it's still sent once", async () => {
+  const p = phone();
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  p.storage.setItem = () => { throw new Error("full"); };
+  equal(await p.w.send(), true, "sent");
+  equal([p.asked.length, p.storage.length, p.w.lasting(), p.w.behind().length], [1, 0, true, 1], "after");
+});
+
 test("only an answer of the app's counts", async () => {
   const p = phone();
   for (const [status, headers, left] of [[200, {}, 1], [502, {}, 1], [403, {}, 1], [429, {}, 1], [404, {}, 0], [409, {}, 0], [422, {}, 0], [400, {}, 0]]) {

@@ -17,10 +17,18 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     sent: 0, // how many were sent, for telling an answer from before
   };
 
-  // all are those waiting, oldest first. Each is stored by itself, under a
-  // key no other page can come up with, so two pages adding at once don't
-  // lose one another's.
-  w.all = function () {
+  // all are those waiting, oldest first.
+  w.all = function () { return stored().filter(function (e) { return !e.done; }); };
+
+  // behind are those sent since page (any, without one) was last seen: the
+  // copy of it that's kept for when there's no signal doesn't have them.
+  w.behind = function (page) {
+    return stored().filter(function (e) { return e.done && (!page || e.page === page); });
+  };
+
+  // Each is stored by itself, under a key no other page can come up with,
+  // so two pages adding at once don't lose one another's.
+  function stored() {
     var found = Object.keys(mine).map(function (k) { return [k, mine[k]]; });
     try {
       for (var i = 0; i < how.storage.length; i++) {
@@ -35,54 +43,60 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
         return null;
       }
     }).filter(function (e) { return e && e.url && e.body; });
-  };
+  }
 
-  // last is what the last of them says url should be; null: nothing.
+  // last is what the last of them, sent or not, says url should be; null:
+  // nothing.
   w.last = function (url) {
-    return w.all().reduce(function (found, e) { return e.url === url ? e.body : found; }, null);
+    return stored().reduce(function (found, e) { return e.url === url ? e.body : found; }, null);
   };
 
   // lasting is whether they'd all still be here after closing the app.
-  w.lasting = function () { return Object.keys(mine).length === 0; };
+  w.lasting = function () { return !w.all().some(function (e) { return mine[e.key]; }); };
 
   // put leaves something to be sent. It says what url should be, rather
   // than to change it: it goes instead of what waits for the same url, and
   // sending it twice does no harm. If one of those was being sent, it may
   // have arrived, whether or not an answer comes back, and this has to count
-  // as from after it: after is the latest that can have been.
-  w.put = function (url, body) {
+  // as from after it: after is the latest that can have been. page is the
+  // address of a page that shows it: what was sent stays until that's seen
+  // again (behind).
+  w.put = function (url, body, page) {
     last = Math.max(last + 1, how.now());
     var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
-    var before = w.all().filter(function (e) { return e.url === url; });
+    var before = stored().filter(function (e) { return e.url === url; });
     var after = before.reduce(function (t, e) {
-      return Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
+      return e.done ? t : Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
     }, 0);
-    var text = JSON.stringify({ url: url, body: body, at: last, after: after });
+    var text = JSON.stringify({ url: url, body: body, page: page, at: last, after: after });
     try {
       how.storage.setItem(key, text);
     } catch (e) { // full, or not allowed
       mine[key] = text;
     }
-    before.forEach(drop);
+    before.forEach(w.drop);
   };
 
-  function drop(e) {
+  // drop forgets one.
+  w.drop = function (e) {
     delete mine[e.key];
     try {
       how.storage.removeItem(e.key);
     } catch (err) {}
-  }
+  };
 
-  // trying notes that one is being sent, for put.
-  function trying(e) {
-    var text = JSON.stringify(Object.assign({}, e, { tried: how.now(), key: undefined }));
-    if (mine[e.key]) {
-      mine[e.key] = text;
-      return;
+  // note stores more about one. With no room for that, this page alone
+  // remembers it: as it was, it would be sent over and over.
+  function note(e, more) {
+    var text = JSON.stringify(Object.assign({}, e, more, { key: undefined }));
+    if (!mine[e.key]) {
+      try {
+        how.storage.setItem(e.key, text);
+        return;
+      } catch (err) {}
+      w.drop(e);
     }
-    try {
-      how.storage.setItem(e.key, text);
-    } catch (err) {}
+    mine[e.key] = text;
   }
 
   // send sends them, one at a time and one page at a time, and says
@@ -112,14 +126,15 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     // more than it is: what's done here before it would count as since.
     var from = Math.max(e.at, e.after || 0);
     var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - from) / 1000)) }, e.body));
-    trying(e);
+    note(e, { tried: how.now() }); // for put
     return how.fetch(e.url, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
     }).then(function (r) {
       // Refused, or on something that's gone, it won't do better later. An
       // answer that isn't the app's (a café's sign-in page) doesn't count.
       if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 422].indexOf(r.status) < 0) return false;
-      drop(e);
+      if (r.ok && e.page) note(e, { done: true });
+      else w.drop(e);
       w.sent++;
       return drain();
     });
