@@ -192,6 +192,20 @@ func TestReopenSwapped(t *testing.T) {
 		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`location.search.includes("chili") && document.cookie.includes("chili")`))
 		return err == nil && ok
 	})
+	// The page that's shown then says whether it's one to come back to.
+	step(s, "have it say no", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		window.fetch = async (...args) => new Response((await (await real(...args)).text()).replace(/ data-at="[^"]*"/, ""));
+		return true;
+	})()`))
+	step(s, "search on", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "x"))
+	s.eventually("the new search in the address", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`location.search.includes("chilix")`))
+		return err == nil && ok
+	})
+	if step(s, "read the cookie", chromedp.Evaluate[bool](`document.cookie.includes("chilix")`)) {
+		t.Error("it's written down as where it was left")
+	}
 
 	step(s, "be on one that's gone", chromedp.Evaluate[string](`document.cookie = "at=%2Fnotes%2F999; Path=/"`))
 	s.expectError(s.base + "/notes/999")

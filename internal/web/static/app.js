@@ -212,7 +212,8 @@
   }
 
   // draw puts a page's elements with these ids in this one. What's typed
-  // in them stays, and one that's being sent is left for its answer.
+  // in them stays, and one that's being sent is left for its answer. It
+  // returns that page's data-at.
   var draw = function (text, ids) {
     var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
     var focused = document.activeElement, focus = focused && focused.dataset.key;
@@ -237,6 +238,7 @@
         if (again) again.focus({ preventScroll: true });
       }
     });
+    return page.body.dataset.at;
   };
 
   // swap asks for a page and puts only its elements with these ids in
@@ -252,8 +254,10 @@
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {
-      draw(text, ids);
+      var at = draw(text, ids);
       if (!preview) {
+        if (at) document.body.dataset.at = at;
+        else delete document.body.dataset.at;
         history.replaceState(history.state, "", url);
         here();
       }
