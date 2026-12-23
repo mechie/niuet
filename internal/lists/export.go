@@ -2,7 +2,6 @@ package lists
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/mechie/niuet/internal/house"
@@ -11,17 +10,13 @@ import (
 // Export writes every list in one file, to read without the app.
 func Export(ctx context.Context, h *house.House, file func(name, text string) error) error {
 	s := &Store{House: h}
-	used, err := s.Lists(ctx, false)
-	if err != nil {
-		return err
-	}
-	archived, err := s.Lists(ctx, true)
+	every, err := lists(ctx, h.DB, `ORDER BY l.archived, l.id`)
 	if err != nil {
 		return err
 	}
 	var b strings.Builder
 	b.WriteString("# Lists\n")
-	for _, l := range slices.Concat(used, archived) {
+	for _, l := range every {
 		b.WriteString("\n## " + l.Name)
 		if l.Archived {
 			b.WriteString(" (archived)")

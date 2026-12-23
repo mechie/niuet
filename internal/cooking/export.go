@@ -3,10 +3,10 @@ package cooking
 import (
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
+	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
 )
 
@@ -35,7 +35,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 		if err != nil {
 			return err
 		}
-		if err := file("recipes/"+path.Base(Path(r.ID, r.Title))+".md", recipeMarkdown(r, versions)); err != nil {
+		if err := file("recipes/"+export.FileName(r.ID, r.Title)+".md", recipeMarkdown(r, versions)); err != nil {
 			return err
 		}
 	}
