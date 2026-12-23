@@ -23,7 +23,7 @@
       {{- else}}<input type="date" name="on" value="{{$d.Log.On}}">{{end}}</label>
     {{if gt (len $d.Versions) 1}}<label class="field">{{t "cooking.which"}}<select name="version">
       {{range $d.Versions}}<option value="{{.}}"{{if eq . $d.Log.Version}} selected{{end}}>{{t "cooking.version" .}}</option>
-      {{end}}</select></label>{{end}}
+      {{end}}</select></label>{{else}}<input type="hidden" name="version" value="{{$d.Log.Version}}">{{end}}
   </div>
   {{if gt (len $d.People) 1}}<fieldset class="field">
     <legend>{{t "cooking.who"}}</legend>
@@ -31,7 +31,7 @@
       {{range $d.People}}<label class="chip"><input type="checkbox" name="by" value="{{.ID}}"{{if $d.Cooked .ID}} checked{{end}}>{{.Name}}</label>
       {{end}}
     </div>
-  </fieldset>{{else}}{{range $d.People}}<input type="hidden" name="by" value="{{.ID}}">{{end}}{{end}}
+  </fieldset>{{else}}{{range $d.People}}{{if $d.Cooked .ID}}<input type="hidden" name="by" value="{{.ID}}">{{end}}{{end}}{{end}}
   <button class="primary">{{t "action.save"}}</button>
 </form>
 {{if $d.Cook}}<form method="post" action="{{$d.URL}}/delete" class="away"><button class="remove">{{t "cooking.remove_cook"}}</button></form>{{end}}

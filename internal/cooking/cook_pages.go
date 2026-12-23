@@ -92,8 +92,18 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 	} else {
 		d.URL = fmt.Sprintf("/cooking/r/%d/cook", rec.ID)
 	}
-	for n := rec.Current; n > 0; n-- {
-		d.Versions = append(d.Versions, n)
+	versions, err := s.Versions(r.Context(), rec.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	for _, v := range versions {
+		d.Versions = append(d.Versions, v.Number)
+	}
+	// Said even when there's no choice, or a version saved while the form
+	// is open would be the one made.
+	if !slices.Contains(d.Versions, d.Log.Version) {
+		d.Log.Version = rec.Current
 	}
 	for n := range Score(10) {
 		d.Scores = append(d.Scores, n+1)
