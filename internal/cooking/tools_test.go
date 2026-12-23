@@ -498,3 +498,13 @@ func TestLimitsUnread(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestChangesFromNothing(t *testing.T) {
+	bare, sourced := Recipe{Title: "Stew"}, Recipe{Title: "Stew", Source: "A friend"}
+	if got := changesText(bare, sourced); got != "- source: nothing → A friend\n" {
+		t.Errorf("added: %q", got)
+	}
+	if got := changesText(sourced, bare); got != "- source: A friend → nothing\n" {
+		t.Errorf("taken away: %q", got)
+	}
+}
