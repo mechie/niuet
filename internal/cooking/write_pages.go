@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
@@ -38,6 +39,7 @@ type writePage struct {
 	// Why it wasn't saved: recipes it looks like, or the version someone
 	// saved in the meantime.
 	Like  []web.Link
+	Again string // their numbers, which adding it anyway has seen
 	Newer *web.Link
 }
 
@@ -58,6 +60,7 @@ func (s *pages) writeForm(w http.ResponseWriter, r *http.Request, rec Recipe, d 
 		status = http.StatusConflict
 		for _, n := range dup.Like {
 			d.Like = append(d.Like, web.Link{URL: Path(n.ID, n.Title), Label: n.Title})
+			d.Again = strings.TrimSpace(fmt.Sprint(d.Again, " ", n.ID))
 		}
 	case errors.Is(refused, house.ErrChanged) && rec.ID != 0:
 		status = http.StatusConflict
@@ -98,7 +101,12 @@ func (s *pages) writeAdd(w http.ResponseWriter, r *http.Request) {
 	err := t.read(s.Printer(r), &rec)
 	var saved Saved
 	if err == nil {
-		saved, err = s.Add(r.Context(), s.By(r), rec.Details, rec.Version.Content, r.PostForm.Has("again"))
+		saved, err = s.Add(r.Context(), s.By(r), rec.Details, rec.Version.Content, false)
+		// Once they've seen every one it looks like, it's added anyway.
+		seen := strings.Fields(r.PostForm.Get("again"))
+		if dup := (*DuplicateError)(nil); errors.As(err, &dup) && !slices.ContainsFunc(dup.Like, func(n Named) bool { return !slices.Contains(seen, strconv.FormatInt(n.ID, 10)) }) {
+			saved, err = s.Add(r.Context(), s.By(r), rec.Details, rec.Version.Content, true)
+		}
 	}
 	if err != nil {
 		s.writeForm(w, r, Recipe{}, writePage{Recipe: t}, err)
@@ -130,7 +138,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal([]byte(d.Was), &was) != nil {
 		d.Was = wasOf(was)
 	}
-	if d.Base != rec.Current {
+	if d.Base != rec.Current && !d.Recipe.saysAs(write(s.Printer(r), rec)) {
 		s.writeForm(w, r, rec, d, house.ErrChanged)
 		return
 	}

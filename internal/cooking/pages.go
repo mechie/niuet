@@ -265,7 +265,9 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 
 	d.Unarchived = Queued
 	if len(rec.Cooks) > 0 {
-		d.Unarchived = earned(rec.Cooks[0].Ratings)
+		// The last one that was rated says it.
+		last := max(0, slices.IndexFunc(rec.Cooks, func(c Cook) bool { return len(c.Ratings) > 0 }))
+		d.Unarchived = earned(rec.Cooks[last].Ratings)
 	}
 
 	want, _ := strconv.Atoi(v.Get("for"))

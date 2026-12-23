@@ -33,6 +33,16 @@ func write(p *i18n.Printer, r Recipe) written {
 	}
 }
 
+// saysAs reports whether two say the same but for the details, which have
+// no versions.
+func (t written) saysAs(o written) bool {
+	t.Title, t.Source, t.Tags, t.Status = o.Title, o.Source, o.Tags, o.Status
+	for _, f := range []*string{&t.Ingredients, &t.Steps, &t.Tips, &o.Ingredients, &o.Steps, &o.Tips} {
+		*f = text(*f)
+	}
+	return t == o
+}
+
 // read puts what t says in r. Whatever t has as write gave it stays
 // exactly as r has it, even what the words don't tell.
 func (t written) read(p *i18n.Printer, r *Recipe) error {
@@ -60,8 +70,8 @@ func (t written) read(p *i18n.Printer, r *Recipe) error {
 	r.Tags = nil
 	for _, name := range strings.Split(t.Tags, ",") {
 		tag := Tag{Name: line(name)}
-		if i := slices.IndexFunc(had, func(h Tag) bool { return h.Name == tag.Name }); i >= 0 {
-			tag = had[i]
+		if i := slices.IndexFunc(had, func(h Tag) bool { return strings.EqualFold(h.Name, tag.Name) }); i >= 0 {
+			tag.Kind = had[i].Kind
 		}
 		r.Tags = append(r.Tags, tag)
 	}
@@ -224,14 +234,29 @@ var (
 )
 
 // readSteps splits steps at the blank lines, or at every line when there
-// are none, and drops their numbers. Text that is was's steps is them.
+// are none, and drops their numbers. Text that is was's steps is them, and
+// one of them with lines of its own stays whole.
 func readSteps(s string, was []string) []string {
 	if s = text(s); s == strings.Join(was, "\n\n") {
 		return was
 	}
-	steps := blank.Split(s, -1)
-	if len(steps) == 1 {
-		steps = strings.Split(s, "\n")
+	var steps []string
+	whole := len(was) == 1 && strings.Contains(was[0], "\n")
+	for s != "" {
+		step, rest := s, ""
+		if at := blank.FindStringIndex(s); at != nil {
+			step, rest = s[:at[0]], s[at[1]:]
+		}
+		for _, w := range was {
+			if after, ok := strings.CutPrefix(s, w); ok && len(w) > len(step) && (after == "" || strings.HasPrefix(after, "\n\n")) {
+				step, rest = w, strings.TrimSpace(after)
+			}
+			whole = whole || step == w && strings.Contains(w, "\n")
+		}
+		steps, s = append(steps, step), rest
+	}
+	if len(steps) == 1 && !whole {
+		steps = strings.Split(steps[0], "\n")
 	}
 	for i, step := range steps {
 		if step = strings.TrimSpace(step); !slices.Contains(was, step) {

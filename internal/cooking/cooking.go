@@ -218,6 +218,9 @@ func (d Details) clean() (Details, error) {
 	var tags []Tag
 	for _, t := range d.Tags {
 		t.Name = line(t.Name)
+		if strings.Contains(t.Name, ",") { // the form has commas between them
+			return d, invalid("tags", "cooking.error.tag")
+		}
 		if t.Name == "" || slices.ContainsFunc(tags, func(u Tag) bool { return words.Key(u.Name) == words.Key(t.Name) }) {
 			continue
 		}
