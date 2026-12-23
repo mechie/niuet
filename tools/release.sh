@@ -186,7 +186,8 @@ PR_NUMBER=$(printf '%s' "$PR" | cut -f1)
 PR_STATE=$(printf '%s' "$PR" | cut -f2)
 PR_MERGED=$(printf '%s' "$PR" | cut -f3)
 SHA=
-if [ -n "$PR" ]; then
+# One that was closed unmerged says nothing of where this starts from.
+if [ "$PR_STATE" = open ] || [ -n "$PR_MERGED" ]; then
 	pr_base=$(printf '%s' "$PR" | cut -f5)
 	[ -z "${FROM:-}" ] || [ "$FROM" = "$pr_base" ] ||
 		die "PR #$PR_NUMBER ($HEAD_BRANCH) is into $pr_base, not $FROM"
