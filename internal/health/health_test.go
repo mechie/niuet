@@ -114,7 +114,7 @@ func TestCheckerClock(t *testing.T) {
 // start another run behind it.
 func TestCheckerHungCheck(t *testing.T) {
 	t.Parallel()
-	release := make(chan struct{})
+	release, hung := make(chan struct{}), make(chan struct{})
 	var runs atomic.Int32
 	c := &Checker{
 		Log: slog.New(slog.DiscardHandler),
@@ -122,22 +122,27 @@ func TestCheckerHungCheck(t *testing.T) {
 		Checks: []Check{
 			{Name: "disk", Run: func(context.Context, time.Time) error { return errors.New("full") }},
 			{Name: "backups", Run: func(context.Context, time.Time) error {
-				runs.Add(1)
+				if runs.Add(1) == 1 {
+					close(hung)
+				}
 				<-release
 				return nil
 			}},
 		},
 	}
 	var wg sync.WaitGroup
+	wg.Go(func() { c.Failing(t.Context()) })
+	<-hung
 	results := make([][]string, 4)
+	var callers sync.WaitGroup
 	for i := range results {
-		wg.Go(func() {
+		callers.Go(func() {
 			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 			defer cancel()
 			results[i] = c.Failing(ctx)
 		})
 	}
-	wg.Wait()
+	callers.Wait()
 	for i, got := range results {
 		if !slices.Equal(got, []string{"backups"}) {
 			t.Errorf("caller %d while hung: %q", i, got)
@@ -147,6 +152,7 @@ func TestCheckerHungCheck(t *testing.T) {
 		t.Errorf("%d runs in flight", n)
 	}
 	close(release)
+	wg.Wait()
 	if got := c.Failing(t.Context()); !slices.Equal(got, []string{"disk"}) {
 		t.Errorf("once it ends: %q", got)
 	}

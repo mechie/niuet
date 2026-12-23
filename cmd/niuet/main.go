@@ -40,6 +40,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	log := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 
+	out := &output{Writer: stdout}
+	stdout = out
 	switch cmd {
 	case "migrate":
 		if err = noArgs("migrate", rest, stderr); err == nil {
@@ -57,6 +59,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "niuet: unknown command %q\n\n%s", cmd, usage)
 		return 2
 	}
+	if out.err != nil && !errors.Is(err, out.err) {
+		err = errors.Join(err, fmt.Errorf("what it did couldn't be written: %w", out.err))
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 2
 	}
@@ -65,6 +70,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// output stops at the first of a command's writes that fails, and keeps its
+// error for run to report: what the command did stays done.
+type output struct {
+	io.Writer
+	err error
+}
+
+func (o *output) Write(b []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	n, err := o.Writer.Write(b)
+	o.err = err
+	return n, err
 }
 
 // noArgs refuses anything after a command that takes nothing, so that

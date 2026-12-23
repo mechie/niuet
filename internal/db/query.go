@@ -46,8 +46,15 @@ func QueryLimit(ctx context.Context, db *sql.DB, query string, maxRows int) (*Re
 	defer conn.Close()
 
 	var res *Result
-	err = conn.Raw(func(dc any) error {
+	err = conn.Raw(func(dc any) (err error) {
 		c := dc.(driver.Conn).Raw()
+		// BEGIN and SAVEPOINT count as read-only, but would leave the
+		// connection in a transaction for whoever has it next.
+		defer func() {
+			if !c.GetAutocommit() {
+				res, err = nil, errors.Join(ErrNotReadOnly, c.Exec(`ROLLBACK`))
+			}
+		}()
 		old := c.SetInterrupt(ctx)
 		defer c.SetInterrupt(old)
 
@@ -105,7 +112,7 @@ func onlyComments(c *sqlite3.Conn, sql string) bool {
 }
 
 // CellText renders a Result value on one line: NULL, numbers, x'hex' for
-// blobs, and text with backslashes, newlines and tabs escaped.
+// blobs, and text with backslashes, line breaks and tabs escaped.
 func CellText(v any) string {
 	switch v := v.(type) {
 	case nil:
@@ -122,4 +129,4 @@ func CellText(v any) string {
 	return fmt.Sprint(v)
 }
 
-var cellEscaper = strings.NewReplacer("\\", `\\`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
+var cellEscaper = strings.NewReplacer("\\", `\\`, "\n", `\n`, "\r", `\r`, "\t", `\t`, "\v", `\v`, "\f", `\f`)

@@ -90,6 +90,43 @@ func TestRestore(t *testing.T) {
 	}
 }
 
+// A restore leaves the copy another one is preparing alone.
+func TestRestoreTwice(t *testing.T) {
+	live, path := migrated(t)
+	snap, err := Snapshot(t.Context(), live, t.TempDir(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	live.Close()
+	others := path + ".restore.tmp"
+	if err := os.WriteFile(others, []byte("theirs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if aside, err := Restore(t.Context(), snap, path, false, time.Now()); aside != "" || err == nil || !strings.Contains(err.Error(), others) {
+		t.Errorf("a second restore: %q, %v", aside, err)
+	}
+	if got, err := os.ReadFile(others); string(got) != "theirs" {
+		t.Errorf("the other's copy has %q (%v)", got, err)
+	}
+	if err := os.Remove(others); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(t.Context(), snap, path, false, time.Now()); err != nil {
+		t.Error(err)
+	}
+}
+
+// A copy that fails leaves nothing behind.
+func TestCopyFileFails(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := copyFile(t.TempDir(), dst); err == nil { // a folder can be opened, but not read
+		t.Error("copied a folder")
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Error("it left what it had copied")
+	}
+}
+
 func TestRestoreRefusesBadSnapshot(t *testing.T) {
 	_, path := migrated(t)
 	bad := filepath.Join(t.TempDir(), "bad.sqlite3")

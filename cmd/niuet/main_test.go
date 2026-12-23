@@ -171,6 +171,9 @@ func TestWriteJSON(t *testing.T) {
 		t.Errorf("got %q", b.String())
 	}
 	b.Reset()
+	if err := writeJSON(&b, &db.Result{Columns: []string{"a", "b", "a"}, Rows: [][]any{{int64(1), nil, int64(2)}}}); err == nil || !strings.Contains(err.Error(), `"a"`) || b.Len() > 0 {
+		t.Errorf("two columns of one name: %v, %q", err, b.String())
+	}
 	writeJSON(&b, &db.Result{Columns: []string{"a"}})
 	if b.String() != "[]\n" {
 		t.Errorf("empty: %q", b.String())
@@ -200,4 +203,26 @@ func TestRunFailedWrite(t *testing.T) {
 			t.Errorf("%s: stderr = %q, want %q", cmd, stderr.String(), want)
 		}
 	}
+}
+
+// A command whose output is lost did what it did, but says so.
+func TestRunLosesOutput(t *testing.T) {
+	_, backupDir := testEnv(t)
+	lost := func(want string, args ...string) {
+		t.Helper()
+		var stderr strings.Builder
+		if got := run(t.Context(), args, fullDisk{}, &stderr); got != 1 || !strings.Contains(stderr.String(), want) || strings.Count(stderr.String(), "no space left") != 1 {
+			t.Errorf("%v: status %d, stderr %q", args, got, stderr.String())
+		}
+	}
+	const written = "what it did couldn't be written: no space left"
+	lost(written, "migrate")
+	lost(written, "migrate") // up to date
+	lost(written, "snapshot")
+	snaps, err := db.ListSnapshots(backupDir, time.UTC)
+	if err != nil || len(snaps) != 1 {
+		t.Fatal(snaps, err)
+	}
+	lost("niuet: no space left", "sql", "SELECT 1")
+	lost(written, "restore", filepath.Base(snaps[0].Path))
 }

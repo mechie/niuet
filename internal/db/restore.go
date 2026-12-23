@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -43,10 +44,12 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 			os.Remove(p)
 		}
 	}
-	err := copyFile(snapshot, tmp)
-	if err == nil {
-		err = expireCodes(ctx, tmp, now)
+	if err := copyFile(snapshot, tmp); errors.Is(err, fs.ErrExist) {
+		return "", fmt.Errorf("another restore is under way, or one was cut short: if none is, delete %s first", tmp)
+	} else if err != nil {
+		return "", err
 	}
+	err := expireCodes(ctx, tmp, now)
 	if err == nil {
 		err = Verify(ctx, tmp)
 	}
@@ -134,6 +137,8 @@ func expireCodes(ctx context.Context, path string, now time.Time) error {
 	return err
 }
 
+// copyFile copies src to dst, which it makes: one that's there is somebody
+// else's. If it fails, it leaves none.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -144,13 +149,9 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
+	_, err = io.Copy(out, in)
+	if err = errors.Join(err, out.Sync(), out.Close()); err != nil {
+		os.Remove(dst)
 	}
-	if err := out.Sync(); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
+	return err
 }
