@@ -363,6 +363,85 @@ func TestUndoneKinds(t *testing.T) {
 	}
 }
 
+// What was done before a time can't be undone any more, but the history
+// has it, and what was done since goes on as it was.
+func TestForget(t *testing.T) {
+	h := newHouse(t)
+	ctx, now := t.Context(), t0
+	h.Now = func() time.Time { return now }
+	add := do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`, `INSERT INTO shelves (name) VALUES ('Oils')`)
+	remove := do(t, h, `DELETE FROM shelves WHERE id = 1`)
+	now = t0.Add(time.Hour)
+	back, err := h.Undo(ctx, By{User: 1}, remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		before time.Time
+		want   int
+	}{{t0, 0}, {t0.Add(time.Hour), 2}, {t0.Add(time.Hour), 0}} {
+		if n, err := h.Forget(ctx, c.before); n != c.want || err != nil {
+			t.Errorf("forgot %d before %v (%v), want %d", n, c.before, err, c.want)
+		}
+	}
+	if a, err := h.Action(ctx, add); !a.Forgotten || a.Subject != "the shelves" || err != nil {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if a, err := h.Action(ctx, back); a.Forgotten || err != nil {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, add); err != ErrForgotten {
+		t.Errorf("undoing one forgotten: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, remove); err != ErrUndone {
+		t.Errorf("undoing one undone: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, back); err != nil {
+		t.Errorf("undoing the undo: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, remove); err != ErrForgotten { // it stands again
+		t.Errorf("undoing the other again: %v", err)
+	}
+}
+
+// The next version comes after the highest, also when the log forgot it, or
+// when it's only the log that remembers it.
+func TestNext(t *testing.T) {
+	h := newHouse(t)
+	exec(t, h.DB, `CREATE TABLE labels (id INTEGER PRIMARY KEY AUTOINCREMENT, jar INTEGER NOT NULL, number INTEGER NOT NULL) STRICT`)
+	tx, err := h.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(db.Audit(t.Context(), tx, "labels"), tx.Commit()); err != nil {
+		t.Fatal(err)
+	}
+	next := func(jar int64, want int) {
+		t.Helper()
+		if _, err := h.Do(t.Context(), By{User: 1}, "label", "", func(a *Act) error {
+			n, err := a.Next(t.Context(), "labels", "jar", jar)
+			if n != want {
+				t.Errorf("jar %d's next is %d, want %d", jar, n, want)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next(1, 1)
+	do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 1), (1, 2), (2, 7)`)
+	if _, err := h.Forget(t.Context(), t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	next(1, 3)
+	id := do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 3)`)
+	if _, err := h.Undo(t.Context(), By{User: 1}, id); err != nil {
+		t.Fatal(err)
+	}
+	next(1, 4)
+	next(2, 8)
+}
+
 func TestUndoRefusedWhenChanged(t *testing.T) {
 	for name, tc := range map[string]struct {
 		first, then string

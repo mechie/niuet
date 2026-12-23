@@ -204,9 +204,9 @@ func (s *Files) Open(name string) (*os.File, error) {
 }
 
 // Prune deletes pictures nothing ever had, such as ones shared to the app
-// and never said what of, a day after they came or were last looked at.
-// Those that something had are in the change log, where an undo finds
-// them. It returns how many files it deleted.
+// and never said what of, a day after they came or were last looked at. It
+// also deletes those that something had and no undo can bring back. It
+// returns how many files it deleted.
 func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
 	files, err := os.ReadDir(s.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -215,16 +215,9 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	if err != nil {
 		return 0, err
 	}
-	had := map[string]bool{}
-	rows, err := db.Collect(ctx, d, func(r *sql.Rows, row *string) error { return r.Scan(row) },
-		`SELECT after FROM change_log WHERE before IS NULL AND after LIKE '%.jpg%'`)
+	had, err := had(ctx, d)
 	if err != nil {
 		return 0, err
-	}
-	for _, row := range rows {
-		for _, f := range Named(row) {
-			had[f.Name], had[thumb(f.Name)] = true, true
-		}
 	}
 	n := 0
 	for _, f := range files {
@@ -240,6 +233,36 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 		}
 	}
 	return n, nil
+}
+
+// had is the files of the pictures that something has, or had and an undo
+// can bring back: those that the household's rows and the change log name.
+func had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
+	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // none goes from one to the other meanwhile
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	in := []string{`SELECT coalesce(before, '') || coalesce(after, '') AS row FROM change_log`}
+	for _, t := range db.Audited() {
+		cols, err := db.Columns(ctx, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		in = append(in, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t`)
+	}
+	rows, err := db.Collect(ctx, tx, func(r *sql.Rows, row *string) error { return r.Scan(row) },
+		`SELECT row FROM (`+strings.Join(in, " UNION ALL ")+`) WHERE row LIKE '%.jpg%'`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, row := range rows {
+		for _, f := range Named(row) {
+			out[f.Name], out[thumb(f.Name)] = true, true
+		}
+	}
+	return out, nil
 }
 
 // expire deletes a file that's older than a time.
@@ -258,9 +281,8 @@ func (s *Files) expire(name string, before time.Time) (bool, error) {
 }
 
 // Copy puts what's in the folder from and not in to there, or there but
-// not whole: photos are added and never change, so a backup of them only
-// grows. One it can't copy doesn't stop it. It returns how many files it
-// copied.
+// not whole: photos are added and never change. One it can't copy doesn't
+// stop it. It returns how many files it copied.
 func Copy(to, from string) (int, error) {
 	files, err := kept(from)
 	if err != nil {
@@ -329,6 +351,46 @@ func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// renewed is how old a copy gets before Trim makes it new again. Not each
+// night, so that what backs up the backup doesn't see all of them change.
+const renewed = 30 * 24 * time.Hour
+
+// Trim deletes the copies in to of pictures that are no longer in the
+// folder from, once they went before the oldest snapshot was taken: none
+// names them. A copy's age says when it was last seen to be needed. It
+// returns how many it deleted.
+func Trim(to, from string, oldest, now time.Time) (int, error) {
+	files, err := kept(to)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := os.Stat(from); err != nil {
+		return 0, nil // more likely lost than emptied
+	}
+	n := 0
+	for _, f := range files {
+		file := filepath.Join(to, f.Name())
+		fi, err := f.Info()
+		if err != nil {
+			return n, err
+		}
+		_, err = os.Stat(filepath.Join(from, f.Name()))
+		switch {
+		case err == nil && now.Sub(fi.ModTime()) > renewed:
+			err = os.Chtimes(file, time.Time{}, now)
+		case errors.Is(err, fs.ErrNotExist) && fi.ModTime().Add(renewed).Before(oldest):
+			err = os.Remove(file)
+			n++
+		case errors.Is(err, fs.ErrNotExist):
+			err = nil
+		}
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
 // Uncopied is how many of the pictures in the folder from were there

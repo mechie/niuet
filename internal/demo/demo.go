@@ -45,8 +45,15 @@ func Seed(ctx context.Context, h *house.House, files *photos.Files, login string
 	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(time.Hour); return at }}
 	sd := &seeder{at: &at, ctx: ctx, h: past, files: files, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past}, notes: &notes.Store{House: past}, now: now}
 	sd.run(login)
+	if sd.err == nil {
+		_, sd.err = h.Forget(ctx, now.AddDate(0, 0, -UndoDays))
+	}
 	return sd.err
 }
+
+// UndoDays is for how many days what's done in the demo house can be
+// undone: fewer than it's been lived in, so that its history shows both.
+const UndoDays = 35
 
 // seeder keeps the first error and skips every call after it, so run
 // reads as a list of what gets added.

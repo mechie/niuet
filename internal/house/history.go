@@ -21,17 +21,20 @@ type Action struct {
 	At       time.Time
 	Undoes   int64 // the action this one undid
 	UndoneBy int64 // the undo in force; 0: not undone
+	// Forgotten is whether what it changed is no longer kept (Forget).
+	Forgotten bool
 }
 
 const actionQuery = `SELECT a.id, coalesce(a.user_id, 0), coalesce(a.grant_id, 0), coalesce(u.display_name, ''), coalesce(c.name, g.name, ''),
-		a.kind, a.subject, a.at, coalesce(a.undoes, 0), coalesce(a.undone_by, 0)
+		a.kind, a.subject, a.at, coalesce(a.undoes, 0), coalesce(a.undone_by, 0),
+		NOT EXISTS (SELECT 1 FROM change_log WHERE action_id = a.id)
 	FROM actions a LEFT JOIN users u ON u.id = a.user_id
 		LEFT JOIN oauth_grants g ON g.id = a.grant_id LEFT JOIN oauth_clients c ON c.id = g.client_id `
 
 func scanAction(row interface{ Scan(...any) error }) (Action, error) {
 	var a Action
 	var at string
-	err := row.Scan(&a.ID, &a.By.User, &a.By.Grant, &a.Who, &a.Through, &a.Kind, &a.Subject, &at, &a.Undoes, &a.UndoneBy)
+	err := row.Scan(&a.ID, &a.By.User, &a.By.Grant, &a.Who, &a.Through, &a.Kind, &a.Subject, &at, &a.Undoes, &a.UndoneBy, &a.Forgotten)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}

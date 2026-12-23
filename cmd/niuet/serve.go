@@ -57,7 +57,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	app, err := web.New(web.Config{
 		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections.All(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
-		Health: healthChecks(cfg, log).Failing,
+		UndoDays: cfg.UndoDays, Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
 		return err

@@ -106,7 +106,13 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   touches files that aren't named like snapshots.
 - Photos are files in the data folder's `photos/`. With each nightly
   snapshot, and with `niuet snapshot`, the new ones are copied to
-  `photos/` in the backup folder. Nothing is ever deleted there.
+  `photos/` in the backup folder. A copy is deleted once its photo is gone
+  from the app and from every snapshot kept.
+
+What's deleted in the app can be undone for 180 days, or as many as
+`NIUET_UNDO_DAYS` says (0: always). After that it's gone from the database,
+photos included, and from the backups as the snapshots that had it go: a
+year later, with those of the last 12 months.
 
 ### Restoring
 

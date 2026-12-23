@@ -90,7 +90,7 @@ func shelves() web.Section {
 			})
 			mux.HandleFunc("GET /fail/{how}", func(w http.ResponseWriter, r *http.Request) {
 				a.Fail(w, r, map[string]error{
-					"gone": house.ErrNotFound, "changed": house.ErrChanged, "undone": house.ErrUndone, "broken": errors.New("secret cause"),
+					"gone": house.ErrNotFound, "changed": house.ErrChanged, "undone": house.ErrUndone, "forgotten": house.ErrForgotten, "broken": errors.New("secret cause"),
 					"refused": &house.ValidationError{Msg: "store.taken", Args: []any{"Oils"}},
 				}[r.PathValue("how")])
 			})
@@ -348,6 +348,7 @@ func TestFail(t *testing.T) {
 	c := newShelves(t)
 	c.Get("/fail/gone").OK(404).Has("There&#39;s nothing here")
 	c.Get("/fail/changed").OK(409).Has("Something has changed since", `href="/"`)
+	c.Get("/fail/forgotten").OK(409).Has("That was too long ago to undo.")
 	c.Get("/fail/undone").OK(409).Has(`<h1 class="lead">That was already undone.</h1>`)
 	c.Get("/fail/refused").OK(422).Has("Oils is taken")
 	c.Get("/fail/broken").OK(500).Has("Something broke", `href="/fail/broken"`, "/static/art/error.svg").Lacks("secret")
@@ -455,11 +456,30 @@ func TestHistoryUndone(t *testing.T) {
 	t.Parallel()
 	c := newShelves(t)
 	c.Post("/shelves", url.Values{"name": {"Spices"}})
+	c.Get("/history") // with the toast, whose Undo is another
 	c.Get("/history").Has(`action="/history/1/undo"`).Lacks(`class="undone"`)
 	c.Post("/history/1/undo", nil)
 	c.Get("/history").Has(`class="undone"`, `action="/history/2/undo"`).Lacks(`action="/history/1/undo"`)
 	for _, id := range []string{"0", "-1", "x", "99999999999999999999"} {
 		c.Post("/history/"+id+"/undo", nil).OK(404)
+	}
+}
+
+// An action too old to undo is in the history all the same, which says for
+// how long one can be undone.
+func TestHistoryForgotten(t *testing.T) {
+	t.Parallel()
+	for days, text := range map[int]string{0: "", 1: "can be undone for a day.", 180: "can be undone for 180 days."} {
+		c := webtest.NewWith(t, func(c *web.Config) { c.UndoDays = days })
+		c.Get("/history").Lacks("can be undone")
+		tx := `INSERT INTO actions (user_id, kind, subject, at) VALUES (1, 'recipe.add', 'Stew', '2026-01-01T00:00:00Z')`
+		if _, err := c.House.DB.Exec(tx); err != nil {
+			t.Fatal(err)
+		}
+		page := c.Get("/history").Has("Stew", text).Lacks("/undo\"", "Undone")
+		if text == "" {
+			page.Lacks("can be undone")
+		}
 	}
 }
 

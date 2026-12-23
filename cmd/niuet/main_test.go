@@ -57,7 +57,7 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := (config{DataDir: "/data", BackupDir: "/backups", Addr: "127.0.0.1:8080", SnapshotHour: 3, SnapshotMin: 30, LogLevel: slog.LevelInfo,
-		HealthBackupAge: 36 * time.Hour, HealthMinFree: 256 << 20}); !reflect.DeepEqual(c, want) {
+		UndoDays: 180, HealthBackupAge: 36 * time.Hour, HealthMinFree: 256 << 20}); !reflect.DeepEqual(c, want) {
 		t.Errorf("defaults: %+v", c)
 	}
 	env["NIUET_LOG_LEVEL"] = " debug "
@@ -70,6 +70,7 @@ func TestLoadConfig(t *testing.T) {
 	}
 	for key, values := range map[string]map[string]bool{
 		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
+		"NIUET_UNDO_DAYS":           {"0": true, "1": true, "36500": true, "36501": false, "-1": false, "x": false},
 		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
 		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
 		"NIUET_ADDR":                {"[::1]:80": true, "8080": false},
@@ -786,6 +787,39 @@ func TestChoresConnections(t *testing.T) {
 
 // The app as the container runs it: on a socket, asked by a proxy, then
 // told to stop.
+// The chores forget what can no longer be undone, unless it's for ever.
+func TestChoresForget(t *testing.T) {
+	for days, want := range map[int]int{0: 2, 180: 1} {
+		d := dbtest.Migrated(t)
+		h := &house.House{DB: d}
+		if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, ago := range []int{179, 181} {
+			h.Now = func() time.Time { return time.Now().AddDate(0, 0, -ago) }
+			if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+				_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, ago)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		app, err := web.New(web.Config{House: h, Photos: &photos.Files{Dir: t.TempDir()}, Sections: sections.All(), UndoDays: days, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// It does them once and then waits for a day, or for this to end.
+		logs := &bytes.Buffer{}
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+		stop()
+		var left int
+		if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != want || strings.Contains(logs.String(), "actions=1") != (want == 1) {
+			t.Errorf("%d days: %d left (%v), want %d: %s", days, left, err, want, logs)
+		}
+	}
+}
+
 func TestServe(t *testing.T) {
 	dataDir, backupDir := testEnv(t)
 	dataDir, backupDir = filepath.Join(dataDir, "new"), filepath.Join(backupDir, "new") // which it makes

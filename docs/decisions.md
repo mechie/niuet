@@ -193,6 +193,9 @@ can forget to take part: a write to its tables outside an action fails.
   anyone's.
 - **Rows are really deleted**, and the log brings them back. Rejected:
   Butaca's `deleted_at` on every table, which every query must remember.
+- **Undo ends after 180 days** (`NIUET_UNDO_DAYS`; 0: never), so that what
+  was thrown away doesn't pile up: the log forgets which rows older actions
+  wrote. The history still says what was done, without the button.
 - **Foreign keys never cascade between audited tables**: undoing "added a
   recipe" must fail, not delete the notes others left on it.
 - Personal settings aren't actions: nobody wants them in the shared
@@ -308,9 +311,10 @@ drawing.
 - **Files beside the database**, not in it: every nightly snapshot would
   hold them all again. A file never changes, so a backup only copies the
   new ones, and browsers keep them.
-- **A photo something had is never deleted.** Removing one can be undone at
-  any time, like everything else, and it takes less than a megabyte. Files
-  no change ever named (shared to the app and left there) go after a day.
+- **A photo goes when no undo can bring it back**: when neither a row nor
+  the log names it. Files no change ever named (shared to the app and left
+  there) go after a day. The backup folder's copy goes a month after the
+  last snapshot that can name it.
 - **Shared from the gallery, the app asks what it's of**, the latest cooks
   first. Only Android offers an installed web app for that; on an iPhone the
   way is the button on the recipe.

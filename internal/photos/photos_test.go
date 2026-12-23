@@ -534,6 +534,49 @@ func TestExpire(t *testing.T) {
 	}
 }
 
+// A copy goes once no snapshot can name it: some time after its picture
+// did. While that's there, the copy is made new again now and then.
+func TestTrim(t *testing.T) {
+	t.Parallel()
+	from, to := t.TempDir(), t.TempDir()
+	const there, gone, lately = "abcdefghijklmnopqrstuvwxya.jpg", "abcdefghijklmnopqrstuvwxyb.jpg", "abcdefghijklmnopqrstuvwxyc.jpg"
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
+	for name, at := range map[string]time.Time{there: day(-60), gone: day(-60), lately: day(-40), "other.jpg": day(-60)} {
+		file := filepath.Join(to, name)
+		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(from, there), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trim := func(from string, oldest time.Time, deleted int, left ...string) {
+		t.Helper()
+		if n, err := Trim(to, from, oldest, now); n != deleted || err != nil {
+			t.Errorf("deleted %d (%v), want %d", n, err, deleted)
+		}
+		files, _ := os.ReadDir(to)
+		var got []string
+		for _, f := range files {
+			got = append(got, f.Name())
+		}
+		if !slices.Equal(got, left) {
+			t.Errorf("left %v, want %v", got, left)
+		}
+	}
+	trim(filepath.Join(from, "lost"), day(-1), 0, there, gone, lately, "other.jpg")
+	trim(from, day(-30), 0, there, gone, lately, "other.jpg") // gone's last day in use may be that one
+	trim(from, day(-29), 1, there, lately, "other.jpg")
+	if fi, err := os.Stat(filepath.Join(to, there)); err != nil || !fi.ModTime().Equal(now) {
+		t.Errorf("what's in use is from %v (%v)", fi.ModTime(), err)
+	}
+	trim(from, day(-1), 1, there, "other.jpg")
+	if n, err := Trim(filepath.Join(to, "none"), from, now, now); n != 0 || err != nil {
+		t.Errorf("no copies: %d, %v", n, err)
+	}
+}
+
 func TestUncopied(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

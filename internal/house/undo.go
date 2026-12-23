@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ncruces/go-sqlite3"
 
@@ -48,8 +49,9 @@ func undoing(kind string) string {
 // Undo reverses everything the action id wrote, as an action of its own,
 // and returns that one's ID: undoing it brings the change back. It
 // refuses, changing nothing, with ErrChanged when any of the rows has
-// changed since or something now depends on one of them, and with
-// ErrUndone when the action is already undone. An assistant can undo only
+// changed since or something now depends on one of them, with ErrUndone
+// when the action is already undone, and with ErrForgotten once Forget has
+// had it. An assistant can undo only
 // what was done through its own connection: another's is ErrNotFound.
 func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 	return h.Do(ctx, by, undoPrefix, "", func(a *Act) error {
@@ -62,6 +64,9 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		}
 		if old.UndoneBy != 0 {
 			return ErrUndone
+		}
+		if old.Forgotten {
+			return ErrForgotten
 		}
 		a.Kind, a.Subject = undoing(old.Kind), old.Subject
 		changes, err := changesOf(ctx, a.Tx, id)
@@ -92,6 +97,26 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		}
 		return stands(ctx, a, old.Undoes)
 	})
+}
+
+// Forget lets go of what the actions before a time changed, so that what
+// was deleted by then is really gone. That they were done stays in the
+// history. It returns how many can no longer be undone.
+func (h *House) Forget(ctx context.Context, before time.Time) (int, error) {
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	const old = ` FROM change_log WHERE action_id IN (SELECT id FROM actions WHERE at < ?)`
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT action_id)`+old, db.Time(before)).Scan(&n); err != nil || n == 0 {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE`+old, db.Time(before)); err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // stands says what holds down a line of undos once one of them is undone:
