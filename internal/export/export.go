@@ -13,11 +13,14 @@ import (
 	"io"
 	"os"
 	"path"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // A Section writes its data for people to read, a file at a time: a path
@@ -62,10 +65,11 @@ func Write(ctx context.Context, w io.Writer, h *house.House, files *photos.Files
 	if err != nil {
 		return err
 	}
-	if err := data(ctx, f, h.DB, version, now); err != nil {
+	shown, err := data(ctx, f, h.DB, version, now)
+	if err != nil {
 		return err
 	}
-	if err := pictures(create, files); err != nil {
+	if err := pictures(create, files, shown); err != nil {
 		return err
 	}
 	return z.Close()
@@ -73,15 +77,16 @@ func Write(ctx context.Context, w io.Writer, h *house.House, files *photos.Files
 
 // data writes the database, but for what is the server's own: logins,
 // assistants' connections and the log of every row, which snapshots keep.
-func data(ctx context.Context, w io.Writer, d *sql.DB, version string, now time.Time) error {
+// It returns the photos that are in it.
+func data(ctx context.Context, w io.Writer, d *sql.DB, version string, now time.Time) ([]photos.File, error) {
 	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // all of it as it is at one moment
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	head, err := json.Marshal(map[string]string{"app": "niuet", "version": version, "exported": db.Time(now)})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	out := &printer{w: w}
 	out.print(string(head[:len(head)-1]))
@@ -98,19 +103,20 @@ func data(ctx context.Context, w io.Writer, d *sql.DB, version string, now time.
 		}
 		cols, err := db.Columns(ctx, tx, t)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		out.print(fmt.Sprintf("\n%q: ", t))
 		out.rows(ctx, tx, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t ORDER BY id`)
 	}
 	out.print("}}\n")
-	return out.err
+	return out.shown, out.err
 }
 
 // printer keeps the first error and writes nothing after it.
 type printer struct {
-	w   io.Writer
-	err error
+	w     io.Writer
+	err   error
+	shown []photos.File // in the rows
 }
 
 func (p *printer) print(s string) {
@@ -138,6 +144,7 @@ func (p *printer) rows(ctx context.Context, q db.Querier, query string) {
 			return
 		}
 		p.print(sep + row)
+		p.shown = append(p.shown, photos.Named(row)...)
 		sep = ",\n"
 	}
 	if sep == "[\n" {
@@ -149,26 +156,52 @@ func (p *printer) rows(ctx context.Context, q db.Querier, query string) {
 	}
 }
 
-func pictures(create func(string, uint16) (io.Writer, error), files *photos.Files) error {
-	all, err := files.All()
-	if err != nil {
-		return err
-	}
-	for _, name := range all {
-		in, err := files.Open(name)
-		if errors.Is(err, os.ErrNotExist) { // gone in the meantime
+// pictures writes the files of the photos shown. Those taken away are left
+// out, though the folder has them for an undo.
+func pictures(create func(string, uint16) (io.Writer, error), files *photos.Files, shown []photos.File) error {
+	written := map[string]bool{}
+	for _, f := range shown {
+		if written[f.Name] {
 			continue
 		}
-		if err != nil {
-			return err
-		}
-		out, err := create(path.Join("photos", name), zip.Store) // a JPEG gets no smaller
-		if err == nil {
-			_, err = io.Copy(out, in)
-		}
-		if err := errors.Join(err, in.Close()); err != nil {
-			return err
+		written[f.Name] = true
+		for _, name := range f.Files() {
+			if err := picture(create, files, name); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func picture(create func(string, uint16) (io.Writer, error), files *photos.Files, name string) error {
+	in, err := files.Open(name)
+	if errors.Is(err, os.ErrNotExist) { // the rest is worth having without it
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	out, err := create(path.Join("photos", name), zip.Store) // a JPEG gets no smaller
+	if err == nil {
+		_, err = io.Copy(out, in)
+	}
+	return errors.Join(err, in.Close())
+}
+
+// longestName is the most bytes a file's name has of a title: folders take
+// 255 at most, with the number and what's added to a second copy.
+const longestName = 100
+
+// FileName names the file of something with a number and a title, without
+// its extension.
+func FileName(id int64, title string) string {
+	slug := "-" + strings.Join(words.Of(title), "-")
+	for i := range slug {
+		if i > longestName {
+			slug = slug[:i]
+			break
+		}
+	}
+	return strconv.FormatInt(id, 10) + strings.TrimRight(slug, "-")
 }

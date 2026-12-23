@@ -358,12 +358,17 @@ func TestExportCmd(t *testing.T) {
 	if code, _, _ := runCmd(t, "export", "-o", name); code != 1 {
 		t.Errorf("wrote over a file: %d", code)
 	}
-	if err := os.WriteFile(filepath.Join(dataDir, "photos"), nil, 0o600); err != nil {
+	d, err := db.Open(t.Context(), filepath.Join(dataDir, "niuet.db"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := d.Exec(`DROP TABLE lists_items`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
 	broken := filepath.Join(t.TempDir(), "broken.zip")
 	if code, _, _ := runCmd(t, "export", "-o", broken); code != 1 {
-		t.Errorf("exported without the photos: %d", code)
+		t.Errorf("exported without a table: %d", code)
 	}
 	if _, err := os.Stat(broken); err == nil {
 		t.Error("it left half a file")

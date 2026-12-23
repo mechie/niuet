@@ -129,8 +129,8 @@ happy with the restore.
 
 Settings, Export downloads a zip that needs no app to read: recipes with
 every version and cook, the kitchen, lists and notes as Markdown, the
-photos, and all of it as JSON. The same from the server, with the app
-running:
+photos, and all of it as JSON. Photos that were taken away aren't in it.
+The same from the server, with the app running:
 
 ```
 docker compose exec -T niuet niuet export > niuet.zip

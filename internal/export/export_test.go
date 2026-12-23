@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +71,9 @@ func TestWrite(t *testing.T) {
 	if err := demo.Seed(t.Context(), h, files, "alex@example.com", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(files.Dir, "stray.txt"), []byte("x"), 0o600); err != nil {
+	// One that was taken away stays for an undo, and out of the export.
+	taken := filepath.Join(files.Dir, "abcdefghijklmnopqrstuvwxyz.jpg")
+	if err := os.WriteFile(taken, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got := write(t, h, files)
@@ -115,9 +116,12 @@ func TestWrite(t *testing.T) {
 			t.Errorf("no %s", name)
 		}
 	}
-	kept, err := files.All()
-	if err != nil || len(kept) == 0 || slices.Contains(kept, "stray.txt") {
-		t.Errorf("%v, %v", kept, err)
+	var kept []string
+	for _, p := range all.Tables["cooking_photos"] {
+		kept = append(kept, photos.File{Name: p["file"].(string)}.Files()...)
+	}
+	if len(kept) == 0 {
+		t.Error("the demo has no photos")
 	}
 	inZip := 0
 	for name := range got {
@@ -195,6 +199,21 @@ func TestWriteFails(t *testing.T) {
 	}
 	if err := export.Write(t.Context(), io.Discard, h, files, nil, "v9"); err == nil {
 		t.Error("a row JSON can't hold was lost")
+	}
+}
+
+func TestFileName(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]string{
+		"Crème brûlée!":           "7-creme-brulee",
+		"🍋":                       "7",
+		strings.Repeat("a", 251):  "7-" + strings.Repeat("a", 100),
+		strings.Repeat("ab ", 99): "7" + strings.Repeat("-ab", 33) + "-a",
+		strings.Repeat("я", 99):   "7-" + strings.Repeat("я", 50),
+	} {
+		if got := export.FileName(7, title); got != want {
+			t.Errorf("%.20s: %s, want %s", title, got, want)
+		}
 	}
 }
 
