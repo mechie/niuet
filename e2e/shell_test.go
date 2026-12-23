@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -164,7 +165,39 @@ func TestReopen(t *testing.T) {
 		s.eventually("the list", s.shows(`body[data-at="/lists"]`))
 		s.wantText("h1", "Hardware store")
 	})
+	// Nowhere to go without signal but where it was left before.
+	s.open("/notes/2")
+	s.offline(func() {
+		s.open("/")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+		time.Sleep(300 * time.Millisecond) // it would have gone by now
+		if at := s.path(); at != "/" {
+			t.Errorf("went to %s, which isn't kept", at)
+		}
+	})
+	s.open("/")
+	s.wantText("h1", "Weekend trip")
 	step(s, "forget the page, not the tab", chromedp.Evaluate[string](`document.cookie = "at=; Path=/; Max-Age=0"`))
 	s.open("/")
-	s.eventually("the lists", s.shows(`body[data-at="/lists"]`))
+	s.eventually("the notes", s.shows(`body[data-at="/notes"]`))
+}
+
+// What's searched for is part of where it was left, and a page that's gone
+// is tried once.
+func TestReopenSwapped(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking")
+	step(s, "search", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "chili"))
+	s.eventually("the search in the address", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`location.search.includes("chili") && document.cookie.includes("chili")`))
+		return err == nil && ok
+	})
+
+	step(s, "be on one that's gone", chromedp.Evaluate[string](`document.cookie = "at=%2Fnotes%2F999; Path=/"`))
+	s.expectError(s.base + "/notes/999")
+	step(s, "open it", chromedp.Navigate(s.base+"/notes/999"))
+	s.eventually("it's forgotten", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`!document.cookie.includes("999")`))
+		return err == nil && ok
+	})
 }

@@ -49,7 +49,7 @@
 
 {{/* A page, or a list, with nothing in it: its picture, one sentence and
 the way on. Art is a file in static/art. */}}
-{{define "empty"}}<div class="empty" data-hook="empty">
+{{define "empty"}}<div class="empty" data-hook="empty" data-art="{{.Art}}">
   <img src="/static/art/{{.Art}}.svg" alt="" width="240" height="200">
   {{if .Head}}<h1>{{.Text}}</h1>{{else}}<p class="says">{{.Text}}</p>{{end}}
   {{if .Action}}<a class="button" href="{{.URL}}">{{.Action}}</a>{{end}}
