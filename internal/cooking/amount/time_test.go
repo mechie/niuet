@@ -31,6 +31,8 @@ func TestTimes(t *testing.T) {
 		"Microwave for 1 min 30 s":                       "[90]",
 		"An hour and 5 minutes, then 5 minutes":          "[3900 300]",
 		"1 h 5 min 10 s, 20 s":                           "[3910 20]",
+		"2 hours and a half and 5 minutes":               "[9300]",
+		"1 hour, 60 minutes, 2 hours, half an hour":      "[3600 7200 1800]",
 		"1 hour, then 5 minutes":                         "[3600 300]",
 		"5 s and a half":                                 "[5]",
 		"":                                               "[]",
