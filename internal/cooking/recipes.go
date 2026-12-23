@@ -82,7 +82,7 @@ func like(ctx context.Context, q querier, d Details) ([]Named, error) {
 	}, `SELECT id, title, source FROM cooking_recipes ORDER BY id`)
 	var out []Named
 	for _, r := range all {
-		if words.Fold(r.Title) == words.Fold(d.Title) || link(d.Source) != "" && link(r.source) == link(d.Source) {
+		if words.Key(r.Title) == words.Key(d.Title) || link(d.Source) != "" && link(r.source) == link(d.Source) {
 			out = append(out, r.Named)
 		}
 	}
@@ -162,17 +162,24 @@ func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, r
 }
 
 // Restore makes an earlier version the current one again, as a new copy
-// of it.
+// of it. One it's the same as already changes nothing.
 func (s *Store) Restore(ctx context.Context, by house.By, recipe int64, version int) (Saved, error) {
 	out := Saved{Recipe: recipe}
 	var err error
 	out.Action, err = s.House.Do(ctx, by, "recipe.restore", "", func(a *house.Act) error {
+		if version < 1 {
+			return house.ErrNotFound
+		}
 		r, err := load(ctx, a, recipe, version)
 		if err != nil {
 			return err
 		}
+		now, err := load(ctx, a, recipe, 0)
+		if err != nil {
+			return err
+		}
 		a.Subject, out.Version = r.Title, r.Current
-		if version == r.Current {
+		if reflect.DeepEqual(r.Version.Content, now.Version.Content) {
 			return nil
 		}
 		if out.Version, err = a.Next(ctx, "cooking_revisions", "recipe_id", recipe); err != nil {

@@ -15,6 +15,17 @@ func TestOf(t *testing.T) {
 	}
 }
 
+func TestKey(t *testing.T) {
+	for _, tc := range []struct{ a, b string }{{"Crème", "CREME"}, {"white-miso", "White miso"}, {"🍋", "🍋"}, {"★ A", "a"}} {
+		if Key(tc.a) != Key(tc.b) || Key(tc.a) == "" {
+			t.Errorf("%q: %q, %q: %q", tc.a, Key(tc.a), tc.b, Key(tc.b))
+		}
+	}
+	if Key("🍋") == Key("🍊") {
+		t.Error("two names without words are the same")
+	}
+}
+
 func TestMatch(t *testing.T) {
 	for _, tc := range []struct {
 		query, text  string
@@ -33,6 +44,13 @@ func TestMatch(t *testing.T) {
 		{"pastanaga", "pastanagues", true, true},
 		{"mongetes", "mongeta", true, true},
 		{"truques", "truca", true, true},
+		{"ou", "4 ous", true, true},
+		{"taronja", "Taronges", true, true},
+		{"carbassons", "1 carbassó", true, true},
+		{"llimo", "llimons", true, true},
+		{"peix", "peixos", true, true},
+		{"pa", "pans", true, true},
+		{"leaf", "bay leaves", true, true},
 		{"miss", "Miso", false, false},
 		{"mi", "Miso", true, false},
 		{"gas", "Garlic", false, false},

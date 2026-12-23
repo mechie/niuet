@@ -23,11 +23,14 @@ var temperature = regexp.MustCompile(`([-−–]?[\d.,]*\d)(?: ?[-–] ?([-−]?
 // degree is a temperature's number: its sign, whole part and decimals.
 var degree = regexp.MustCompile(`^([-−–]?)(\d{2,3})(?:[.,](\d{1,2}))?$`)
 
+// both is what's between a temperature and the same one in the other scale.
+var both = regexp.MustCompile(`^(?: ?[(/=,] ?| or | o )$`)
+
 // Temperatures splits text at the temperatures in it. Joining the Texts
-// gives text back.
+// gives text back. One given in both scales is plain.
 func Temperatures(text string) []Part {
 	var out []Part
-	at := 0
+	at, last, was := 0, -1, "" // last is the latest temperature, in the scale was
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -67,11 +70,16 @@ func Temperatures(text string) []Part {
 				other += "–" + h
 			}
 		}
-		plain(start)
+		if last >= 0 && scale != was && both.MatchString(text[at:start]) {
+			out[last].Other, last = "", -1
+			continue
+		}
 		to := " °C"
 		if scale == "C" {
 			to = " °F"
 		}
+		plain(start)
+		last, was = len(out), scale
 		out = append(out, Part{Text: text[start:m[1]], Other: other + to})
 		at = m[1]
 	}

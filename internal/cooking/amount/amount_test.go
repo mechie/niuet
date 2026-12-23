@@ -116,6 +116,19 @@ func TestCut(t *testing.T) {
 		"7up":                     {"", "", "7up"},
 		"4 cloves garlic, minced": {"4 cloves", "clove", "garlic, minced"},
 		"":                        {"", "", ""},
+		// Reading the first piece would leave the rest as it was when the
+		// amount is scaled.
+		"1 cup + 2 tbsp flour":       {"", "", "1 cup + 2 tbsp flour"},
+		"1 cup plus 2 tbsp flour":    {"", "", "1 cup plus 2 tbsp flour"},
+		"1 kg-2 kg beef":             {"", "", "1 kg-2 kg beef"},
+		"1 kg - 2 kg beef":           {"", "", "1 kg - 2 kg beef"},
+		"2 cups/480 ml milk":         {"", "", "2 cups/480 ml milk"},
+		"2 T-bone steaks":            {"", "", "2 T-bone steaks"},
+		"a T-bone steak":             {"", "", "a T-bone steak"},
+		"un quart de litre de llet":  {"", "", "un quart de litre de llet"},
+		"2 quarts of milk":           {"2 quarts", "quart", "milk"},
+		"2 cups, packed, of spinach": {"2 cups", "cup", ", packed, of spinach"},
+		"1 cup plus-size olives":     {"1 cup", "cup", "plus-size olives"},
 	} {
 		a, rest := Cut(line)
 		if got := [3]string{a.Text, a.Unit, rest}; got != want || (a.Text == "") != (a.Low == 0) {
@@ -315,6 +328,11 @@ func TestTemperatures(t *testing.T) {
 		"63 °C":                              "[63 °C|145 °F]",
 		"350–355 °F":                         "[350–355 °F|180 °C]",
 		"30 C":                               "30 C",
+		"At 180 °C (350 °F), covered":        "At 180 °C (350 °F), covered",
+		"180°C/350°F, then 200 °C":           "180°C/350°F, then [200 °C|400 °F]",
+		"180 °C or 350 °F":                   "180 °C or 350 °F",
+		"180 °C (200 °C without a fan)":      "[180 °C|350 °F] ([200 °C|400 °F] without a fan)",
+		"180 °C, then until 160 °F":          "[180 °C|350 °F], then until [160 °F|71 °C]",
 		"100.25 °C":                          "[100.25 °C|212 °F]",
 		"54,5 °C":                            "[54,5 °C|130 °F]",
 		"98.6F":                              "98.6F",

@@ -34,6 +34,15 @@ func Of(texts ...string) []string {
 // for accents, capitals and punctuation.
 func Fold(s string) string { return strings.Join(Of(s), " ") }
 
+// Key is what two names that count as one share: their words, or for one
+// without any ("🍋") the name itself in lower case.
+func Key(name string) string {
+	if k := Fold(name); k != "" {
+		return k
+	}
+	return strings.ToLower(name)
+}
+
 // Typed reports whether every word of query names one of in or starts it,
 // as while someone is still typing.
 func Typed(query string, in []string) bool {
@@ -67,12 +76,16 @@ var endings = []struct{ plural, singular string }{
 	{"es", "a"},    // cebes
 	{"gues", "ga"}, // pastanagues
 	{"ques", "ca"}, // mosques
+	{"ges", "ja"},  // taronges, typos:ignore-line
+	{"ns", ""},     // llimons
+	{"os", ""},     // peixos
+	{"ves", "f"},   // leaves
 }
 
 // singulars is w and what it may be the plural of.
 func singulars(w string) []string {
 	out := []string{w}
-	if len(w) < 4 || strings.HasSuffix(w, "ss") {
+	if len(w) < 4 && w != "ous" || strings.HasSuffix(w, "ss") {
 		return out
 	}
 	for _, e := range endings {

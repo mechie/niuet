@@ -44,10 +44,16 @@ func Cut(line string) (a Amount, rest string) {
 	if a.Low == 0 {
 		return Amount{}, line
 	}
+	if moreRE.MatchString(rest) {
+		return Amount{}, line
+	}
 	a.Text = strings.TrimSpace(strings.TrimSuffix(line, rest))
 	if a.Unit != "" {
 		for _, of := range []string{"of ", "de ", "d'", "d’"} {
 			if r, ok := strings.CutPrefix(rest, of); ok {
+				if u, _ := cutUnit(r); a.Unit == "quart" && u != "" {
+					return Amount{}, line // "un quart de litre": a fourth
+				}
 				return a, r
 			}
 		}
@@ -64,7 +70,9 @@ var (
 	numberRE = regexp.MustCompile(`^` + number)
 	rangeRE  = regexp.MustCompile(`^(?: ?[-–—] ?| (?:to|or|a|o) )` + number)
 	unitRE   = regexp.MustCompile(`^ ?((?:fl\.? ?)?[\pL·]+)\.?`)
-	oneRE    = regexp.MustCompile(`^(?i:an?|una?) `)
+	// moreRE is an amount that goes on after what was read of it.
+	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—] ?)` + number + `)`)
+	oneRE  = regexp.MustCompile(`^(?i:an?|una?) `)
 )
 
 var vulgar = map[string]float64{
@@ -77,7 +85,7 @@ var vulgar = map[string]float64{
 func cut(s string) (Amount, string) {
 	if m := oneRE.FindString(s); m != "" {
 		// "a pinch", but not "a chicken".
-		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" {
+		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" && ends(rest) {
 			return Amount{Low: 1, Unit: unit}, strings.TrimSpace(rest)
 		}
 		return Amount{}, s
@@ -92,6 +100,9 @@ func cut(s string) (Amount, string) {
 		rest = rest[len(second[0]):]
 	}
 	unit, after := cutUnit(rest)
+	if unit != "" && !ends(after) { // "1 kg-2 kg", "2 cups/480 ml", "2 T-bones"
+		return Amount{}, s
+	}
 	a := Amount{Low: value(first, unit), Unit: unit}
 	if second != nil {
 		a.High = value(second, unit)
@@ -104,6 +115,11 @@ func cut(s string) (Amount, string) {
 		return Amount{}, s
 	}
 	return a, strings.TrimSpace(after)
+}
+
+// ends reports whether a unit ends where rest starts.
+func ends(rest string) bool {
+	return rest == "" || strings.ContainsRune(" ,;:()", rune(rest[0]))
 }
 
 // value is the number a match of number holds; 0 for one that isn't.

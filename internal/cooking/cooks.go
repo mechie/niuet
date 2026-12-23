@@ -21,9 +21,11 @@ type CookLog struct {
 }
 
 func (l CookLog) clean() (CookLog, error) {
-	if _, err := fuzzy.Parse(string(l.On)); err != nil {
+	on, err := fuzzy.Parse(string(l.On))
+	if err != nil {
 		return l, invalid("on", "cooking.error.date")
 	}
+	l.On = on
 	l.Changes, l.Notes = text(l.Changes), text(l.Notes)
 	for i, r := range l.Ratings {
 		if r.Score < 1 || r.Score > 10 || slices.ContainsFunc(l.Ratings[:i], func(o Rating) bool { return o.User == r.User }) {
