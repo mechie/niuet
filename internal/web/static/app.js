@@ -236,6 +236,7 @@
     form.addEventListener("submit", function (ev) {
       if (preview) {
         clearTimeout(timer);
+        if (asking) asking.abort(); // or its failing would stop the save
         return;
       }
       ev.preventDefault();

@@ -93,11 +93,7 @@ func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLo
 			return err
 		}
 		if r.Status == Queued {
-			status := ToRetry
-			if average(l.Ratings) >= 8 {
-				status = Keeper
-			}
-			if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, status, recipe); err != nil {
+			if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, earned(l.Ratings), recipe); err != nil {
 				return err
 			}
 		}
@@ -138,6 +134,14 @@ func cmpErr(err, otherwise error) error {
 		return err
 	}
 	return otherwise
+}
+
+// earned is what a cook rated so makes of a recipe.
+func earned(rs []Rating) Status {
+	if average(rs) >= 8 {
+		return Keeper
+	}
+	return ToRetry
 }
 
 // average is the mean score, or 0 with none.

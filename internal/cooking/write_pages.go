@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,7 +30,8 @@ func (s *pages) writeRoutes(mux web.Router) {
 // writePage is the form a recipe is written in.
 type writePage struct {
 	URL      string
-	Base     int // the version it changes; 0: a new recipe
+	Base     int    // the version it changes; 0: a new recipe
+	Was      string // the details the form started from, for writeSave
 	Recipe   written
 	Reason   string
 	Statuses []Status
@@ -70,6 +72,13 @@ func (s *pages) writeForm(w http.ResponseWriter, r *http.Request, rec Recipe, d 
 	s.Render(w, r, status, "cooking/write", page)
 }
 
+// wasOf is what's kept in the form of the details it starts from. The
+// rest of a recipe has versions, which Base is for.
+func wasOf(t written) string {
+	was, _ := json.Marshal(written{Title: t.Title, Source: t.Source, Tags: t.Tags, Status: t.Status}) // it always marshals
+	return string(was)
+}
+
 // writeSent reads the form.
 func writeSent(r *http.Request) written {
 	f := r.PostForm
@@ -105,7 +114,8 @@ func (s *pages) writeOpen(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.writeForm(w, r, rec, writePage{Base: rec.Current, Recipe: write(s.Printer(r), rec)}, nil)
+	t := write(s.Printer(r), rec)
+	s.writeForm(w, r, rec, writePage{Base: rec.Current, Was: wasOf(t), Recipe: t}, nil)
 }
 
 func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
@@ -114,8 +124,12 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	d := writePage{Recipe: writeSent(r), Reason: r.PostForm.Get("reason")}
+	d := writePage{Recipe: writeSent(r), Reason: r.PostForm.Get("reason"), Was: r.PostForm.Get("was")}
 	d.Base, _ = strconv.Atoi(r.PostForm.Get("base"))
+	was := write(s.Printer(r), rec)
+	if json.Unmarshal([]byte(d.Was), &was) != nil {
+		d.Was = wasOf(was)
+	}
 	if d.Base != rec.Current {
 		s.writeForm(w, r, rec, d, house.ErrChanged)
 		return
@@ -126,13 +140,36 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := s.Edit(r.Context(), s.By(r), rec.ID, d.Base, d.Reason, func(det *Details, c *Content) {
-		*det, *c = to.Details, to.Version.Content
+		*c = to.Version.Content
+		// Only what was changed here: someone else may have changed the rest.
+		if d.Recipe.Title != was.Title {
+			det.Title = to.Title
+		}
+		if d.Recipe.Source != was.Source {
+			det.Source = to.Source
+		}
+		if d.Recipe.Tags != was.Tags {
+			det.Tags = to.Tags
+		}
+		if d.Recipe.Status != was.Status {
+			det.Status = to.Status
+		}
 	})
+	if errors.Is(err, house.ErrChanged) { // since it was read above
+		if rec, err = s.Recipe(r.Context(), rec.ID, 0); err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		err = house.ErrChanged
+	}
 	if err != nil {
 		s.writeForm(w, r, rec, d, err)
 		return
 	}
 	s.toast(w, r, saved.Action)
+	if d.Recipe.Title == was.Title {
+		to.Title = rec.Title
+	}
 	web.SeeOther(w, r, Path(rec.ID, to.Title))
 }
 

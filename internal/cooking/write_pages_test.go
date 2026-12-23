@@ -2,6 +2,7 @@ package cooking
 
 import (
 	"fmt"
+	"html"
 	"net/url"
 	"reflect"
 	"testing"
@@ -69,7 +70,7 @@ func TestEditRecipe(t *testing.T) {
 		w := write(printer(t, "en"), r)
 		return url.Values{
 			"title": {w.Title}, "makes": {w.Makes}, "total": {w.Total}, "active": {w.Active}, "ingredients": {w.Ingredients}, "steps": {w.Steps},
-			"tips": {w.Tips}, "source": {w.Source}, "tags": {w.Tags}, "status": {string(w.Status)}, "base": {fmt.Sprint(r.Current)},
+			"tips": {w.Tips}, "source": {w.Source}, "tags": {w.Tags}, "status": {string(w.Status)}, "base": {fmt.Sprint(r.Current)}, "was": {wasOf(w)},
 		}
 	}
 	f := form(was)
@@ -108,6 +109,37 @@ func TestEditRecipe(t *testing.T) {
 	b.Post("/cooking/r/9/edit", f).OK(404)
 }
 
+// Two people with the form open each change what they changed.
+func TestEditRecipeTogether(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Stew", Status: Queued, Source: "Gran", Tags: []Tag{{"meal", "Dinner"}}}, Content{Tips: "Hot."})
+	const at = "/cooking/r/1/edit"
+	first := write(printer(t, "en"), b.recipe(t, id))
+	b.Get(at).OK(200).Has(`name="was" value="` + html.EscapeString(wasOf(first)) + `"`)
+	form := func(change map[string]string) url.Values {
+		f := url.Values{"title": {"Stew"}, "source": {"Gran"}, "tags": {"Dinner"}, "status": {"queued"}, "tips": {"Hot."}, "base": {"1"}, "was": {wasOf(first)}}
+		for k, v := range change {
+			f.Set(k, v)
+		}
+		return f
+	}
+	dish := Dish{"bowl", "soup", "red", []string{"egg"}}
+	if _, err := b.s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Dish = dish }); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []map[string]string{{"title": "Bean stew"}, {"source": "Sam"}, {"tags": "Lunch"}, {"status": "to_retry"}, {"tips": "Cold."}} {
+		b.Post(at, form(change)).To("/cooking/r/1-bean-stew")
+	}
+	r := b.recipe(t, id)
+	if got := fmt.Sprint(r.Title, r.Source, r.Tags, r.Status, r.Version.Tips); got != "Bean stewSam[{other Lunch}]to_retryCold." || !reflect.DeepEqual(r.Dish, dish) {
+		t.Errorf("together they saved %s, %+v", got, r.Dish)
+	}
+	// Without where it started from, or refused, it's still a form.
+	b.Post(at, url.Values{"title": {"Pie"}, "base": {"2"}, "status": {"queued"}, "makes": {"x"}}).OK(422).
+		Has(`name="was" value="` + html.EscapeString(wasOf(write(printer(t, "en"), r))) + `"`)
+}
+
 func TestRecipeMenu(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
@@ -116,7 +148,9 @@ func TestRecipeMenu(t *testing.T) {
 	b.Get(at).OK(200).Has(`name="status" value="archived"`)
 	b.Post(at+"/status", url.Values{"status": {"archived"}}).To("/cooking/r/1")
 	b.Get(at).OK(200).Has("Archived Stew", `name="status" value="queued"`).Lacks(`value="archived"`)
-	b.cook(t, 1, CookLog{})
+	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 3}}})
+	b.Get(at).OK(200).Has(`name="status" value="to_retry"`)
+	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 8}}})
 	b.Get(at).OK(200).Has(`name="status" value="keeper"`)
 	b.Post(at+"/status", url.Values{"status": {"keeper"}}).To("/cooking/r/1")
 	b.Get(at).OK(200).Has("Took Stew out of the archive")

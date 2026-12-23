@@ -134,7 +134,8 @@ func writeIngredient(p *i18n.Printer, g Ingredient) string {
 var bullet = regexp.MustCompile(`^(?:[-–—*•·▢☐] ?)+`)
 
 // readIngredients is writeIngredients back. A line that was's ingredients
-// would have is that ingredient.
+// would have is that ingredient, but for one that also names a group of
+// theirs from outside it: that's where the group starts.
 func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 	var out []Ingredient
 	left := slices.Clone(was)
@@ -145,7 +146,8 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 		}
 		same := func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }
 		i := slices.IndexFunc(left, func(g Ingredient) bool { return g.Section == section && same(g) })
-		if i < 0 {
+		group := func(g Ingredient) bool { return g.Section+":" == l }
+		if i < 0 && !slices.ContainsFunc(was, group) {
 			i = slices.IndexFunc(left, same)
 		}
 		var g Ingredient
@@ -153,7 +155,9 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 			g = left[i]
 			left = slices.Delete(left, i, i+1)
 		} else if name, ok := strings.CutSuffix(l, ":"); ok {
-			section = line(name)
+			if section = line(name); !slices.ContainsFunc(was, group) {
+				section = bullet.ReplaceAllString(section, "")
+			}
 			continue
 		} else {
 			g = readIngredient(p, l)
@@ -164,13 +168,33 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 	return out
 }
 
+// lastParens is where the parentheses that l ends with open, or -1. They
+// may have others inside.
+func lastParens(l string) int {
+	if !strings.HasSuffix(l, ")") {
+		return -1
+	}
+	deep := 0
+	for i := len(l) - 1; i >= 0; i-- {
+		switch l[i] {
+		case ')':
+			deep++
+		case '(':
+			if deep--; deep == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func readIngredient(p *i18n.Printer, l string) Ingredient {
 	var g Ingredient
 	l = bullet.ReplaceAllString(l, "")
 	optional, always, why := p.T("cooking.optional"), p.T("cooking.fixed_no_why"), p.T("cooking.fixed", "")
 	for {
-		open := strings.LastIndex(l, "(")
-		if open < 0 || !strings.HasSuffix(l, ")") {
+		open := lastParens(l)
+		if open < 0 {
 			break
 		}
 		said := l[open+1 : len(l)-1]
