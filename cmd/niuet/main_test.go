@@ -407,6 +407,7 @@ func TestImportCmd(t *testing.T) {
 	is(1, "", "recipe 1 (Beans): Pick one of the options. (status)", file)
 	write(`{"kitchen": {}}`)
 	is(0, "nothing to change: it was already so\n", "", file)
+	is(0, "nothing to change: it was already so\n", "", "-check", file)
 
 	write(`{"recipes": [{"title": "Peas", "versions": [{}]}]}`)
 	var stderr strings.Builder

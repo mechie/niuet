@@ -198,10 +198,10 @@ history undoes the import in one step.
 	}
 	said := did.Text()
 	switch {
+	case !did.Changes():
+		said += "nothing to change: it was already so\n"
 	case *check:
 		said += "nothing was changed: without -check it will be\n"
-	case did.Action == 0:
-		said += "nothing to change: it was already so\n"
 	}
 	if _, err = io.WriteString(stdout, said); err != nil && did.Action != 0 {
 		err = fmt.Errorf("it was imported, but what it did couldn't be written: %w", err)
