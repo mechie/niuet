@@ -45,10 +45,8 @@ func (s *pages) steps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Step = min(max(step, 1), d.Of)
-	at, keep := d.URL+"/steps", url.Values{"step": {strconv.Itoa(d.Step)}}
-	if version > 0 {
-		keep.Set("version", strconv.Itoa(version))
-	}
+	// The version stays the one it started with, whatever is saved meanwhile.
+	at, keep := d.URL+"/steps", url.Values{"step": {strconv.Itoa(d.Step)}, "version": {strconv.Itoa(rec.Version.Number)}}
 	want, _ := strconv.Atoi(v.Get("for"))
 	d.scaling = scale(p, rec.Version.Yield, want, at, keep)
 	d.Groups = grouped(p, rec.Version.Ingredients, d.factor)
@@ -69,7 +67,7 @@ func (s *pages) steps(w http.ResponseWriter, r *http.Request) {
 	if d.Step > 1 {
 		d.Prev = to(d.Step - 1)
 	}
-	if d.Next = madeURL(d.URL, version); d.Step < d.Of {
+	if d.Next = madeURL(d.URL, rec.Version.Number); d.Step < d.Of {
 		d.Next = to(d.Step + 1)
 	}
 	s.Render(w, r, http.StatusOK, "cooking/steps", &web.Page{Title: rec.Title, Tab: home, Data: d, Full: true})

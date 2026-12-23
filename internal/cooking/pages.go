@@ -280,7 +280,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	}
 	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Key: rand.Text(), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
-	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
+	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, rec.Version.Number)
 
 	want, _ := strconv.Atoi(v.Get("for"))
 	// Its links stay on the version shown, or a new one's ingredients would

@@ -18,7 +18,7 @@ func TestTimes(t *testing.T) {
 		"A 5-minute rest":                                "[300]",
 		"Leave it an hour, or half an hour":              "[3600 1800]",
 		"an hour and a half; una hora i mitja":           "[5400]",
-		"Mitja hora i un minut":                          "[1800 60]", // typos:ignore-line
+		"Mitja hora i un minut":                          "[1860]", // typos:ignore-line
 		"Take a second pan for a minute":                 "[60]",
 		"Leave it 12 hours":                              "[]",
 		"An hour, then 5 min, 1 h, 60 min, 2 h":          "[3600 300 7200]",
@@ -26,6 +26,13 @@ func TestTimes(t *testing.T) {
 		"2 h, 70 min":                                    "[7200 4200]",
 		"10 min 5 min":                                   "[600 300]",
 		"Add 2 hams, 3 minced shallots, 0 min":           "[]",
+		"Rest 1 hour and a half. 2 hours and a half":     "[5400 9000]",
+		"1 hora i mitja; 5 minutos y medio":              "[5400 330]", // typos:ignore-line
+		"Microwave for 1 min 30 s":                       "[90]",
+		"An hour and 5 minutes, then 5 minutes":          "[3900 300]",
+		"1 h 5 min 10 s, 20 s":                           "[3910 20]",
+		"1 hour, then 5 minutes":                         "[3600 300]",
+		"5 s and a half":                                 "[5]",
 		"":                                               "[]",
 	} {
 		if got := fmt.Sprint(Times(text)); got != want {

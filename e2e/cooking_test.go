@@ -265,17 +265,24 @@ func TestCookingMode(t *testing.T) {
 	s.tapToLoad(`#start .primary`)
 	s.tap(`[data-key=next]`)
 	s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
-	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2" {
+	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2" {
 		t.Errorf("the second step is at %s", got)
 	}
 
-	// A timer goes on over the steps, rings, and goes with a tap.
+	// A timer goes on over the steps and out of them, rings, and goes with
+	// a tap for good.
 	step(s, "shorten", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 2`))
 	s.tap(`[data-timer]`)
 	s.tap(`[data-key=next]`)
 	s.eventually("the third step", s.shows(`.at .past:nth-of-type(3)`))
+	at := s.path()
+	if s.count(`.timer`) != 1 {
+		t.Error("the next step has no timer")
+	}
+	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili"]`)
 	s.eventually("it to ring", s.shows(`.timer.done [role=alert]`))
 	s.tap(`.timer`)
+	s.open(at)
 	if s.count(`.timer`) != 0 {
 		t.Error("the timer is still there")
 	}
@@ -284,7 +291,7 @@ func TestCookingMode(t *testing.T) {
 	s.tap(`.all summary`)
 	s.tap(`.all [data-key=more]`)
 	s.eventually("more of it", func(context.Context) bool {
-		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=8&step=3"
+		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=8&step=3&version=2"
 	})
 	if s.count(`.all[open]`) != 1 {
 		t.Error("the list closed")
