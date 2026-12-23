@@ -142,8 +142,9 @@ var en = map[string]string{
 	"cooking.tags_hint":           "With commas between them",
 	"cooking.status":              "Status",
 	"cooking.reason":              "What changed, and why",
+	"cooking.reason_hint":         "Kept with a new version: when the ingredients, steps, amounts, times or tips change.",
 	"cooking.like":                "This looks like one you already have:",
-	"cooking.newer":               "Someone saved a newer one while you were writing. Look at it before you save yours over it:",
+	"cooking.newer":               "This recipe changed while you were writing. Look at it before you save yours over it:",
 	"cooking.change_dish":         "Change the dish",
 	"cooking.vessel":              "Dish",
 	"cooking.food":                "Food",
@@ -186,6 +187,7 @@ var en = map[string]string{
 	"cooking.remove_note":         "Remove this note",
 
 	"cooking.error.title":      "A recipe needs a title.",
+	"cooking.error.tag":        "A tag can't have a comma in it.",
 	"cooking.error.dish":       "That dish can't be drawn: pick from the words it knows.",
 	"cooking.error.yield":      "How much it makes has to be a number, or a range that goes up.",
 	"cooking.error.time":       "The time has to be in minutes, and the active part no longer than the total.",

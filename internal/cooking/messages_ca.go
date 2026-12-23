@@ -142,8 +142,9 @@ var ca = map[string]string{
 	"cooking.tags_hint":           "Separades amb comes",
 	"cooking.status":              "Estat",
 	"cooking.reason":              "Què ha canviat, i per què",
+	"cooking.reason_hint":         "Es desa amb una versió nova: quan canvien els ingredients, els passos, les quantitats, els temps o els consells.",
 	"cooking.like":                "S'assembla a una que ja tens:",
-	"cooking.newer":               "Algú n'ha desat una de més nova mentre escrivies. Mira-la abans de desar la teva al damunt:",
+	"cooking.newer":               "La recepta ha canviat mentre escrivies. Mira-la abans de desar la teva al damunt:",
 	"cooking.change_dish":         "Canvia el plat",
 	"cooking.vessel":              "Plat",
 	"cooking.food":                "Menjar",
@@ -186,6 +187,7 @@ var ca = map[string]string{
 	"cooking.remove_note":         "Elimina aquesta nota",
 
 	"cooking.error.title":      "La recepta necessita un títol.",
+	"cooking.error.tag":        "Una etiqueta no pot tenir comes.",
 	"cooking.error.dish":       "Aquest plat no es pot dibuixar: tria entre les paraules que coneix.",
 	"cooking.error.yield":      "La quantitat que en surt ha de ser un número, o un interval que vagi pujant.",
 	"cooking.error.time":       "El temps ha de ser en minuts, i la part activa no pot ser més llarga que el total.",

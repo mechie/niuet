@@ -1,8 +1,9 @@
 {{define "content"}}
+{{/* What was typed is only in this page, so its links open beside it. */}}
 {{$d := .Data}}{{$r := .Data.Recipe}}
 <form method="post" action="{{$d.URL}}" class="stack">
-  {{with $d.Like}}<div class="error" role="alert">{{t "cooking.like"}} {{range .}}<a href="{{.URL}}">{{.Label}}</a> {{end}}</div>{{end}}
-  {{with $d.Newer}}<div class="error" role="alert">{{t "cooking.newer"}} <a href="{{.URL}}">{{.Label}}</a></div>{{end}}
+  {{with $d.Like}}<div class="error" role="alert">{{t "cooking.like"}} {{range .}}<a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Label}}</a> {{end}}</div>{{end}}
+  {{with $d.Newer}}<div class="error" role="alert">{{t "cooking.newer"}} <a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Label}}</a></div>{{end}}
   <label class="field">{{t "cooking.title"}}<input type="text" name="title" value="{{$r.Title}}" required autocomplete="off"></label>
   <div class="fields">
     <label class="field">{{t "cooking.makes_how_much"}}<input type="text" name="makes" value="{{$r.Makes}}" placeholder="{{t "cooking.makes_hint"}}" autocomplete="off"></label>
@@ -22,7 +23,7 @@
     </div>
   </fieldset>
   {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}"><input type="hidden" name="was" value="{{$d.Was}}">
-  <label class="field">{{t "cooking.reason"}}<input type="text" name="reason" value="{{$d.Reason}}" autocomplete="off"></label>{{end}}
-  <button class="primary"{{if $d.Like}} name="again" value="1"{{end}}>{{if $d.Like}}{{t "cooking.add_anyway"}}{{else}}{{t "action.save"}}{{end}}</button>
+  <label class="field">{{t "cooking.reason"}}<span class="meta">{{t "cooking.reason_hint"}}</span><input type="text" name="reason" value="{{$d.Reason}}" autocomplete="off"></label>{{end}}
+  <button class="primary"{{if $d.Like}} name="again" value="{{$d.Again}}"{{end}}>{{if $d.Like}}{{t "cooking.add_anyway"}}{{else}}{{t "action.save"}}{{end}}</button>
 </form>
 {{end}}

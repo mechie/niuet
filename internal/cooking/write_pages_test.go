@@ -39,9 +39,17 @@ func TestAddRecipe(t *testing.T) {
 	// Another that looks like it takes a second yes.
 	form.Set("title", "Stew of lentils")
 	form.Set("tips", "<Mine>")
-	b.Post("/cooking/new", form).OK(409).Has("looks like one you already have", `href="/cooking/r/1-lentil-stew">Lentil stew`, "&lt;Mine&gt;", `name="again" value="1"`, "Add it anyway", `value="to_retry" checked`)
+	b.Post("/cooking/new", form).OK(409).Has("looks like one you already have", `href="/cooking/r/1-lentil-stew" target="_blank" rel="noreferrer">Lentil stew`, "&lt;Mine&gt;", `name="again" value="1"`, "Add it anyway", `value="to_retry" checked`)
 	form.Set("again", "1")
-	b.Post("/cooking/new", form).To("/cooking/r/2-stew-of-lentils")
+	// A yes to that one isn't a yes to another.
+	form.Set("title", "Pie")
+	form.Set("ingredients", "1 apple")
+	form.Del("source")
+	b.Post("/cooking/new", form).To("/cooking/r/2-pie")
+	b.Post("/cooking/new", form).OK(409).Has(`>Pie</a>`, `name="again" value="2"`)
+	form.Set("title", "Stew of lentils")
+	form.Set("ingredients", "300 g lentils")
+	b.Post("/cooking/new", form).To("/cooking/r/3-stew-of-lentils")
 
 	for field, bad := range map[string][2]string{
 		"title": {" ", "needs a title"}, "makes": {"some", "How much it makes"}, "total": {"an hour", "in minutes"},
@@ -92,8 +100,10 @@ func TestEditRecipe(t *testing.T) {
 	// Sam started from the first version too.
 	f.Set("tips", "More salt.")
 	f.Set("reason", "Bland")
-	b.As(webtest.Sam).Post(at, f).OK(409).Has("Someone saved a newer one", `href="/cooking/r/1-bean-stew">Version 2`, "More salt.", `value="Bland"`, `name="base" value="2"`)
+	b.As(webtest.Sam).Post(at, f).OK(409).Has("This recipe changed while you were writing", `href="/cooking/r/1-bean-stew" target="_blank" rel="noreferrer">Version 2`, "More salt.", `value="Bland"`, `name="base" value="2"`)
 	f.Set("base", "2")
+	b.As(webtest.Sam).Post(at, f).To("/cooking/r/1-bean-stew")
+	// Sent again, as after a lost answer, it's one save.
 	b.As(webtest.Sam).Post(at, f).To("/cooking/r/1-bean-stew")
 	if now = b.recipe(t, id); now.Current != 3 || now.Version.Tips != "More salt." {
 		t.Errorf("then saved %+v", now)
@@ -151,6 +161,8 @@ func TestRecipeMenu(t *testing.T) {
 	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 3}}})
 	b.Get(at).OK(200).Has(`name="status" value="to_retry"`)
 	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 8}}})
+	b.Get(at).OK(200).Has(`name="status" value="keeper"`)
+	b.cook(t, 1, CookLog{}) // unrated, it says nothing of the recipe
 	b.Get(at).OK(200).Has(`name="status" value="keeper"`)
 	b.Post(at+"/status", url.Values{"status": {"keeper"}}).To("/cooking/r/1")
 	b.Get(at).OK(200).Has("Took Stew out of the archive")

@@ -172,6 +172,41 @@ func TestReadSteps(t *testing.T) {
 	}
 }
 
+// A step with an empty line in it, as an assistant may write, stays one
+// while another changes.
+func TestReadStepsWhole(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		was        []string
+		text, want string
+	}{
+		{[]string{"Soak.\n\nOvernight.", "Boil."}, "Soak.\n\nOvernight.\n\nBoil.\n\nEat.", "Soak.\n\nOvernight.|Boil.|Eat."},
+		{[]string{"Soak.", "Soak.\n\nOvernight.", "Boil."}, "Wash.\n\nSoak.\n\nOvernight.", "Wash.|Soak.\n\nOvernight."},
+		{[]string{"Soak.\n\nOver", "Boil."}, "Soak.\n\nOvernight.", "Soak.|Overnight."},
+		{[]string{"Soak.\nOvernight."}, "Soak.\nAll night.", "Soak.\nAll night."},
+		{[]string{"Soak.\nOvernight.", "Boil."}, "Soak.\nOvernight.", "Soak.\nOvernight."},
+		{[]string{"Soak.", "Boil."}, "Soak.\nEat.", "Soak.|Eat."},
+		{[]string{"Soak.\nOvernight.", "Boil."}, "Fry.\nEat.", "Fry.|Eat."},
+		{[]string{"Soak."}, "", ""},
+	} {
+		if got := strings.Join(readSteps(tt.text, tt.was), "|"); got != tt.want {
+			t.Errorf("%q over %q: %q, want %q", tt.text, tt.was, got, tt.want)
+		}
+	}
+}
+
+// One spelled another way keeps its kind.
+func TestReadTags(t *testing.T) {
+	t.Parallel()
+	r := Recipe{Details: Details{Tags: []Tag{{"meal", "Lunch"}, {"cuisine", "Thai"}}}}
+	if err := (written{Tags: "lunch, Thai, new"}).read(printer(t, "en"), &r); err != nil || fmt.Sprint(r.Tags) != "[{meal lunch} {cuisine Thai} { new}]" {
+		t.Errorf("%v, %v", r.Tags, err)
+	}
+	if _, err := (Details{Title: "Pie", Status: Queued, Tags: []Tag{{"meal", "Lunch, late"}}}).clean(); err == nil {
+		t.Error("a tag has a comma")
+	}
+}
+
 // Names that look like groups, or like what else a line can say.
 func TestOddIngredientNames(t *testing.T) {
 	p := printer(t, "en")
