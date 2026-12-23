@@ -63,17 +63,17 @@ func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
 		if k.Stock, err = collect(ctx, tx, func(r *sql.Rows, i *StockItem) error {
 			return r.Scan(&i.Name, &i.Category, &i.Tier, &i.Note, &i.Out)
 		}, `SELECT name, category, tier, note, out FROM cooking_stock
-			ORDER BY CASE tier WHEN 'always' THEN 0 WHEN 'usually' THEN 1 ELSE 2 END, category COLLATE NOCASE, name`); err != nil {
+			ORDER BY CASE tier WHEN 'always' THEN 0 WHEN 'usually' THEN 1 ELSE 2 END, category COLLATE NOCASE, folded`); err != nil {
 			return k, err
 		}
 		if k.Equipment, err = collect(ctx, tx, func(r *sql.Rows, e *Equipment) error {
 			return r.Scan(&e.Name, &e.Have, &e.Note)
-		}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, name`); err != nil {
+		}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, folded`); err != nil {
 			return k, err
 		}
 		k.Notes, err = collect(ctx, tx, func(r *sql.Rows, n *HouseNote) error {
 			return r.Scan(&n.Topic, &n.Text)
-		}, `SELECT topic, text FROM cooking_house_notes ORDER BY topic`)
+		}, `SELECT topic, text FROM cooking_house_notes ORDER BY folded`)
 		return k, err
 	})
 }
@@ -89,7 +89,7 @@ func tastes(ctx context.Context, q querier, where string) ([]Taste, error) {
 		return r.Scan(&t.User, &t.Who, &t.Strength, &t.Subject, &t.Note)
 	}, `SELECT coalesce(t.user_id, 0), coalesce(u.display_name, ''), t.strength, t.subject, t.note
 		FROM cooking_tastes t LEFT JOIN users u ON u.id = t.user_id `+where+`
-		ORDER BY coalesce(t.user_id, 0), CASE t.strength WHEN 'never' THEN 0 WHEN 'avoid' THEN 1 ELSE 2 END, t.subject COLLATE NOCASE`) // #nosec G202 -- the callers' constants
+		ORDER BY coalesce(t.user_id, 0), CASE t.strength WHEN 'never' THEN 0 WHEN 'avoid' THEN 1 ELSE 2 END, t.folded`) // #nosec G202 -- the callers' constants
 }
 
 // A KitchenChange adds, changes or removes one thing in the kitchen, by
@@ -122,6 +122,7 @@ func (e *UnknownError) Unwrap() error { return house.ErrNotFound }
 func (s *Store) UpdateKitchen(ctx context.Context, by house.By, changes ...KitchenChange) (did []Changed, action int64, err error) {
 	action, err = s.House.Do(ctx, by, "kitchen.update", "", func(a *house.Act) error {
 		var names []string
+		n := 0
 		for _, c := range changes {
 			d, err := c.apply(ctx, a)
 			if err != nil {
@@ -129,12 +130,14 @@ func (s *Store) UpdateKitchen(ctx context.Context, by house.By, changes ...Kitch
 			}
 			did = append(did, d)
 			if d.Kind != "" {
-				names = append(names, d.Name)
-				a.Kind = d.Kind
+				if !slices.Contains(names, d.Name) {
+					names = append(names, d.Name)
+				}
+				if a.Kind = d.Kind; n > 0 {
+					a.Kind = "kitchen.update"
+				}
+				n++
 			}
-		}
-		if len(names) > 1 {
-			a.Kind = "kitchen.update"
 		}
 		a.Subject = strings.Join(names, ", ")
 		return nil
@@ -211,7 +214,8 @@ func named(ctx context.Context, a *house.Act, name, query string, args ...any) (
 		if words.Key(r.name) == words.Key(name) {
 			return r.id, r.name, nil, nil
 		}
-		if words.Named(name, words.Of(r.name)) || words.Named(r.name, words.Of(name)) {
+		// One without words ("🍋") is like nothing.
+		if n, m := words.Of(name), words.Of(r.name); len(n) > 0 && len(m) > 0 && (words.Named(name, m) || words.Named(r.name, n)) {
 			like = append(like, r.name)
 		}
 	}
@@ -336,9 +340,10 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	}
 	d := Changed{Name: now.Name}
 	kind := "stock.edit"
-	switch {
-	case now.Tier != was.Tier:
+	if now.Tier != was.Tier {
 		kind, d.From, d.To = "stock.move", was.Tier, now.Tier
+	}
+	switch { // says more than a move
 	case now.Out && !was.Out:
 		kind = "stock.out"
 	case was.Out && !now.Out:
