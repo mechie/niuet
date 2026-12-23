@@ -138,7 +138,7 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 .setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
 .setting-row > :first-child { flex: 1; min-width: 0; }
 .setting-row.wraps { flex-wrap: wrap; }
-.setting-row.wraps > :first-child { flex-basis: 8rem; }
+.setting-row.wraps > :first-child { flex-basis: auto; }
 .setting-row > svg { width: 18px; height: 18px; color: var(--muted); }
 .setting-row .meta { display: block; font-weight: 500; }
 .setting-row.copy label { min-width: 0; }
