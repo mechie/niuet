@@ -35,7 +35,7 @@ import (
 // back before the next, so a failing input fails again on its own.
 type rig struct {
 	seed   []byte // the database
-	photos string // the folder of its photos
+	photos string // the folder of its photos, and one shared to the app
 	// actions is how many there are: the last one's number.
 	actions int
 	n       int
@@ -67,6 +67,15 @@ func newRig(f *testing.F) *rig {
 	var err error
 	if r.seed, err = os.ReadFile(out); err != nil {
 		f.Fatal(err)
+	}
+	photo, err := r.photo()
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, name := range (photos.File{Name: shared}).Files() {
+		if err := os.WriteFile(filepath.Join(r.photos, name), photo, 0o600); err != nil {
+			f.Fatal(err)
+		}
 	}
 	f.Cleanup(r.discard)
 	return r
@@ -178,12 +187,19 @@ func (r *rig) serve(req *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-// forms are where a form is sent, on the demo house, and one it takes.
+// shared is a photo shared to the app that waits for someone to say what
+// it's of.
+const shared = "aaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+
+// forms are where a form is sent, on the demo house, and one it takes; but
+// for allowing a connection, which only a page the app itself showed can
+// do, undoing what has changed since, and photos, which have seeds of
+// their own.
 var forms = [][2]string{
 	{"/settings", "theme=dark&locale=ca"},
 	{"/settings/connections/1/disconnect", ""},
 	{"/history/1/undo", ""},
-	{"/oauth/authorize", "response_type=code&client_id=x&state=y&action=allow"},
+	{"/oauth/authorize", "response_type=code&client_id=demo-claude&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&code_challenge=" + strings.Repeat("x", 43) + "&code_challenge_method=S256&state=y&decision=allow&access=write"},
 	{"/cooking/new", "title=Lentil+stew&makes=4-6+bowls&active=10&total=60&ingredients=300+g+lentils%2C+rinsed+(optional)%0ASauce%3A%0A1%C2%BD+cups+water&steps=Boil.%0A%0ARest+10+min.&tips=Good&source=https%3A%2F%2Fexample.com&tags=Dinner%2C+quick&status=queued"},
 	{"/cooking/r/2/edit", "base=2&title=Chili&makes=6&active=20&total=55&ingredients=2+onions&steps=Fry+at+350F&tags=Tex-Mex&status=keeper&reason=Too+mild"},
 	{"/cooking/r/2/restore", "version=1"},
@@ -198,7 +214,7 @@ var forms = [][2]string{
 	{"/cooking/r/2/photos", ""},
 	{"/cooking/photos/1", "caption=Out+of+the+oven&cover=yes"},
 	{"/cooking/shared", ""},
-	{"/cooking/shared/keep", "to=recipe:2&photo=x.jpg"},
+	{"/cooking/shared/keep", "to=recipe:2&photo=" + shared},
 	{"/cooking/kitchen/stock", "was=Eggs&name=Eggs&tier=usually&category=Fridge&note=six&out=yes"},
 	{"/cooking/kitchen/tastes", "name=Lime&strength=loves&who=2&note=always"},
 	{"/cooking/kitchen/equipment", "name=Wok&have=yes"},
@@ -311,7 +327,7 @@ func request(path, form string, file []byte) (*http.Request, error) {
 		return nil, fmt.Errorf("%q is no path", path)
 	}
 	body, ctype := bytes.NewBufferString(form), "application/x-www-form-urlencoded"
-	if file != nil {
+	if len(file) > 0 { // the fuzzer makes nil into no bytes
 		fields, err := url.ParseQuery(form)
 		if err != nil {
 			return nil, err
