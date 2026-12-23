@@ -125,8 +125,8 @@ once and is one tap to put right.
 
 ### What ran out can go on a list (2026-12-22)
 Saying that something is out is when someone thinks of buying it. The
-toast and the thing itself offer a list to put it on, in one tap, or say
-which it's on already. It's an offer: the kitchen and the lists stay
+toast and the thing itself offer a list to put it on, in one tap; the
+thing says which it's on already. It's an offer: the kitchen and the lists stay
 separate, so ticking "Rice" off a list says nothing about the kitchen.
 - **Which list**: the one the last such thing is on now. Moving one to the
   right list teaches it, without a setting or a question on every tap. At

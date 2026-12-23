@@ -4,9 +4,36 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
+
+// An assistant that moves one to a list that has it already teaches it too.
+func TestShoppingMoved(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	for _, name := range []string{"DIY", "Market"} {
+		b.Post("/lists/new", url.Values{"name": {name}})
+	}
+	b.Post("/lists/2/items", url.Values{"text": {"Rice"}})
+	b.Post("/lists/2/items/1/tick", url.Values{"on": {"yes"}})
+	b.Post("/lists/1/put", url.Values{"text": {"rice"}})
+	s := &Store{House: b.House}
+	if _, _, err := s.Update(t.Context(), house.By{User: 1}, Update{Move: []Move{{From: "DIY", To: "Market", Items: []string{"rice"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	shopping, err := b.App.Shopping(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on := shopping.On("Rice"); shopping.To.Label != "Market" || on.Label != "Market" {
+		t.Errorf("it goes to %v, and rice is on %v", shopping.To, on)
+	}
+	if _, all, err := s.List(t.Context(), 2); err != nil || len(all) != 1 || all[0].Text != "Rice" || all[0].Ticked {
+		t.Errorf("%+v, %v", all, err)
+	}
+}
 
 func TestShopping(t *testing.T) {
 	t.Parallel()
@@ -73,5 +100,6 @@ func TestShopping(t *testing.T) {
 			t.Errorf("%s: on %v", thing, on)
 		}
 	}
+	b.Post("/lists/3/put", url.Values{"text": {"Eggs"}}).OK(404)
 	b.Post("/lists/9/put", url.Values{"text": {"Eggs"}}).OK(404)
 }
