@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/mechie/niuet/internal/cooking/amount"
 	"github.com/mechie/niuet/internal/web"
@@ -19,6 +20,7 @@ type stepsPage struct {
 	Needs      []ingredientRow // what the step uses
 	Timers     []int           // in seconds
 	Prev, Next string          // Next is where to say how it went, after the last
+	Ahead      string          // the pages to have on the phone, for no signal
 }
 
 // Dots are the steps, each whether it's been got to.
@@ -67,8 +69,16 @@ func (s *pages) steps(w http.ResponseWriter, r *http.Request) {
 	if d.Step > 1 {
 		d.Prev = to(d.Step - 1)
 	}
-	if d.Next = madeURL(d.URL, rec.Version.Number); d.Step < d.Of {
+	made := madeURL(d.URL, rec.Version.Number)
+	if d.Next = made; d.Step < d.Of {
 		d.Next = to(d.Step + 1)
 	}
+	// All it takes to cook it: the recipe, its way in, the steps and the end.
+	ahead := []string{d.URL}
+	for i := range d.Of {
+		ahead = append(ahead, to(i+1))
+	}
+	d.keep.Del("step")
+	d.Ahead = strings.Join(append(ahead, address(at, d.keep), made), " ")
 	s.Render(w, r, http.StatusOK, "cooking/steps", &web.Page{Title: rec.Title, Tab: home, Data: d, Full: true})
 }

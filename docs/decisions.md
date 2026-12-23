@@ -115,7 +115,7 @@ there are tomatoes.
 ### Lists work without signal (2026-12-22)
 In a shop the signal is poor and the other person may be adding things.
 So an open list asks for itself every few seconds, and the service worker
-keeps the lists' pages, the only ones it does (every other page must be
+keeps the lists' pages (any other but the recipe being cooked must be
 fresh): each as it was last seen, shown when the server can't be reached
 or takes too long. What's ticked or added shows at once and waits on the
 phone until it can be sent, from whatever page is open then. It says how
@@ -127,8 +127,7 @@ lost isn't added twice, days or a restart later. Since means when each was
 done (`made_at`), not when it arrived: two phones can be without signal at
 once. What can't be added after all, to a list that's gone or archived, is
 said, by whatever page is open next. Only these wait: anything else says there's no
-signal and keeps what was typed. A
-kept page stays on a phone until its
+signal and keeps what was typed. A kept page stays on a phone until its
 browser's data is cleared, also on one that's no longer let in.
 
 Rejected: a server that pushes changes, since a question every few
@@ -138,6 +137,19 @@ the page to keep in step; and numbering an item's versions to say which of
 two changes came first. "Ago" is off by the seconds a request takes, which
 only matters if someone changed the same item twice within them, shows at
 once and is one tap to put right.
+
+### The recipe being cooked is on the phone (2026-12-23)
+A kitchen may have no signal, and flour on one's hands is no time to wait.
+So opening a recipe step by step reads all its steps onto the phone, for
+the servings chosen, with the recipe itself and the page that says how it
+went. Going from step to step then waits for nothing: what's kept is of the
+version being cooked, which doesn't change. They go once other recipes are
+cooked, twelve hours later at the soonest. Saying how it went still needs
+signal, and what was typed stays until there is.
+
+Rejected: keeping every recipe that's opened, since one read a day ago may
+have changed and nothing would say so; and one page with every step for a
+script to show in turns, which would be a second way to draw them.
 
 ### What ran out can go on a list (2026-12-22)
 Saying that something is out is when someone thinks of buying it. The
