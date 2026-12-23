@@ -28,8 +28,10 @@
 //   data-unsent    hidden text for while there's none
 //   data-unkept    hidden text for when this device can't keep what's to be
 //                  sent
-//   data-stay="sel"  form that stays where it is once sent, emptied, with
-//                  what sel finds in view
+//   data-adds="id" form that adds a line to the list with that id: it shows
+//                  there at once, made from the form's template, and is
+//                  sent when there's signal. If it can't be added,
+//                  data-lost says so
 //   data-near      links to pages worth having without signal (pwa.go)
 //   data-key       names an element across a swap, to keep the focus on it,
 //                  and a tapped link that the swap under way is to redraw
@@ -501,25 +503,47 @@
       b.value = said.on === "yes" ? "no" : "yes";
       b.setAttribute("aria-label", b.dataset[b.value]);
     });
+    each(document.querySelectorAll("form[data-adds]"), function (f) {
+      var list = document.getElementById(f.dataset.adds);
+      if (!list) return;
+      // Those sent stay until the page is drawn with them.
+      var late = waiting.behind().concat(waiting.all()).filter(function (e) { return e.url === f.getAttribute("action"); });
+      var is = Array.from(list.querySelectorAll("[data-late]"));
+      if (late.map(function (e) { return e.key; }).join() !== is.map(function (l) { return l.dataset.late; }).join()) {
+        is.forEach(function (l) { l.remove(); });
+        late.forEach(function (e) {
+          var line = f.querySelector("template").content.firstElementChild.cloneNode(true);
+          line.dataset.late = e.key;
+          line.querySelector("[data-text]").textContent = e.body.text;
+          line.querySelector("button").addEventListener("click", function () {
+            waiting.drop(e);
+            showWaiting();
+          });
+          list.append(line);
+        });
+      }
+      // What's on its way can't be taken back.
+      each(list.querySelectorAll("[data-late]"), function (l) {
+        l.querySelector("button").hidden = !waiting.all().some(function (e) { return e.key === l.dataset.late && e.key !== waiting.sending; });
+      });
+      list.hidden = !list.children.length;
+    });
     each(document.querySelectorAll("[data-unsent]"), function (e) { e.hidden = there || !waiting.lasting(); });
     each(document.querySelectorAll("[data-unkept]"), function (e) { e.hidden = waiting.lasting(); });
   };
+  waiting.trying = showWaiting;
   var signal = function (is) {
     there = is;
     showWaiting();
   };
-  // send sends what waits, and then sees what's new. What's to be done
-  // with that, then, may wait for a later look. It's for something that has
-  // arrived, which shows also when what waits can't be sent yet.
-  var after;
-  var send = function (then) {
-    after = then || after;
+  // send sends what waits, and then sees what's new.
+  var send = function () {
     return waiting.send().then(function (all) {
-      if (all === false) signal(false);
-      if (!all) return after && look();
+      if (all === null) return;
+      if (!all) return signal(false);
       catchUp();
       return document.querySelector("[data-poll]") ? look() : signal(true);
-    });
+    }).then(sayRefused);
   };
   // catchUp asks for the pages that show what was sent and aren't this
   // one, for the copies of them that are kept (sw.js) to have it.
@@ -534,6 +558,17 @@
         if (seen && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
       }).catch(function () {});
     });
+  };
+  // What the app wouldn't take is said once it's known that the page stays,
+  // all together: one toast covers another.
+  var sayRefused = function () {
+    var by = {};
+    waiting.refused().forEach(function (e) {
+      waiting.drop(e);
+      (by[e.lost] = by[e.lost] || []).push(e.body.text);
+    });
+    var all = Object.keys(by).map(function (lost) { return by[lost].join(", ") + ": " + lost; });
+    if (all.length) say(all.join(" "));
   };
   // look draws again what the page keeps up to date. It waits for a finger
   // to leave the screen: a tap on what's replaced under it is lost. An
@@ -555,8 +590,6 @@
       draw(text, kept.dataset.swap);
       sent.forEach(waiting.drop); // it says so itself now
       signal(there || !waiting.all().length); // there's signal once nothing waits, not before
-      if (after) after();
-      after = null;
     }).catch(function () {
       if (place > shown) signal(false);
     });
@@ -610,6 +643,19 @@
       ev.preventDefault();
       waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value }, document.querySelector("[data-poll]").dataset.poll);
       showWaiting();
+      send();
+      return;
+    }
+    if (form.dataset.adds !== undefined) {
+      ev.preventDefault();
+      var added = form.querySelector("input[name=text]");
+      added.value = added.value.trim();
+      if (!form.reportValidity()) return; // only spaces
+      waiting.add(form.getAttribute("action"), Object.fromEntries(new FormData(form)), form.dataset.lost, document.querySelector("[data-poll]").dataset.poll);
+      form.reset();
+      showWaiting();
+      var list = document.getElementById(form.dataset.adds);
+      if (list) list.lastElementChild.scrollIntoView({ block: "nearest" });
       send();
       return;
     }
@@ -695,6 +741,19 @@
     }, Promise.resolve()).then(function () { return out; });
   };
 
+  // say floats a toast that something went wrong.
+  function say(text) {
+    var t = document.createElement("div");
+    t.className = "toast";
+    t.dataset.hook = "toast";
+    t.setAttribute("role", "alert");
+    var s = document.createElement("span");
+    s.textContent = text;
+    t.append(s);
+    document.querySelector("main").append(t); // over a toast that's there
+    float(t);
+  }
+
   // post sends a form and goes where the server says, as posting it would,
   // except that the browser's history doesn't grow: a page that posts to
   // itself is drawn again where it was. Any other answer (a field to fix,
@@ -721,20 +780,6 @@
       // An error, or an answer that isn't the app's (the proxy's, while the
       // app starts again), wouldn't leave anything of what was written.
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
-      if (to && form.dataset.stay !== undefined) {
-        ready(form, button);
-        var next = Array.from(form.elements).filter(function (f) { return f.type === "text" && f.value !== data.get(f.name); }).map(function (f) {
-          return [f, f.value];
-        });
-        form.reset();
-        next.forEach(function (n) { n[0].value = n[1]; }); // typed while it was being sent
-        waiting.sent++;
-        send(function () {
-          var added = document.querySelector(form.dataset.stay);
-          if (added) added.scrollIntoView({ block: "nearest" });
-        });
-        return;
-      }
       if (to) {
         go(new URL(to, location.href));
         return;
@@ -750,15 +795,7 @@
         b.hidden = false; // to try again
       });
       ready(form, button);
-      var t = document.createElement("div");
-      t.className = "toast";
-      t.dataset.hook = "toast";
-      t.setAttribute("role", "alert");
-      var s = document.createElement("span");
-      s.textContent = document.body.dataset[err instanceof Response ? "failed" : "offline"];
-      t.append(s);
-      document.querySelector("main").append(t); // over a toast that's there
-      float(t);
+      say(document.body.dataset[err instanceof Response ? "failed" : "offline"]);
     });
   }
 

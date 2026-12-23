@@ -84,6 +84,27 @@ func TestListPages(t *testing.T) {
 	}
 }
 
+// A phone that had no signal says how many seconds ago something was done:
+// what another did since stands.
+func TestLatePages(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	b.Post("/lists/new", url.Values{"name": {"Market"}})
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}})
+	b.As(webtest.Sam).Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}})
+	want := func(want string) {
+		t.Helper()
+		if got := rows(b.Get("/lists/1")); got != want {
+			t.Errorf("the list reads %q, want %q", got, want)
+		}
+	}
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"no"}, "ago": {"5"}})
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}, "ago": {"5"}}).To("/lists/1#add")
+	want("x Eggs alex")
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"no"}, "ago": {"0"}})
+	want("Eggs alex")
+}
+
 func TestManageLists(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())

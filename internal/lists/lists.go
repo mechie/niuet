@@ -230,17 +230,23 @@ func about(text, list string) string { return text + " (" + list + ")" }
 // AddItem puts something on a list. One that's there already isn't added
 // again: ticked, it's put back.
 func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.add(ctx, by, "item.add", id, text)
+	return s.LateAdd(ctx, by, id, text, 0)
+}
+
+// LateAdd is AddItem for one written that long ago, on a phone without
+// signal. If it was ticked since, it stays so: they have it.
+func (s *Store) LateAdd(ctx context.Context, by house.By, id int64, text string, ago time.Duration) (int64, error) {
+	return s.add(ctx, by, "item.add", id, text, max(ago, 0))
 }
 
 // PutItem is AddItem for what the house ran out of: Shopping goes by
 // where it went. Nothing's done if it's on another list since it was
 // offered.
 func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.add(ctx, by, "item.put", id, text)
+	return s.add(ctx, by, "item.put", id, text, 0)
 }
 
-func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string) (int64, error) {
+func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string, ago time.Duration) (int64, error) {
 	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
 		l, err := list(ctx, a, id)
 		if err != nil {
@@ -255,7 +261,7 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 				return err
 			}
 		}
-		i, isNew, err := addItem(ctx, a, l.ID, text)
+		i, isNew, err := addItem(ctx, a, l.ID, text, ago)
 		a.Subject = about(i.Text, l.Name)
 		if err == nil && kind == "item.put" && (isNew || i.Ticked) {
 			_, err = a.ExecContext(ctx, `UPDATE lists_items SET put = ? WHERE id = ?`, a.ID, i.ID)
@@ -265,7 +271,7 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 }
 
 // addItem returns the item as it was, and whether it's new.
-func addItem(ctx context.Context, a *house.Act, list int64, text string) (i Item, isNew bool, err error) {
+func addItem(ctx context.Context, a *house.Act, list int64, text string, ago time.Duration) (i Item, isNew bool, err error) {
 	if text = words.Line(text); text == "" {
 		return i, false, house.Invalid("text", "lists.error.item")
 	}
@@ -280,8 +286,8 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string) (i Item
 		return i, true, err
 	}
 	if i.Ticked {
-		_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2`,
-			list, i.ID, a.By.User)
+		_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4`,
+			list, i.ID, a.By.User, tickedAt(a.At.Add(-ago)))
 	}
 	return i, false, err
 }
@@ -328,6 +334,9 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 	})
 }
 
+// tickedAt writes a moment as ticked_at has it.
+func tickedAt(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
 func tick(ctx context.Context, a *house.Act, i Item, on bool) error {
 	if i.Ticked == on {
 		return nil
@@ -336,7 +345,7 @@ func tick(ctx context.Context, a *house.Act, i Item, on bool) error {
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, a.At.UTC().Format("2006-01-02T15:04:05.000Z"), a.By.User, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(a.At), a.By.User, i.ID)
 	return err
 }
 

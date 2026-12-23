@@ -46,7 +46,9 @@ var ca = map[string]string{
 	"lists.item":        "Què",
 	"lists.on":          "A",
 	"lists.remove":      "Treu",
-	"lists.no_signal":   "No hi ha cobertura. El que marquis s'enviarà quan torni.",
-	"lists.not_kept":    "Aquest mòbil no desa el que marques: deixa això obert fins que hi hagi cobertura.",
+	"lists.no_signal":   "No hi ha cobertura. El que marquis o afegeixis s'enviarà quan torni.",
+	"lists.not_added":   "No s'ha pogut afegir. Encara hi és, aquesta llista?",
+	"lists.dont_add":    "No ho afegeixis",
+	"lists.not_kept":    "Aquest mòbil no desa el que marques ni el que afegeixes: deixa això obert fins que hi hagi cobertura.",
 	"lists.is_archived": "Aquesta llista està arxivada.",
 }

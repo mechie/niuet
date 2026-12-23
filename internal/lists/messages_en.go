@@ -46,7 +46,9 @@ var en = map[string]string{
 	"lists.item":        "What",
 	"lists.on":          "On",
 	"lists.remove":      "Remove",
-	"lists.no_signal":   "No signal. What you tick is sent once there is.",
-	"lists.not_kept":    "This phone won't keep what you tick: leave this open until there's signal.",
+	"lists.no_signal":   "No signal. What you tick or add is sent once there is.",
+	"lists.not_added":   "It couldn't be added. Is that list still there?",
+	"lists.dont_add":    "Don't add it",
+	"lists.not_kept":    "This phone won't keep what you tick or add: leave this open until there's signal.",
 	"lists.is_archived": "This list is archived.",
 }
