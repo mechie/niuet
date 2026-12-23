@@ -297,6 +297,8 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .timer.done { background: var(--star); color: var(--accent-fg); }
 .timer.done .meta { color: inherit; }
 .onward { margin-top: auto; padding-bottom: var(--s-1); display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+/* A timer that runs floats over what's above the buttons. */
+.stepping:has(~ .timers > .timer) .onward { padding-top: 72px; }
 .onward .button { min-height: 60px; }
 .onward .primary { grid-column: 2; font-size: 1.1875rem; }
 

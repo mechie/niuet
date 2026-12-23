@@ -273,14 +273,20 @@ func TestCookingMode(t *testing.T) {
 	// a tap for good.
 	step(s, "shorten", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 2`))
 	s.tap(`[data-timer]`)
+	// A step longer than the screen: the next is shown from its top.
+	step(s, "scroll down", chromedp.Evaluate[any](`document.querySelector(".now").style.minHeight = "2000px"`))
 	s.tap(`[data-key=next]`)
 	s.eventually("the third step", s.shows(`.at .past:nth-of-type(3)`))
+	if y := step(s, "how far down", chromedp.Evaluate[float64](`scrollY`)); y != 0 {
+		t.Errorf("the next step shows from %v px down", y)
+	}
 	at := s.path()
 	if s.count(`.timer`) != 1 {
 		t.Error("the next step has no timer")
 	}
 	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili"]`)
-	s.eventually("it to ring", s.shows(`.timer.done [role=alert]`))
+	s.eventually("it to ring", s.shows(`.timer.done`))
+	s.wantText(`body > [role=alert].unseen`, "Time's up: Step 2 of 4")
 	s.tap(`.timer`)
 	s.open(at)
 	if s.count(`.timer`) != 0 {
