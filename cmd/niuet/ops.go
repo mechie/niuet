@@ -139,7 +139,9 @@ the check that nothing has the database open, for one too broken to ask.
 		return err
 	}
 	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
-	return errors.Join(copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir)), lacking(ctx, cfg, stdout))
+	// Those only the previous database names stay a day, or going back to it
+	// would find them gone.
+	return errors.Join(photos.Renew(cfg.photosDir()), copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir)), lacking(ctx, cfg, stdout))
 }
 
 // lacking says which photos of the restored database's are nowhere, for

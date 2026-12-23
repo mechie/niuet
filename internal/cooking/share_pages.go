@@ -3,6 +3,7 @@ package cooking
 import (
 	"database/sql"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -59,8 +60,11 @@ func (s *pages) shared(w http.ResponseWriter, r *http.Request) {
 func (s *pages) waiting(v url.Values) (out []photos.File, err error) {
 	for _, name := range v["photo"] {
 		f, err := s.Photos.File(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			err = house.ErrNotFound
+		}
 		if err != nil {
-			return nil, house.ErrNotFound
+			return nil, err
 		}
 		out = append(out, f)
 	}

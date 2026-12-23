@@ -64,6 +64,13 @@ swTest("the page for no signal is as the settings say, and of this version", asy
   equal(await open("/lists/9"), "dark", "without signal");
 });
 
+swTest("photos shared without signal get the app's page for that", async () => {
+  equal(await ask("/shared", { method: "POST", open: true }).text, "no signal", "without");
+  answers["/shared"] = page("what are they of?");
+  equal(await ask("/shared", { method: "POST", open: true }).text, "what are they of?", "with");
+  equal(ask("/lists/1", { method: "POST", open: true }), null, "another form");
+});
+
 swTest("what's read for later isn't what the tab opens", async () => {
   answers["/lists/1"] = page("one");
   answers["/lists/2"] = page("two");

@@ -67,7 +67,8 @@ func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 			"/static/favicon.svg", "/static/art/asleep.svg", "/static/art/nest.svg", "/static/art/all-done.svg", "/offline",
 		},
 		"kept":     a.kept, // tabs' paths, and what the pages to keep match
-		"patience": 3000,   // in milliseconds, for a page with a copy; without one, three times that
+		"share":    a.share,
+		"patience": 3000, // in milliseconds, for a page with a copy; without one, three times that
 	})
 	w.Write([]byte(serviceWorkerJS))
 }

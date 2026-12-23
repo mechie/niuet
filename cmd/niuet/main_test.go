@@ -269,7 +269,16 @@ func TestRestoreCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	newer := filepath.Join(dataDir, "photos", strings.Repeat("b", 26)+".jpg")
+	old := time.Now().AddDate(0, 0, -9)
+	if err := errors.Join(os.WriteFile(newer, nil, 0o600), os.Chtimes(newer, old, old)); err != nil {
+		t.Fatal(err)
+	}
+
 	code, out, errOut := runCmd(t, "restore", snap)
+	if fi, err := os.Stat(newer); err != nil || time.Since(fi.ModTime()) > time.Hour {
+		t.Errorf("a photo only the previous database names would be deleted at once (%v)", err)
+	}
 	if _, err := os.Stat(filepath.Join(dataDir, "photos", photo)); err != nil {
 		t.Errorf("the photo isn't back: %v", err)
 	}
