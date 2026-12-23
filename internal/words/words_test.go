@@ -6,8 +6,8 @@ import (
 )
 
 func TestOf(t *testing.T) {
-	got := Of("Crema de Carbassó, 2 (cel·la)", "Grans d'all")
-	if want := []string{"crema", "de", "carbasso", "2", "cella", "grans", "d", "all"}; !slices.Equal(got, want) {
+	got := Of("Crema de Carbassó, 2 (cel·la)", "Grans d'all", "½ cup")
+	if want := []string{"crema", "de", "carbasso", "2", "cella", "grans", "d", "all", "½", "cup"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 	if Fold("  Lemon-Cake! ") != Fold("lemon cake") || Fold("Lemon cake") == Fold("Lemon cakes") {
