@@ -250,6 +250,9 @@ func TestKitchen(t *testing.T) {
 			if n := s.count(row + `summary .out`); n != 0 {
 				t.Error("Undo didn't bring it back")
 			}
+			if cumin("sometimes") != 1 {
+				t.Error("Cumin isn't as it was before it ran out")
+			}
 		})
 	}
 }

@@ -284,7 +284,7 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 // kitchenSent is the change a form asks for: was names what it changes,
 // and what the form doesn't have, or has as it was shown, stays as it is,
 // whatever someone else has made of it since.
-func kitchenSent(part string, f url.Values) KitchenChange {
+func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 	f = maps.Clone(f)
 	lines := strings.NewReplacer("\r\n", "\n")
 	for _, k := range shownFields {
@@ -294,14 +294,17 @@ func kitchenSent(part string, f url.Values) KitchenChange {
 	}
 	who, _ := strconv.ParseInt(f.Get("who"), 10, 64)
 	name, rename := f.Get("was"), f.Get("name")
-	isNew := name == ""
-	if isNew {
-		name, rename = rename, ""
+	isNew, only := name == "", OnlyOld
+	switch {
+	case isNew:
+		name, rename, only = rename, "", OnlyNew
+	case name == rename:
+		rename = ""
+	case f.Has("name") && line(rename) == "":
+		return nil, invalid("name", "cooking.error.name")
 	}
-	// Left empty for a new one, it may be of one that's there after all,
-	// and says nothing about it.
 	field := func(k string) *string {
-		if v := f.Get(k); f.Has(k) && (v != "" || !isNew) {
+		if v := f.Get(k); f.Has(k) {
 			return &v
 		}
 		return nil
@@ -315,13 +318,16 @@ func kitchenSent(part string, f url.Values) KitchenChange {
 	}
 	switch part {
 	case "stock":
-		return SetStock{Name: name, Rename: rename, Tier: f.Get("tier"), Category: field("category"), Note: field("note"), Out: yes("out")}
+		return SetStock{Name: name, Rename: rename, Tier: f.Get("tier"), Category: field("category"), Note: field("note"), Out: yes("out"), Only: only}, nil
 	case "tastes":
-		return SetTaste{User: who, Subject: name, Rename: rename, Strength: f.Get("strength"), Note: field("note")}
+		return SetTaste{User: who, Subject: name, Rename: rename, Strength: f.Get("strength"), Note: field("note"), Only: only}, nil
 	case "equipment":
-		return SetEquipment{Name: name, Rename: rename, Have: yes("have"), Note: field("note")}
+		return SetEquipment{Name: name, Rename: rename, Have: yes("have"), Note: field("note"), Only: only}, nil
 	}
-	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text")}
+	if f.Has("text") && text(f.Get("text")) == "" {
+		return nil, invalid("text", "cooking.error.note")
+	}
+	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text"), Only: only}, nil
 }
 
 // knows reports whether a form's person is one of the house's, or the
@@ -340,7 +346,11 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
-	_, action, err := s.UpdateKitchen(r.Context(), s.By(r), kitchenSent(part, f))
+	var action int64
+	c, err := kitchenSent(part, f)
+	if err == nil {
+		_, action, err = s.UpdateKitchen(r.Context(), s.By(r), c)
+	}
 	if v := (*house.ValidationError)(nil); errors.As(err, &v) && f.Has("name") {
 		d := itemPage{Part: part, Was: f.Get("was"), Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
 		d.Who, _ = strconv.ParseInt(f.Get("who"), 10, 64)
