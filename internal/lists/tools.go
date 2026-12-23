@@ -2,6 +2,7 @@ package lists
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,12 +63,19 @@ func (t *tools) get(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := mcp.DecodeArgs(raw, &in); err != nil {
 		return "", err
 	}
-	if in.List != "" {
-		l, err := known(ctx, t.House.DB, in.List)
+	// In one go, or something moved between two lists meanwhile would be on
+	// both or neither.
+	return house.Read(ctx, t.House, func(tx *sql.Tx) (string, error) { return read(ctx, tx, in.List) })
+}
+
+// read is one list in full, or with no name what's to do on every one.
+func read(ctx context.Context, tx *sql.Tx, name string) (string, error) {
+	if name != "" {
+		l, err := known(ctx, tx, name)
 		if err != nil {
 			return "", explain(err)
 		}
-		_, all, err := t.List(ctx, l.ID)
+		all, err := itemsOf(ctx, tx, l.ID)
 		if err != nil {
 			return "", err
 		}
@@ -78,7 +86,7 @@ func (t *tools) get(ctx context.Context, raw json.RawMessage) (string, error) {
 		}
 		return out, nil
 	}
-	all, err := t.Lists(ctx, false)
+	all, err := lists(ctx, tx, inUse)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +95,7 @@ func (t *tools) get(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	var b strings.Builder
 	for _, l := range all {
-		_, is, err := t.List(ctx, l.ID)
+		is, err := itemsOf(ctx, tx, l.ID)
 		if err != nil {
 			return "", err
 		}

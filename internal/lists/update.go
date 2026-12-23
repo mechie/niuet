@@ -80,7 +80,7 @@ func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, 
 
 func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 	for _, name := range u.Create {
-		open, err := lists(ctx, a, `WHERE NOT l.archived ORDER BY l.id`)
+		open, err := lists(ctx, a, inUse)
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +180,7 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 			did = append(did, Done{List: to.Name, Item: i.Text})
 			continue
 		}
-		there, err := items(ctx, a, `WHERE i.list_id = ?`, to.ID)
+		there, err := itemsOf(ctx, a, to.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +210,7 @@ func alike(a, b string) bool {
 
 // known finds a list in use by its name.
 func known(ctx context.Context, q db.Querier, name string) (List, error) {
-	all, err := lists(ctx, q, `WHERE NOT l.archived ORDER BY l.id`)
+	all, err := lists(ctx, q, inUse)
 	if err != nil {
 		return List{}, err
 	}
@@ -238,7 +238,7 @@ func known(ctx context.Context, q db.Querier, name string) (List, error) {
 
 // knownItem finds an item of a list by what it says.
 func knownItem(ctx context.Context, q db.Querier, l List, text string) (Item, error) {
-	all, err := items(ctx, q, `WHERE i.list_id = ?`, l.ID)
+	all, err := itemsOf(ctx, q, l.ID)
 	if err != nil {
 		return Item{}, err
 	}
