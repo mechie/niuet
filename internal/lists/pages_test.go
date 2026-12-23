@@ -99,7 +99,9 @@ func TestManageLists(t *testing.T) {
 	b.As(webtest.Sam).Get("/lists").Has(`<h1 id="name">Market</h1>`)
 	// One a script asked for isn't one that was opened.
 	b.Headers["Sec-Fetch-Mode"] = "cors"
-	b.Get("/lists/1").OK(200)
+	if got := b.Get("/lists/1").OK(200).Header().Get("Niuet-Page"); got != "/lists/1" { // the tab's copy may be this answer
+		t.Errorf("the page says it's %q", got)
+	}
 	b.Headers["Sec-Fetch-Mode"] = "navigate"
 	b.Get("/lists").Has(`<h1 id="name">Hardware store</h1>`)
 	b.Get("/lists/1")
