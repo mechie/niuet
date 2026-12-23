@@ -33,10 +33,11 @@ GOSEC = $(TOOL) gosec -quiet \
 check: lint test vuln
 
 # No tracked file over 1 MB: a build output or dump swept in with the
-# sources.
+# sources. gofmt takes the files git knows or would add: given a folder, it
+# goes into the worktrees under .claude/ too.
 lint:
 	test -z "$$(git ls-files -z | xargs -0 du -k | awk '$$1 > 1024' | tee /dev/stderr)"
-	test -z "$$(gofmt -l . | tee /dev/stderr)"
+	test -z "$$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l | tee /dev/stderr)"
 	go mod tidy -diff
 	cd tools && go mod tidy -diff
 	cd tools/gitleaks && go mod tidy -diff
