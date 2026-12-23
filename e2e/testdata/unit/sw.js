@@ -236,9 +236,9 @@ swTest("of two kept at once, the later stays", async () => {
 });
 
 // tell sends the worker a page's message, and is done when it's acted on.
-const tell = async (data) => {
+const tell = async (data, origin = location.origin) => {
   const e = new Event("message"), work = [];
-  e.data = data;
+  Object.assign(e, { data, origin });
   e.waitUntil = (p) => { work.push(p); };
   window.dispatchEvent(e);
   await Promise.all(work);
@@ -293,6 +293,15 @@ swTest("what's read ahead goes when it's not wanted", async () => {
     Date.now = now;
   }
   equal(await near(), ["/r/3"], "half a day later");
+});
+
+swTest("only the app says what to read ahead, and of its own", async () => {
+  let n = 0;
+  answers["/r/2"] = () => new Response("read " + ++n);
+  await tell({ ahead: ["/r/2"] }, "https://elsewhere.example");
+  await tell({ ahead: ["https://elsewhere.example/r/2"] });
+  equal(n, 0, "times read");
+  equal(await near(), [], "kept");
 });
 
 swTest("what's read ahead isn't shown once it's old", async () => {

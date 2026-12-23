@@ -18,14 +18,14 @@ self.addEventListener("activate", (e) => {
 // without signal: {ahead: [their addresses], again: whether to read those
 // there are again}.
 self.addEventListener("message", (e) => {
-  if (e.data && e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
+  if (e.origin === location.origin && e.data && e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
 });
 
 // readAhead keeps the pages with these addresses, in place of others with
 // the same paths, and lets go of what was read too long ago to be wanted.
 // Each says in itself that it's a copy, for it to show (.is-copy).
 async function readAhead(addresses, again) {
-  const pages = await caches.open(AHEAD), want = addresses.map((a) => new URL(a, location));
+  const pages = await caches.open(AHEAD), want = addresses.map((a) => new URL(a, location)).filter((url) => url.origin === location.origin);
   await Promise.all(want.map(async (url) => {
     if (!again && await pages.match(url.href)) return;
     const res = await fetch(url.href).catch(() => null);
