@@ -255,6 +255,9 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 		if l.Archived { // since the page was seen: nobody would find it there
 			return house.Invalid("text", "lists.error.archived", l.Name)
 		}
+		if ago > 0 {
+			a.Made = a.At.Add(-ago)
+		}
 		i, isNew, err := addItem(ctx, a, l.ID, text, ago)
 		a.Subject = about(i.Text, l.Name)
 		if err == nil && kind == "item.put" && (isNew || i.Ticked) {
@@ -313,13 +316,26 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 		kind = "item.untick"
 	}
 	return s.onItem(ctx, by, kind, id, it, func(a *house.Act, i Item, _ List) error {
+		at := a.At
+		if ago > 0 {
+			at = at.Add(-ago)
+			a.Made = at
+		}
 		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
-			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?)`,
-			it, db.Time(a.At.Add(-max(ago, 0)))).Scan(&since); err != nil || since {
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?)`,
+			it, db.Time(at)).Scan(&since); err != nil || since {
 			return err
 		}
-		return tick(ctx, a, i, on, a.At.Add(-max(ago, 0)))
+		if i.Ticked && on && ago > 0 {
+			// It's as they said, but later than it had: what was added
+			// before this and is still to come doesn't put it back. Within
+			// a minute it's the same tick, sent again.
+			_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ? WHERE id = ? AND ticked_at < ?`,
+				tickedAt(at), it, tickedAt(at.Add(-time.Minute)))
+			return err
+		}
+		return tick(ctx, a, i, on, at)
 	})
 }
 

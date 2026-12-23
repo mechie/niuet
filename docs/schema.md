@@ -14,7 +14,7 @@ another, so a deleted one can come back.
 | Table | Holds |
 | --- | --- |
 | `users` | the people, by Tailscale login, with their language and theme |
-| `actions` | everything someone did: who, through which assistant (`grant_id`), what (`kind`, `subject`), when, and what undid it |
+| `actions` | everything someone did: who, through which assistant (`grant_id`), what (`kind`, `subject`), when (`made_at` too, if it waited on a phone without signal), and what undid it |
 | `change_log` | the rows each action wrote, as JSON before and after |
 | `current_action` | the action being written; empty between transactions |
 | `oauth_clients`, `oauth_grants`, `oauth_codes`, `oauth_tokens` | assistants' connections; tokens and codes only as hashes |

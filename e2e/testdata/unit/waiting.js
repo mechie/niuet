@@ -288,7 +288,7 @@ test("what's added goes besides what waits for the same place", async () => {
   p.w.drop(p.w.all()[1]);
   equal(await p.w.send(), true, "sent");
   equal(p.asked, ["/items text=Milk ago=0", "/items text=Bread ago=0"], "asked");
-  equal(p.w.refused, [], "refused");
+  equal(p.w.refused(), [], "refused");
 });
 
 test("what the app won't take is said, and the rest goes on", async () => {
@@ -297,6 +297,11 @@ test("what the app won't take is said, and the rest goes on", async () => {
   p.w.add("/gone", { text: "Milk" }, "That list is gone");
   p.w.add("/items", { text: "Figs" });
   equal(await p.w.send(), true, "sent");
-  equal(p.w.refused.map((e) => [e.body.text, e.lost]), [["Milk", "That list is gone"]], "refused");
   equal([p.asked.length, p.w.all().length], [2, 0], "after");
+  // Whatever page is open next says so, once.
+  const next = phone({ storage: p.storage });
+  equal(next.w.refused().map((e) => [e.body.text, e.lost]), [["Milk", "That list is gone"]], "refused");
+  equal([await next.w.send(), next.asked.length], [true, 0], "it isn't sent again");
+  next.w.drop(next.w.refused()[0]);
+  equal([p.w.refused(), p.storage.length], [[], 0], "once said");
 });

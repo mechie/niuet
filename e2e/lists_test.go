@@ -197,6 +197,23 @@ func TestListsAddRefused(t *testing.T) {
 	s.wantText(`.toast`, "Hinges: It couldn't be added. That list may have been archived or deleted.")
 }
 
+// Nor when the page it was typed on goes with the list.
+func TestListsAddRefusedWhereTyped(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/2")
+	other := s.as(otherLogin)
+	s.offline(func() {
+		step(s, "add an item", chromedp.SendKeys(chromedp.CSS(`#add input`), "Hinges"+kb.Enter))
+		s.eventually("it's there", s.shows(`#open [data-late]`))
+		other.open("/lists/2")
+		other.tap(`[data-hook=list-menu] summary`)
+		other.tapToLoad(`form[action$="/delete"] button`)
+		s.expectError(s.base+"/lists/2/items", s.base+"/lists/2")
+	})
+	s.eventually("the page says the list is gone, and what wasn't added", s.shows(`main:not(:has(#add)) .toast`))
+	s.wantText(`.toast`, "Hinges: It couldn't be added. That list may have been archived or deleted.")
+}
+
 // What the other does with the list itself shows too, and what's being
 // typed stays.
 func TestListsKeepUp(t *testing.T) {

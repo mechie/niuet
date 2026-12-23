@@ -578,7 +578,10 @@
     if (!kept) return;
     var sent = waiting.behind(kept.dataset.poll);
     return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
-      if (r.status === 404) location.reload(); // it's gone, and the page says so
+      if (r.status === 404) { // it's gone, and the page says so
+        location.reload();
+        return new Promise(function () {});
+      }
       return r.ok ? r.text() : Promise.reject(new Error(r.status));
     }).then(function (text) {
       if (pressed || was !== waiting.sent || place < shown) return;
@@ -591,6 +594,7 @@
     });
   };
   showWaiting();
+  sayRefused();
   window.addEventListener("storage", function (ev) {
     waiting.elsewhere(ev.key);
     showWaiting();

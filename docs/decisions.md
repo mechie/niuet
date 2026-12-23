@@ -121,8 +121,10 @@ or takes too long. What's ticked or added shows at once and waits on the
 phone until it can be sent, from whatever page is open then. It says how
 long ago it was: if the item has changed since, from any other device,
 that stands, since what was ticked may have been put back to buy again, and
-what was added may have been bought, and cleared. What can't be added
-after all, to a list that's gone or archived, is said. Only these wait: anything else says there's no
+what was added may have been bought, and cleared. Since means when each was
+done (`made_at`), not when it arrived: two phones can be without signal at
+once. What can't be added after all, to a list that's gone or archived, is
+said, by whatever page is open next. Only these wait: anything else says there's no
 signal and keeps what was typed. A
 kept page stays on a phone until its
 browser's data is cleared, also on one that's no longer let in.

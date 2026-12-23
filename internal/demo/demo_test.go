@@ -171,7 +171,7 @@ func TestLengthen(t *testing.T) {
 		"cooking_revisions.created_at": true, "cooking_cooks.cooked_on": true, "cooking_cooks.created_at": true, // times
 		"cooking_recipe_notes.created_at": true, "cooking_photos.created_at": true, "lists_items.ticked_at": true,
 		"notes_versions.created_at": true, "notes_photos.created_at": true,
-		"users.created_at": true, "actions.at": true, "oauth_clients.created_at": true,
+		"users.created_at": true, "actions.at": true, "actions.made_at": true, "oauth_clients.created_at": true,
 		"oauth_grants.created_at": true, "oauth_grants.expires_at": true, "oauth_grants.used_at": true,
 		"oauth_grants.revoked_at": true, "oauth_grants.deleted_at": true,
 		"users.auth_subject": true, "users.locale": true, "users.theme": true, "actions.kind": true,
