@@ -12,9 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mechie/niuet/internal/backup"
@@ -123,6 +125,9 @@ can be running.
 		return err
 	}
 	defer d.Close()
+	// Stopped halfway, it leaves no half of a file.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	write := func(w io.Writer) error {
 		return export.Write(ctx, w, &house.House{DB: d}, &photos.Files{Dir: cfg.photosDir()}, web.Exports(sections()), version)
 	}

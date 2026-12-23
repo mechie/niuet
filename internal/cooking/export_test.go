@@ -1,10 +1,25 @@
 package cooking
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mechie/niuet/internal/photos"
 )
+
+func TestExportMarkdownLists(t *testing.T) {
+	t.Parallel()
+	c := Content{Ingredients: ingredients("200 g lentils", "salt", "pepper"), Steps: slices.Repeat([]string{"Stir.\n\nWait."}, 10)}
+	c.Ingredients[0].Section = "Stew"
+	c.Ingredients[1].Section = "Stew"
+	got := recipeMarkdown(Recipe{}, []Version{{Content: c}})
+	for _, want := range []string{"- salt\n\nOther:\n\n- pepper\n", "\n9. Stir.\n\n   Wait.\n10. Stir.\n\n    Wait.\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%q", want, got)
+		}
+	}
+}
 
 func TestExport(t *testing.T) {
 	t.Parallel()
@@ -32,7 +47,7 @@ func TestExport(t *testing.T) {
 	if _, err := s.AddPhotos(t.Context(), alex, id, 0, []photos.File{one}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Caption(t.Context(), alex, 1, "The [big] pot"); err != nil {
+	if _, err := s.Caption(t.Context(), alex, 1, "", "The [big] pot"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AddPhotos(t.Context(), alex, id, cook, []photos.File{two}); err != nil {
