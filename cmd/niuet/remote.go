@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/mechie/butaca/kit/mcp"
@@ -52,7 +53,7 @@ type listening struct {
 }
 
 // serveAll serves until ctx ends or one of them stops, then stops them
-// all, giving the requests under way a moment.
+// all at once, giving the requests under way a moment.
 func serveAll(ctx context.Context, log *slog.Logger, servers ...listening) []error {
 	errc := make(chan error, len(servers))
 	for _, s := range servers {
@@ -67,8 +68,11 @@ func serveAll(ctx context.Context, log *slog.Logger, servers ...listening) []err
 	}
 	stopping, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	for _, s := range servers {
-		errs = append(errs, s.Shutdown(stopping))
+	stopped := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, s := range servers {
+		wg.Go(func() { stopped[i] = s.Shutdown(stopping) })
 	}
-	return errs
+	wg.Wait()
+	return append(errs, stopped...)
 }

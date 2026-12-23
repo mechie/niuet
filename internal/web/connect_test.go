@@ -131,6 +131,13 @@ func TestConsent(t *testing.T) {
 		t.Errorf("asking wrong leads to %s", to)
 	}
 
+	// One on this computer that listens on an IPv6 address.
+	c.Exec(`INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('c6', 'Claude', '["http://[::1]/cb"]', '2026-01-01T00:00:00Z')`)
+	six := c.Get(at + "?" + with(q, "client_id", "c6", "redirect_uri", "http://[::1]:9191/cb").Encode()).OK(200)
+	if csp := six.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' http:;") {
+		t.Errorf("the answer can't reach [::1]: %s", csp)
+	}
+
 	// With connecting off there's no such page.
 	webtest.New(t).Get(at + "?" + link("a").Encode()).OK(404)
 }

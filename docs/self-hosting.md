@@ -49,9 +49,9 @@ Tailscale sidecar, with Funnel:
    `niuet/tailscale-mcp.env`, and copy
    [`deploy/tailscale/serve-mcp.json`](../deploy/tailscale/serve-mcp.json)
    to `niuet/serve-mcp/serve.json`.
-3. Copy [`compose.mcp.example.yml`](../compose.mcp.example.yml) next to
-   your compose file as `compose.mcp.yml`, and put
-   `COMPOSE_FILE=compose.yml:compose.mcp.yml` in the `.env` beside them
+3. Copy [`compose-mcp.example.yml`](../compose-mcp.example.yml) next to
+   your compose file as `compose-mcp.yml`, and put
+   `COMPOSE_FILE=compose.yml:compose-mcp.yml` in the `.env` beside them
    (`;` instead of `:` on Windows). Every later `docker compose` command
    then reads both; one that reads only the first, as an update might,
    would start Niuet without its public address. Run
@@ -109,7 +109,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    ps` shows it healthy, and open the app.
 
 A snapshot brings back the connections it had: if one was disconnected
-since, disconnect it again in Settings.
+since, disconnect it again in Settings. An assistant used since the
+snapshot can't renew what the snapshot remembers of it: disconnect the one
+Settings lists and connect it anew.
 
 Niuet never removes the `replaced-*` folders; delete them once you're
 happy with the restore.

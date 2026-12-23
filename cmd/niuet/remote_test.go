@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mechie/butaca/kit/oauth"
 
@@ -90,5 +93,54 @@ func TestPublicServer(t *testing.T) {
 		if err != nil || len(acts) == 1 != write || write && (acts[0].By != house.By{User: alex.ID, Grant: grant}) {
 			t.Errorf("write %v: %+v %v", write, acts, err)
 		}
+	}
+}
+
+// Stopping stops every server at once: a slow request on one doesn't
+// keep another taking new ones.
+func TestServeAllStops(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	listen := func(h http.HandlerFunc) listening {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return listening{&http.Server{Handler: h, ReadHeaderTimeout: time.Second}, ln}
+	}
+	slow := listen(func(http.ResponseWriter, *http.Request) {
+		close(started)
+		<-finish
+	})
+	other := listen(func(http.ResponseWriter, *http.Request) {})
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan []error, 1)
+	go func() { done <- serveAll(ctx, slog.New(slog.DiscardHandler), slow, other) }()
+	answered := make(chan error, 1)
+	go func() {
+		res, err := http.Get("http://" + slow.ln.Addr().String())
+		if err == nil {
+			err = res.Body.Close()
+		}
+		answered <- err
+	}()
+	<-started
+	stop()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		c, err := net.Dial("tcp", other.ln.Addr().String())
+		if err != nil {
+			break
+		}
+		_ = c.Close()
+		if time.Now().After(end) {
+			t.Error("the other server still listens")
+			break
+		}
+	}
+	close(finish)
+	if err := <-answered; err != nil {
+		t.Errorf("the request under way: %v", err)
+	}
+	if errs := <-done; slices.ContainsFunc(errs, func(err error) bool { return err != nil }) {
+		t.Errorf("stopping: %v", errs)
 	}
 }
