@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,21 +29,19 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 	if err := Verify(ctx, snapshot); err != nil {
 		return "", err
 	}
-	companions := []string{dbPath, dbPath + "-wal", dbPath + "-shm"}
 	if !force {
 		if err := alone(ctx, dbPath); err != nil {
 			return "", err
 		}
 	}
 
-	dir := filepath.Dir(dbPath)
 	tmp := dbPath + ".restore.tmp"
 	drop := func() {
 		for _, p := range []string{tmp, tmp + "-wal", tmp + "-shm"} {
 			os.Remove(p)
 		}
 	}
-	if err := copyFile(snapshot, tmp); errors.Is(err, fs.ErrExist) {
+	if err := copyDB(ctx, snapshot, tmp); errors.Is(err, fs.ErrExist) {
 		return "", fmt.Errorf("another restore is under way, or one was cut short: if none is, delete %s first", tmp)
 	} else if err != nil {
 		return "", err
@@ -66,20 +63,34 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 		return "", err
 	}
 
+	aside, err := moveIn(ctx, tmp, dbPath, force, now)
+	if err != nil {
+		drop()
+	}
+	return aside, err
+}
+
+// moveIn puts the copy at tmp in the database's place, which it moves aside.
+// Making the copy took a while: the app may have started since.
+func moveIn(ctx context.Context, tmp, dbPath string, force bool, now time.Time) (string, error) {
+	if !force {
+		if err := alone(ctx, dbPath); err != nil {
+			return "", err
+		}
+	}
+	dir := filepath.Dir(dbPath)
 	var aside string
-	for _, p := range companions {
+	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
 		if _, err := os.Stat(p); err != nil {
 			continue
 		}
 		if aside == "" {
 			aside = filepath.Join(dir, "replaced-"+now.UTC().Format(snapshotLayout))
 			if err := os.Mkdir(aside, 0o700); err != nil {
-				drop()
 				return "", err
 			}
 		}
 		if err := os.Rename(p, filepath.Join(aside, filepath.Base(p))); err != nil {
-			drop()
 			return aside, fmt.Errorf("move %s aside: %w", p, err)
 		}
 	}
@@ -137,21 +148,30 @@ func expireCodes(ctx context.Context, path string, now time.Time) error {
 	return err
 }
 
-// copyFile copies src to dst, which it makes: one that's there is somebody
-// else's. If it fails, it leaves none.
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
+// copyDB writes a copy of the database at src to dst, which it makes: one
+// that's there is somebody else's. SQLite makes the copy, so it has what is
+// still in src's -wal, as in the one a restore moved aside after a crash.
+// If it fails, it leaves none.
+func copyDB(ctx context.Context, src, dst string) error {
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
-	if err = errors.Join(err, out.Sync(), out.Close()); err != nil {
+	if err = out.Close(); err == nil {
+		err = vacuumInto(ctx, src, dst)
+	}
+	if err != nil {
 		os.Remove(dst)
 	}
+	return err
+}
+
+func vacuumInto(ctx context.Context, src, dst string) error {
+	d, err := driver.Open(dsn(src, "mode=ro"))
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	_, err = d.ExecContext(ctx, `VACUUM INTO ?`, dst)
 	return err
 }

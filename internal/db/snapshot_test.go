@@ -2,6 +2,8 @@ package db
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,6 +158,47 @@ func TestKeep(t *testing.T) {
 
 	if got := Keep(snaps[:1], Retention{}); len(got) != 0 {
 		t.Errorf("zero retention kept %v", got)
+	}
+}
+
+// The one to go back to outlives that night's, for as long as its day.
+func TestSnapshotBeforeUpdate(t *testing.T) {
+	d, _ := migrated(t)
+	dir := t.TempDir()
+	day := func(n int) time.Time { return time.Date(2026, 10, n, 1, 0, 0, 0, time.UTC) }
+	take := func(f func(context.Context, *sql.DB, string, time.Time) (string, error), at time.Time) string {
+		t.Helper()
+		p, err := f(t.Context(), d, dir, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before := take(SnapshotBeforeUpdate, day(1))
+	if want := "niuet-20261001-010000Z-before-update.sqlite3"; filepath.Base(before) != want {
+		t.Errorf("%s, want %s", filepath.Base(before), want)
+	}
+	again := take(SnapshotBeforeUpdate, day(1).Add(time.Hour))
+	night := take(Snapshot, day(1).Add(150*time.Minute))
+	later := take(Snapshot, day(2))
+	last := take(Snapshot, day(3))
+	for _, step := range []struct{ daily, gone []string }{
+		{[]string{last, later, night, again, before}, nil},
+		{[]string{last, later}, []string{night, again, before}},
+	} {
+		r := Retention{Daily: 3 - len(step.gone)/3}
+		removed, err := Prune(dir, r, day(3))
+		if err != nil || !slices.Equal(removed, step.gone) {
+			t.Errorf("%d days: removed %v (%v), want %v", r.Daily, removed, err, step.gone)
+		}
+		var left []string
+		snaps, err := ListSnapshots(dir, time.UTC)
+		for _, s := range snaps {
+			left = append(left, s.Path)
+		}
+		if err != nil || !slices.Equal(left, step.daily) {
+			t.Errorf("%d days: kept %v (%v), want %v", r.Daily, left, err, step.daily)
+		}
 	}
 }
 

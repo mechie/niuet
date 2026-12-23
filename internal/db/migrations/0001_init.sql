@@ -96,7 +96,7 @@ CREATE TABLE actions (
 ) STRICT;
 CREATE INDEX actions_grant ON actions(grant_id, id) WHERE grant_id IS NOT NULL;
 
--- The action whose transaction is running, in the one row house.Act
+-- The action whose transaction is running, in the one row house.Do
 -- writes and removes: the audit triggers stamp it on every change, and a
 -- write outside an action fails.
 CREATE TABLE current_action (

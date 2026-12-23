@@ -16,7 +16,9 @@ import (
 )
 
 // migrateWithSnapshot applies pending migrations, first taking a snapshot
-// unless the database is new. If the snapshot fails, nothing is migrated.
+// unless the database is new. If the snapshot fails, nothing is migrated. If
+// no migration applies, its snapshot goes: the database is as it was, and a
+// container that starts again and again would leave one each time.
 func migrateWithSnapshot(ctx context.Context, cfg config, d *sql.DB, log *slog.Logger) ([]db.Migration, error) {
 	pending, err := db.Pending(ctx, d, db.Migrations)
 	if err != nil || len(pending) == 0 {
@@ -26,16 +28,22 @@ func migrateWithSnapshot(ctx context.Context, cfg config, d *sql.DB, log *slog.L
 	if err != nil {
 		return nil, err
 	}
+	var before string
 	if current > 0 {
-		path, err := db.Snapshot(ctx, d, cfg.BackupDir, time.Now())
+		before, err = db.SnapshotBeforeUpdate(ctx, d, cfg.BackupDir, time.Now())
 		if err != nil {
 			return nil, fmt.Errorf("snapshot before migrating: %w", err)
 		}
-		log.Info("snapshot before migrating", "path", path)
+		log.Info("snapshot before migrating", "path", before)
 	}
 	applied, err := db.Migrate(ctx, d, db.Migrations)
 	for _, m := range applied {
 		log.Info("migration applied", "name", m.Name)
+	}
+	if err != nil && len(applied) == 0 && before != "" {
+		if rmErr := os.Remove(before); rmErr != nil {
+			log.Warn("snapshot of a failed migration", "err", rmErr)
+		}
 	}
 	return applied, err
 }

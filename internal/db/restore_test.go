@@ -117,13 +117,29 @@ func TestRestoreTwice(t *testing.T) {
 }
 
 // A copy that fails leaves nothing behind.
-func TestCopyFileFails(t *testing.T) {
-	dst := filepath.Join(t.TempDir(), "copy")
-	if err := copyFile(t.TempDir(), dst); err == nil { // a folder can be opened, but not read
-		t.Error("copied a folder")
+func TestCopyDBFails(t *testing.T) {
+	src, dst := filepath.Join(t.TempDir(), "src"), filepath.Join(t.TempDir(), "copy")
+	if err := os.WriteFile(src, []byte(strings.Repeat("not a database", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyDB(t.Context(), src, dst); err == nil {
+		t.Error("copied what isn't a database")
 	}
 	if _, err := os.Stat(dst); err == nil {
 		t.Error("it left what it had copied")
+	}
+}
+
+// An app that started while the copy was being made keeps its database.
+func TestRestoreAppStarted(t *testing.T) {
+	live, path := migrated(t)
+	mustExec(t, live, `CREATE TABLE t(x)`)
+	tmp := path + ".restore.tmp"
+	if err := os.WriteFile(tmp, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if aside, err := moveIn(t.Context(), tmp, path, false, time.Now()); aside != "" || !errors.Is(err, ErrInUse) {
+		t.Errorf("moved over an open database: %q, %v", aside, err)
 	}
 }
 
@@ -154,7 +170,11 @@ func TestRestoreAfterCrash(t *testing.T) {
 	mustExec(t, live, `CREATE TABLE late(x)`)
 	crashed := filepath.Join(t.TempDir(), "niuet.db")
 	for _, ext := range []string{"", "-wal"} {
-		if err := copyFile(path+ext, crashed+ext); err != nil {
+		b, err := os.ReadFile(path + ext)
+		if err == nil {
+			err = os.WriteFile(crashed+ext, b, 0o600)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -169,6 +189,30 @@ func TestRestoreAfterCrash(t *testing.T) {
 	defer old.Close()
 	if n := scalar[int](t, old, `SELECT count(*) FROM sqlite_schema WHERE name = 'late'`); n != 1 {
 		t.Error("the database set aside lost what was only in -wal")
+	}
+	old.Close()
+
+	// Changing one's mind brings that back too: it goes in the copy.
+	kept := filepath.Join(t.TempDir(), "niuet.db")
+	for _, ext := range []string{"", "-wal"} {
+		b, err := os.ReadFile(path + ext)
+		if err == nil {
+			err = os.WriteFile(kept+ext, b, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Restore(ctx, kept, crashed, false, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	back, err := OpenReadOnly(ctx, crashed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	if n := scalar[int](t, back, `SELECT count(*) FROM sqlite_schema WHERE name = 'late'`); n != 1 {
+		t.Error("restoring a database lost what was only in its -wal")
 	}
 }
 

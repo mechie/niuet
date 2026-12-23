@@ -112,6 +112,23 @@ func TestOpenPragmas(t *testing.T) {
 	}
 }
 
+// A new database is for its owner alone, as snapshots are.
+func TestOpenMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.db")
+	d, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("its mode is %v", info.Mode())
+	}
+}
+
 func TestOpenPathWithSpaces(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "with space?#", "niuet.db")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

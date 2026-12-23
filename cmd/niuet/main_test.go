@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
@@ -119,6 +122,54 @@ func TestMigrateSnapshotSQL(t *testing.T) {
 	}
 	if code, _, _ := runCmd(t, "sql"); code != 2 {
 		t.Errorf("sql without a query: %d", code)
+	}
+}
+
+// An update that fails leaves no snapshot, however often it's tried; one
+// that works, if only in part, leaves the snapshot to go back to.
+func TestMigrateSnapshots(t *testing.T) {
+	_, backupDir := testEnv(t)
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	real := db.Migrations
+	t.Cleanup(func() { db.Migrations = real })
+	next := fstest.MapFS{}
+	names, err := fs.Glob(real, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		b, err := fs.ReadFile(real, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next[name] = &fstest.MapFile{Data: b}
+	}
+	db.Migrations = next
+	update := fmt.Sprintf("%04d_update.sql", len(names)+1)
+
+	next[update] = &fstest.MapFile{Data: []byte("CREATE TABLE broken(")}
+	if code, _, _ := runCmd(t, "migrate"); code != 1 {
+		t.Errorf("a broken update: %d", code)
+	}
+	if snaps, err := db.ListSnapshots(backupDir, time.UTC); err != nil || len(snaps) != 0 {
+		t.Errorf("a failed update left %v (%v)", snaps, err)
+	}
+	next[update] = &fstest.MapFile{Data: []byte("CREATE TABLE fine(x)")}
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Errorf("an update: %d %s", code, errOut)
+	}
+	if snaps, err := db.ListSnapshots(backupDir, time.UTC); err != nil || len(snaps) != 1 || !snaps[0].BeforeUpdate {
+		t.Errorf("an update left %v (%v)", snaps, err)
+	}
+	next[fmt.Sprintf("%04d_part.sql", len(names)+2)] = &fstest.MapFile{Data: []byte("CREATE TABLE part(x)")}
+	next[fmt.Sprintf("%04d_rest.sql", len(names)+3)] = &fstest.MapFile{Data: []byte("CREATE TABLE broken(")}
+	if code, _, _ := runCmd(t, "migrate"); code != 1 {
+		t.Errorf("an update that stops halfway: %d", code)
+	}
+	if snaps, err := db.ListSnapshots(backupDir, time.UTC); err != nil || len(snaps) != 2 {
+		t.Errorf("an update that stopped halfway left %v (%v)", snaps, err)
 	}
 }
 

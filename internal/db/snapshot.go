@@ -19,7 +19,11 @@ import (
 // night it goes back, and the later snapshot could look like the older.
 const snapshotLayout = "20060102-150405Z"
 
-var snapshotName = regexp.MustCompile(`^niuet-(\d{8}-\d{6}Z)\.sqlite3$`)
+// beforeUpdate marks the snapshots to go back to if an update turns out
+// badly, which Keep keeps apart from the night's.
+const beforeUpdate = "-before-update"
+
+var snapshotName = regexp.MustCompile(`^niuet-(\d{8}-\d{6}Z)(` + beforeUpdate + `)?\.sqlite3$`)
 
 // SnapshotName is the file name for a snapshot taken at t, in UTC.
 func SnapshotName(t time.Time) string {
@@ -38,13 +42,25 @@ func SnapshotName(t time.Time) string {
 // dir has to be there. One that isn't is most likely a volume that isn't
 // mounted, and making it would keep the backups where nobody looks.
 func Snapshot(ctx context.Context, db *sql.DB, dir string, now time.Time) (string, error) {
+	return snapshot(ctx, db, dir, now, SnapshotName)
+}
+
+// SnapshotBeforeUpdate is Snapshot, for the state the database has before
+// migrating it: the only one the previous version can open.
+func SnapshotBeforeUpdate(ctx context.Context, db *sql.DB, dir string, now time.Time) (string, error) {
+	return snapshot(ctx, db, dir, now, func(t time.Time) string {
+		return strings.Replace(SnapshotName(t), ".", beforeUpdate+".", 1)
+	})
+}
+
+func snapshot(ctx context.Context, db *sql.DB, dir string, now time.Time, name func(time.Time) string) (string, error) {
 	var final, tmp string
 	for tries := 0; final == ""; tries++ {
 		if tries > 60 {
-			return "", fmt.Errorf("snapshot %s already exists, and the minute after it is taken", SnapshotName(now))
+			return "", fmt.Errorf("snapshot %s already exists, and the minute after it is taken", name(now))
 		}
 		var err error
-		if final, tmp, err = reserve(filepath.Join(dir, SnapshotName(now.Add(time.Duration(tries)*time.Second)))); err != nil {
+		if final, tmp, err = reserve(filepath.Join(dir, name(now.Add(time.Duration(tries)*time.Second)))); err != nil {
 			return "", err
 		}
 	}
@@ -146,8 +162,9 @@ func syncFile(path string) error {
 
 // A SnapshotFile is a finished snapshot in the backup folder.
 type SnapshotFile struct {
-	Path  string
-	Taken time.Time // from the file name, in loc
+	Path         string
+	Taken        time.Time // from the file name, in loc
+	BeforeUpdate bool      // taken by SnapshotBeforeUpdate
 }
 
 // ListSnapshots returns the snapshots in dir, newest first, with
@@ -167,14 +184,15 @@ func ListSnapshots(dir string, loc *time.Location) ([]SnapshotFile, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, SnapshotFile{Path: filepath.Join(dir, e.Name()), Taken: t.In(loc)})
+		out = append(out, SnapshotFile{Path: filepath.Join(dir, e.Name()), Taken: t.In(loc), BeforeUpdate: m[2] != ""})
 	}
 	slices.SortFunc(out, func(a, b SnapshotFile) int { return b.Taken.Compare(a.Taken) })
 	return out, nil
 }
 
 // Retention says how many snapshots Prune keeps: the newest one of each of
-// the Daily most recent days that have one, and likewise for Monthly.
+// the Daily most recent days that have one, and likewise for Monthly. Those
+// taken before an update are all kept as long as their day's is.
 type Retention struct {
 	Daily, Monthly int
 }
@@ -233,6 +251,7 @@ func Prune(dir string, r Retention, now time.Time) ([]string, error) {
 // first, as ListSnapshots returns them.
 func Keep(snaps []SnapshotFile, r Retention) map[string]bool {
 	keep := map[string]bool{}
+	day := func(t time.Time) string { return t.Format("2006-01-02") }
 	bucket := func(n int, key func(time.Time) string) {
 		seen := map[string]bool{}
 		for _, s := range snaps {
@@ -247,7 +266,18 @@ func Keep(snaps []SnapshotFile, r Retention) map[string]bool {
 			keep[s.Path] = true
 		}
 	}
-	bucket(r.Daily, func(t time.Time) string { return t.Format("2006-01-02") })
+	bucket(r.Daily, day)
+	days := map[string]bool{}
+	for _, s := range snaps {
+		if keep[s.Path] {
+			days[day(s.Taken)] = true
+		}
+	}
+	for _, s := range snaps {
+		if s.BeforeUpdate && days[day(s.Taken)] {
+			keep[s.Path] = true
+		}
+	}
 	bucket(r.Monthly, func(t time.Time) string { return t.Format("2006-01") })
 	return keep
 }

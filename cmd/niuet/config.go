@@ -23,7 +23,8 @@ environment:
   NIUET_DATA_DIR    database folder (default /data)
   NIUET_BACKUP_DIR  snapshot folder (default /backups)
   NIUET_LOG_LEVEL   debug, info, warn or error (default info)
-  TZ                time zone snapshots' days are counted in (default UTC)
+  TZ                time zone snapshots' days are counted in (default UTC;
+                    their names are always in UTC)
 `
 
 type config struct {

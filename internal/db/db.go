@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -42,6 +43,12 @@ func dsn(path, params string) string {
 
 // Open opens the database read-write, creating it if needed.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	// SQLite's default 0644 would let any account on the host read a new
+	// one, as with snapshots (reserve). An empty file is a new database to
+	// it, and any trouble making one is for it to report.
+	if f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600); err == nil {
+		f.Close()
+	}
 	db, err := driver.Open(dsn(path, rwParams))
 	if err != nil {
 		return nil, err
