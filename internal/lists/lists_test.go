@@ -147,14 +147,17 @@ func TestLateTick(t *testing.T) {
 			t.Errorf("action %d, %v", action, err)
 		}
 	}
-	late(true, alex, true, time.Hour) // on one's own, whenever it was
-	late(true, alex, false, 10*time.Minute)
+	late(false, alex, true, time.Hour) // from before it was there
 	did(t)(s.Tick(t.Context(), sam, id, eggs, true))
 	did(t)(s.AddItem(t.Context(), sam, id, "eggs")) // needed again
 	late(false, alex, true, 2*time.Minute)          // from before that
 	s.want(t, id, "Milk Alex, Eggs Sam |")
 	did(t)(s.AddItem(t.Context(), alex, id, "Bread"))
-	late(true, alex, true, 2*time.Minute)
+	bread := s.find(t, id, "Bread")
+	if action, err := s.LateTick(t.Context(), alex, id, bread, true, 2*time.Minute); err != nil || action != 0 {
+		t.Errorf("after one's own, from another phone: action %d, %v", action, err)
+	}
+	late(true, alex, true, 0)
 	if _, err := s.House.DB.Exec(`INSERT INTO oauth_grants (id, user_id, name, token_tail, scope, resource, created_at, expires_at)
 		VALUES (1, 1, 'x', 'x', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z')`); err != nil {
 		t.Fatal(err)

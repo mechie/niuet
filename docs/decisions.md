@@ -109,8 +109,8 @@ keeps the lists' pages, the only ones it does (every other page must be
 fresh): each as it was last seen, shown when the server can't be reached
 or takes too long. What's ticked shows at once and waits on the phone
 until it can be sent, from whatever page is open then. It says how long
-ago it was: if someone else has changed the item since, theirs stands,
-since what was ticked may have been put back to buy again. Only ticks
+ago it was: if the item has changed since, from any other device, that
+stands, since what was ticked may have been put back to buy again. Only ticks
 wait: anything else says there's no signal and keeps what was typed. A
 kept page stays on a phone until its
 browser's data is cleared, also on one that's no longer let in.
