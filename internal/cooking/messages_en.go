@@ -78,6 +78,7 @@ var en = map[string]string{
 	"cooking.changed.tips":        "The tips",
 	"cooking.changed.order":       "The order of the ingredients",
 	"cooking.changed.ingredient":  "Where %s goes",
+	"cooking.changed.details":     "%s: details",
 	"cooking.changed.steps.one":   "%d step",
 	"cooking.changed.steps.other": "%d steps",
 	"cooking.also_changed":        "Also changed: %s",

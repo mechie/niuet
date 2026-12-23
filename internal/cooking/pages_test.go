@@ -171,8 +171,10 @@ func TestRecipePage(t *testing.T) {
 	b.Get(at).OK(200).Has(`href="`+at+`-lentil-stew/versions"`, "<strong>Version 2</strong>, not cooked yet", "Too thick")
 	b.Get(at+"?version=1").OK(200).Has("The newest is version 2", "1 h 15 min", `href="`+at+`-lentil-stew" data-hook="newest"`).Lacks("Too thick")
 	b.cook(t, id, CookLog{})
+	// Still the old one's.
 	b.Get(at).OK(200).Has(`<h1>Lentil stew</h1>
-      <p class="meta"><svg class="stars" viewBox="0 0 120 24" role="img" aria-label="3 stars"`) // still the old one's
+      <p class="meta"><svg class="stars" viewBox="0 0 120 24" role="img" aria-label="3 stars"`, "</svg><span>version 1</span>")
+	b.Get(at + "?version=1").OK(200).Lacks("<span>version 1</span>")
 	// Rated together by who cooks it twice, and not with the old one's.
 	b.cook(t, id, CookLog{Ratings: []Rating{{User: 1, Score: 2}}})
 	b.cook(t, id, CookLog{Ratings: []Rating{{User: 1, Score: 6}}})
@@ -205,26 +207,28 @@ func TestScaling(t *testing.T) {
 	}
 	lentils := Path(add(t, b.s, stew, stewText), stew.Title)
 	loaf := of("Loaf", Yield{Low: 1, Unit: "loaf"}, "500 g flour")
+	muffins := of("Muffins", Yield{Low: 120, Unit: "muffins"}, "1200 g flour")
 	batter := of("Batter", Yield{Low: 1.5}, "3 eggs")
 	nothing := of("Dressing", Yield{}, "2 tbsp oil")
 
 	const fixed = "1⅓ cups (320 ml)" // the water, which stays
 	for _, c := range []struct{ path, makes, fewer, more, amounts string }{
-		{lentils, "Serves 4–6", "?for=3", "?for=5", "300 g (11 oz), " + fixed + ", 1–2, to taste"},
-		{lentils + "?for=8", "Serves 8–12", "?for=7", "?for=9", "600 g (1⅓ lb), " + fixed + ", 2–4, to taste"},
+		{lentils, "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", "300 g (11 oz), " + fixed + ", 1–2, to taste"},
+		{lentils + "?for=8", "Serves 8–12", "?for=7&amp;version=1", "?for=9&amp;version=1", "600 g (1⅓ lb), " + fixed + ", 2–4, to taste"},
 		{lentils + "?for=5&version=1", "Serves 5–7½", "?version=1", "?for=6&amp;version=1", "375 g (13 oz), " + fixed + ", 1¼–2½, to taste"},
-		{lentils + "?for=99", "Serves 99–149", "?for=98", "-", ""},
-		{lentils + "?for=98", "Serves 98–147", "?for=97", "?for=99", ""},
-		{lentils + "?for=1", "Serves 1–1½", "-", "?for=2", ""},
-		{lentils + "?for=0", "Serves 4–6", "?for=3", "?for=5", ""},
-		{lentils + "?for=100", "Serves 4–6", "?for=3", "?for=5", ""},
-		{lentils + "?for=lots", "Serves 4–6", "?for=3", "?for=5", ""},
-		{loaf, "Makes 1 loaf", "-", "?for=2", ""},
-		{loaf + "?for=2", "Makes 2 loaf", "", "?for=3", ""},
-		{batter, "Serves 1½", "?for=1", "?for=2", "3"},
-		{batter + "?for=2", "Serves 2", "?for=1", "?for=3", "4"},
-		{nothing, "Made ×1", "-", "?for=2", "2 tbsp (30 ml)"},
-		{nothing + "?for=3", "Made ×3", "?for=2", "?for=4", "6 tbsp (90 ml)"},
+		{lentils + "?for=99", "Serves 99–149", "?for=98&amp;version=1", "-", ""},
+		{lentils + "?for=98", "Serves 98–147", "?for=97&amp;version=1", "?for=99&amp;version=1", ""},
+		{lentils + "?for=1", "Serves 1–1½", "-", "?for=2&amp;version=1", ""},
+		{lentils + "?for=0", "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", ""},
+		{lentils + "?for=100", "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", ""},
+		{lentils + "?for=lots", "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", ""},
+		{muffins, "Makes 120 muffins", "?for=99&amp;version=1", "-", "1200 g (2⅔ lb)"},
+		{loaf, "Makes 1 loaf", "-", "?for=2&amp;version=1", ""},
+		{loaf + "?for=2", "Makes 2 loaf", "?version=1", "?for=3&amp;version=1", ""},
+		{batter, "Serves 1½", "?for=1&amp;version=1", "?for=2&amp;version=1", "3"},
+		{batter + "?for=2", "Serves 2", "?for=1&amp;version=1", "?for=3&amp;version=1", "4"},
+		{nothing, "Made ×1", "-", "?for=2&amp;version=1", "2 tbsp (30 ml)"},
+		{nothing + "?for=3", "Made ×3", "?for=2&amp;version=1", "?for=4&amp;version=1", "6 tbsp (90 ml)"},
 	} {
 		page := b.Get(c.path).OK(200).Has(">" + c.makes + "<")
 		base, _, _ := strings.Cut(c.path, "?")
@@ -244,12 +248,13 @@ func TestScaling(t *testing.T) {
 func TestVersionsPage(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
-	id := add(t, b.s, Details{Title: "Buns"}, Content{Yield: Yield{Low: 6}, Ingredients: ingredients("500 g flour", "2 eggs", "1 tsp salt", "seeds", "10 g yeast")})
+	id := add(t, b.s, Details{Title: "Buns"}, Content{Yield: Yield{Low: 6}, Ingredients: ingredients("500 g flour", "2 eggs", "1 tsp salt", "seeds", "10 g yeast", "1 lemon")})
 	b.cook(t, id, CookLog{Version: 1, Ratings: []Rating{{User: 1, Score: 6}}})
 	b.edit(t, id, 1, "Too dry", func(_ *Details, c *Content) {
-		c.Ingredients = ingredients("400 g flour", "1 tsp salt", "2 tbsp milk", "1 tbsp seeds", "10 g yeast")
+		c.Ingredients = ingredients("400 g flour", "1 tsp salt", "2 tbsp milk", "1 tbsp seeds", "10 g yeast", "1 lemon")
 		c.Ingredients[1].Note = "flaky"
 		c.Ingredients[4].Section = "Starter"
+		c.Ingredients[5].Optional = true
 		c.Yield.Low, c.Total, c.Tips, c.Steps = 8, 90, "Warm.", []string{"Mix.", "Bake."}
 	})
 	at := Path(id, "Buns")
@@ -258,7 +263,7 @@ func TestVersionsPage(t *testing.T) {
 	text := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(page.Body.String(), " ")), " ")
 	for _, want := range []string{
 		"Version 2 Not made yet Too dry 1 Mar 2026 · alex", "flour 500 g 400 g", "eggs 2 (gone)", "salt 1 tsp 1 tsp, flaky",
-		"milk 2 tbsp (new)", "seeds some 1 tbsp", "Also changed: 2 steps, How long it takes, How much it makes, The tips, Where yeast goes",
+		"milk 2 tbsp (new)", "seeds some 1 tbsp", "Also changed: 2 steps, How long it takes, How much it makes, The tips, Where yeast goes, lemon: details",
 		"Version 1 The first one 1 Mar 2026 · alex · cooked once",
 	} {
 		if !strings.Contains(text, want) {
