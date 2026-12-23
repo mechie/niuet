@@ -28,7 +28,7 @@ func newHouse(t *testing.T) *House {
 		}
 	}
 	exec(t, d, `CREATE TABLE shelves (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE) STRICT;
-		CREATE TABLE jars (id INTEGER PRIMARY KEY, shelf INTEGER NOT NULL REFERENCES shelves(id), label TEXT, litres REAL) STRICT;
+		CREATE TABLE jars (id INTEGER PRIMARY KEY AUTOINCREMENT, shelf INTEGER NOT NULL REFERENCES shelves(id), label TEXT, litres REAL) STRICT;
 		INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
 		INSERT INTO oauth_grants (id, user_id, client_id, name, token_tail, scope, resource, created_at, expires_at) VALUES
 			(1, 1, 'c', NULL, NULL, 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z'),
@@ -284,6 +284,21 @@ func TestUndo(t *testing.T) {
 	}
 }
 
+// What was added since doesn't take a deleted row's place, though it was
+// the last one: it can still come back.
+func TestUndoDeleteAfterInsert(t *testing.T) {
+	h := newHouse(t)
+	do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`, `INSERT INTO jars (shelf, label) VALUES (1, 'Paprika')`)
+	id := do(t, h, `DELETE FROM jars WHERE id = 1`)
+	do(t, h, `INSERT INTO jars (shelf, label) VALUES (1, 'Mint')`)
+	if _, err := h.Undo(t.Context(), By{User: 1}, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := state(t, h), "jar 1 on 1 Paprika null, jar 2 on 1 Mint null, shelf 1 Spices"; got != want {
+		t.Errorf("undone:\n%s\nwant\n%s", got, want)
+	}
+}
+
 // Undoing an undo's undo, and so on: who's undone by whom follows.
 func TestUndoLine(t *testing.T) {
 	h := newHouse(t)
@@ -440,7 +455,7 @@ func TestUndoAfterMigration(t *testing.T) {
 // A column can have any name.
 func TestUndoQuotedColumn(t *testing.T) {
 	h := newHouse(t)
-	exec(t, h.DB, `CREATE TABLE odd (id INTEGER PRIMARY KEY, "a""b'c" TEXT) STRICT`)
+	exec(t, h.DB, `CREATE TABLE odd (id INTEGER PRIMARY KEY AUTOINCREMENT, "a""b'c" TEXT) STRICT`)
 	tx, err := h.DB.Begin()
 	if err != nil {
 		t.Fatal(err)

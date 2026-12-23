@@ -16,7 +16,8 @@ import (
 
 // audited lists the tables whose rows people change: their history is
 // kept and their changes can be undone. Each has an
-// id INTEGER PRIMARY KEY.
+// id INTEGER PRIMARY KEY AUTOINCREMENT: undoing a deletion brings a row
+// back under its ID, which no other may have taken since.
 var audited = map[string]bool{}
 
 // unaudited tables are left out of change_log. A test fails on any table

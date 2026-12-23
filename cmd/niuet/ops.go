@@ -99,10 +99,10 @@ Verifies SNAPSHOT (a path, or a file name in the backup folder) and makes it
 the live database. The current database and its -wal/-shm files are moved
 into a replaced-<time> folder in the data folder, not deleted. Remote MCP
 sign-in codes in SNAPSHOT expire at once. Stop the app first; -force skips
-the check for -wal/-shm files left by a crash.
+the check that nothing has the database open, for one too broken to ask.
 `)
 	}
-	force := fs.Bool("force", false, "restore even if -wal/-shm files exist")
+	force := fs.Bool("force", false, "restore even if the database looks in use, or is too broken to tell")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

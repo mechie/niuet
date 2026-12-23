@@ -34,8 +34,9 @@ data; leave out anything in doubt.
   without JavaScript.
 - **Every change to shared data is an action.** Write through `house.Do`;
   the audit triggers refuse a write outside one. A new table is listed as
-  audited or not in `internal/db/audit.go`, has `id INTEGER PRIMARY KEY`
-  if audited, and no cascading foreign keys (tests check).
+  audited or not in `internal/db/audit.go`, and if audited has
+  `id INTEGER PRIMARY KEY AUTOINCREMENT` and no cascading foreign keys
+  (tests check).
 - **gosec runs in `make lint`.** Fix a finding, or mark a false positive
   with `// #nosec G### -- why` on its line (the rule and reason are
   required).

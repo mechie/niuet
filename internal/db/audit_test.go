@@ -27,6 +27,11 @@ func TestEveryTableHasAuditDecision(t *testing.T) {
 		if pk := scalar[string](t, db, `SELECT group_concat(name || ' ' || type) FROM pragma_table_info(?) WHERE pk > 0`, table); pk != "id INTEGER" {
 			t.Errorf("table %s: its key is %s, not id INTEGER", table, pk)
 		}
+		// Without AUTOINCREMENT, the next row takes the ID of a deleted last
+		// one, which then can't come back.
+		if !strings.Contains(strings.Join(strings.Fields(scalar[string](t, db, `SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?`, table)), " "), "id INTEGER PRIMARY KEY AUTOINCREMENT") {
+			t.Errorf("table %s: its id isn't INTEGER PRIMARY KEY AUTOINCREMENT", table)
+		}
 		// A cascade would let one person's undo take what someone else
 		// added since.
 		if n := scalar[int](t, db, `SELECT count(*) FROM pragma_foreign_key_list(?) WHERE on_delete <> 'NO ACTION'`, table); n != 0 {

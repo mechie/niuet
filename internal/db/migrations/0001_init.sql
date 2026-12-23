@@ -10,8 +10,9 @@
 -- - Every write to an audited table belongs to an action and is recorded
 --   in change_log by triggers that internal/db/audit.go generates from
 --   the schema after each migration. Audited tables have an
---   id INTEGER PRIMARY KEY, and rows are really deleted: the log keeps
---   what an undo needs to bring them back.
+--   id INTEGER PRIMARY KEY AUTOINCREMENT, so that no ID is given out
+--   twice, and rows are really deleted: the log keeps what an undo needs
+--   to bring them back.
 
 -- Marks the file as a Niuet database (see db.ApplicationID).
 PRAGMA application_id = 1313428820;

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,8 +31,18 @@ func TestRestore(t *testing.T) {
 		t.Fatalf("restore over an open database: %v", err)
 	}
 	live.Close()
-	if _, err := os.Stat(path + "-wal"); err == nil {
-		t.Fatal("-wal still there after close; the in-use check would misfire")
+	// Reading it with the app stopped leaves -wal and -shm files, which
+	// don't mean it's in use.
+	ro, err := OpenReadOnly(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[string](t, ro, `SELECT x FROM t`); got != "after" {
+		t.Errorf("live database has %q", got)
+	}
+	ro.Close()
+	if _, err := os.Stat(path + "-shm"); err != nil {
+		t.Fatalf("reading the database left no -shm, so this tests nothing: %v", err)
 	}
 
 	now := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
@@ -40,6 +52,17 @@ func TestRestore(t *testing.T) {
 	}
 	if want := filepath.Join(filepath.Dir(path), "replaced-20261024-120000Z"); aside != want {
 		t.Errorf("aside %s, want %s", aside, want)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := []string{"niuet.db", "replaced-20261024-120000Z"}; !slices.Equal(names, want) {
+		t.Errorf("the restore left %v, want %v", names, want)
 	}
 	old, err := OpenReadOnly(ctx, filepath.Join(aside, "niuet.db"))
 	if err != nil {
@@ -79,6 +102,62 @@ func TestRestoreRefusesBadSnapshot(t *testing.T) {
 		if e.IsDir() {
 			t.Errorf("moved files aside for a bad snapshot: %s", e.Name())
 		}
+	}
+}
+
+// After a crash the last writes are only in -wal: the database set aside
+// has them.
+func TestRestoreAfterCrash(t *testing.T) {
+	ctx := t.Context()
+	live, path := migrated(t)
+	snap, err := Snapshot(ctx, live, t.TempDir(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, live, `CREATE TABLE late(x)`)
+	crashed := filepath.Join(t.TempDir(), "niuet.db")
+	for _, ext := range []string{"", "-wal"} {
+		if err := copyFile(path+ext, crashed+ext); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aside, err := Restore(ctx, snap, crashed, false, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := OpenReadOnly(ctx, filepath.Join(aside, "niuet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	if n := scalar[int](t, old, `SELECT count(*) FROM sqlite_schema WHERE name = 'late'`); n != 1 {
+		t.Error("the database set aside lost what was only in -wal")
+	}
+}
+
+// A database that doesn't open can't be asked: it's replaced by force only.
+func TestRestoreOverBroken(t *testing.T) {
+	ctx := t.Context()
+	live, _ := migrated(t)
+	snap, err := Snapshot(ctx, live, t.TempDir(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "niuet.db")
+	for _, ext := range []string{"", "-wal"} {
+		if err := os.WriteFile(path+ext, []byte("not a database"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Restore(ctx, snap, path, false, time.Now()); err == nil || errors.Is(err, ErrInUse) || !strings.Contains(err.Error(), "-force") {
+		t.Errorf("restore over a broken database: %v", err)
+	}
+	aside, err := Restore(ctx, snap, path, true, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(aside, "niuet.db")); err != nil || string(b) != "not a database" {
+		t.Errorf("set aside %q, %v", b, err)
 	}
 }
 

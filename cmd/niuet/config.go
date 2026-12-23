@@ -16,7 +16,7 @@ commands (niuet <command> -h tells more):
                run one read-only statement and print the rows (-timeout 30s)
   restore [-force] FILE
                replace the database with a snapshot (app must be stopped;
-               -force after a crash)
+               -force if the database is too broken to tell)
   version      print the version
 
 environment:
