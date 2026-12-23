@@ -67,7 +67,10 @@ type Act struct {
 	*sql.Tx
 	ID int64
 	At time.Time
-	By By
+	// Made is when it was done, if that's before it got here: a callback
+	// of Do sets it for what waited on a phone without signal.
+	Made time.Time
+	By   By
 	// Kind and Subject are what the history calls it. Do's callback may
 	// set them when they're only known once the work is under way.
 	Kind, Subject string
@@ -110,6 +113,11 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 	}
 	if a.Kind != kind || a.Subject != subject {
 		if _, err := tx.ExecContext(ctx, `UPDATE actions SET kind = ?, subject = ? WHERE id = ?`, a.Kind, a.Subject, a.ID); err != nil {
+			return 0, err
+		}
+	}
+	if !a.Made.IsZero() {
+		if _, err := tx.ExecContext(ctx, `UPDATE actions SET made_at = ? WHERE id = ?`, db.Time(a.Made), a.ID); err != nil {
 			return 0, err
 		}
 	}
