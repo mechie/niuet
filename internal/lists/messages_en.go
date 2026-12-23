@@ -22,7 +22,7 @@ var en = map[string]string{
 
 	"lists.title":       "Lists",
 	"lists.which":       "Which list",
-	"lists.none":        "No lists yet",
+	"lists.none":        "No lists in use",
 	"lists.empty":       "Nothing on this list",
 	"lists.all_done":    "All done!",
 	"lists.clear":       "Clear ticked items",

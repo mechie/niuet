@@ -184,10 +184,13 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 		if err != nil {
 			return nil, err
 		}
-		// One that's on the other list too becomes that one.
+		// One that's on the other list too becomes that one, to do if
+		// either was.
 		if pick(there, itemText, i.Text).ID != 0 {
-			if _, _, err := addItem(ctx, a, to.ID, i.Text); err != nil {
-				return nil, err
+			if !i.Ticked {
+				if _, _, err := addItem(ctx, a, to.ID, i.Text); err != nil {
+					return nil, err
+				}
 			}
 			err = removeItem(ctx, a, i)
 		} else {
@@ -203,9 +206,11 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 
 func itemText(i Item) string { return i.Text }
 
-// alike reports whether one of two names has all the other's words.
+// alike reports whether one of two names has all the other's words. One
+// without any ("🍋") is like no other.
 func alike(a, b string) bool {
-	return words.Named(a, words.Of(b)) || words.Named(b, words.Of(a))
+	x, y := words.Of(a), words.Of(b)
+	return len(x) > 0 && len(y) > 0 && (words.Named(a, y) || words.Named(b, x))
 }
 
 // known finds a list in use by its name.

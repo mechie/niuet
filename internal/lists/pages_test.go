@@ -37,7 +37,7 @@ func TestListPages(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())
 	other := b.As(webtest.Sam)
-	b.Get("/lists").OK(200).Has("<h1>Lists</h1>", "No lists yet", `href="/lists/new"`).Lacks("[lists.", `action="/lists/0`)
+	b.Get("/lists").OK(200).Has("<h1>Lists</h1>", "No lists in use", `href="/lists/new"`).Lacks("[lists.", `action="/lists/0`)
 	b.Get("/lists/new").OK(200).Has(`action="/lists/new"`, "<h1>New list</h1>")
 	b.Post("/lists/new", url.Values{"name": {" "}}).OK(422).Has("Give it a name.", `action="/lists/new"`)
 	b.Post("/lists/new", url.Values{"name": {"Market"}}).To("/lists/1")
