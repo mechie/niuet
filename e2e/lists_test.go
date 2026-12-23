@@ -116,10 +116,41 @@ func TestListsOffline(t *testing.T) {
 		s.open("/cooking")
 		s.wantText("h1", "Can't reach home")
 	})
-	s.open("/lists/1")
-	s.eventually("the tick is sent", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
-	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
+	// From any page.
+	s.open("/cooking")
 	other := s.as(otherLogin)
 	other.open("/lists/1")
-	other.eventually("it's ticked for the other too", other.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
+	other.eventually("it's ticked for the other too", other.shows(ticked))
+	s.open("/lists/1")
+	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
+	if s.count(ticked) != 1 {
+		t.Error("the tick wasn't sent")
+	}
+}
+
+// What the other does with the list itself shows too, and what's being
+// typed stays.
+func TestListsKeepUp(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "type", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat mi"))
+	other := s.as(otherLogin)
+	other.open("/lists/1/name")
+	step(other, "rename it", chromedp.SetValue(chromedp.CSS(`[name=name]`), "Greengrocer"))
+	other.tapToLoad(`button.primary`)
+	s.eventually("its new name", s.shows(`#adding input[placeholder*="Greengrocer"]:focus`))
+	s.wantText("h1", "Greengrocer")
+	step(s, "type on", chromedp.SendKeys(chromedp.CSS(`#add input`), "lk"+kb.Enter))
+	s.eventually("the new item", s.shows(`#items [aria-label="Tick Oat milk"]`))
+
+	other.tap(`[data-hook=list-menu] summary`)
+	other.tapToLoad(`form[action$="/archive"] button`)
+	s.eventually("it's archived", s.shows(`#away form`))
+	if s.count(`#add`) != 0 {
+		t.Error("an archived list still takes things")
+	}
+	other.open("/lists/1")
+	other.tapToLoad(`#away button`)
+	s.eventually("it's back", s.shows(`#add`))
 }

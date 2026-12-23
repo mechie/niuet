@@ -1,0 +1,115 @@
+"use strict";
+// What's done without signal, such as ticking something off a list, waits
+// here until it can be sent: in localStorage, so also after the app is
+// closed, and it's sent from whatever page is open next. This knows
+// nothing of the page (app.js does), so that it's tested by itself
+// (e2e/unit_test.go). A page loads this script again when another is written in
+// its place; what waits is the same.
+//
+// how is what it uses of the browser: storage, fetch, locks (may be
+// missing), and now, the time in milliseconds.
+window.niuetWaiting = window.niuetWaiting || function (how) {
+  var PREFIX = "waiting:";
+  var mine = {}; // what the browser wouldn't store: gone with this page
+  var last = 0, going = null;
+  var w = {
+    sent: 0, // how many were sent, for telling an answer from before
+  };
+
+  // all are those waiting, oldest first. Each is stored by itself, under a
+  // key no other page can come up with, so two pages adding at once don't
+  // lose one another's.
+  w.all = function () {
+    var found = Object.keys(mine).map(function (k) { return [k, mine[k]]; });
+    try {
+      for (var i = 0; i < how.storage.length; i++) {
+        var k = how.storage.key(i);
+        if (k.indexOf(PREFIX) === 0) found.push([k, how.storage.getItem(k)]);
+      }
+    } catch (e) {}
+    return found.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (f) {
+      try {
+        return Object.assign(JSON.parse(f[1]), { key: f[0] });
+      } catch (e) {
+        return null;
+      }
+    }).filter(function (e) { return e && e.url && e.body; });
+  };
+
+  // last is what the last of them says url should be; null: nothing.
+  w.last = function (url) {
+    return w.all().reduce(function (found, e) { return e.url === url ? e.body : found; }, null);
+  };
+
+  // lasting is whether they'd all still be here after closing the app.
+  w.lasting = function () { return Object.keys(mine).length === 0; };
+
+  // put leaves something to be sent. It says what url should be, rather
+  // than to change it: it goes instead of what waits for the same url, and
+  // sending it twice does no harm.
+  w.put = function (url, body) {
+    last = Math.max(last + 1, how.now());
+    var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
+    var before = w.all().filter(function (e) { return e.url === url; });
+    var text = JSON.stringify({ url: url, body: body, at: last });
+    try {
+      how.storage.setItem(key, text);
+    } catch (e) { // full, or not allowed
+      mine[key] = text;
+    }
+    before.forEach(drop);
+  };
+
+  function drop(e) {
+    delete mine[e.key];
+    try {
+      how.storage.removeItem(e.key);
+    } catch (err) {}
+  }
+
+  // send sends them, one at a time and one page at a time, and says
+  // whether nothing's left.
+  w.send = function () {
+    if (going) return going;
+    if (!w.all().length) return Promise.resolve(true);
+    going = alone(drain).catch(function () { return false; }).then(function (all) {
+      going = null;
+      return all ? w.send() : false; // more may have come meanwhile
+    });
+    return going;
+  };
+
+  // alone keeps other pages from sending the same: an older one arriving
+  // last would undo a newer one.
+  function alone(f) {
+    if (!how.locks) return f();
+    return how.locks.request("niuet-waiting", { signal: soon(20000) }, f);
+  }
+
+  function drain() {
+    var e = w.all()[0];
+    if (!e) return Promise.resolve(true);
+    // How long ago, since this clock and the server's may not agree.
+    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.round((how.now() - e.at) / 1000)) }, e.body));
+    return how.fetch(e.url, {
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(10000),
+    }).then(function (r) {
+      // Refused, or on something that's gone, it won't do better later. An
+      // answer that isn't the app's (a café's sign-in page) doesn't count.
+      if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 422].indexOf(r.status) < 0) return false;
+      drop(e);
+      w.sent++;
+      return drain();
+    });
+  }
+
+  // soon is for a request: poor signal can leave one hanging.
+  function soon(ms) {
+    var c = new AbortController();
+    setTimeout(function () { c.abort(); }, ms);
+    return c.signal;
+  }
+  w.soon = soon;
+
+  return w;
+};
