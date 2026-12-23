@@ -305,19 +305,19 @@ func (b *syncBuffer) String() string {
 
 // session is one test's app and browser tab.
 type session struct {
-	t       *testing.T
-	ctx     context.Context
-	app     *app
-	c       config
-	login   string
-	base    string
-	taps    int // taps and clicks so far
+	t     *testing.T
+	ctx   context.Context
+	app   *app
+	c     config
+	login string
+	base  string
+	taps  int // taps and clicks so far
 
 	mu       sync.Mutex
 	away     bool
 	dropped  map[string]bool // the paths asked for while away
-	problems []string // console errors, exceptions, CSP violations, error pages
-	errorAt  string   // the URL that is meant to answer with an error
+	problems []string        // console errors, exceptions, CSP violations, error pages
+	errorAt  string          // the URL that is meant to answer with an error
 }
 
 type config struct {
