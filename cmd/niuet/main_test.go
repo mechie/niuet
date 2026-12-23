@@ -753,7 +753,7 @@ func TestServe(t *testing.T) {
 
 // Everything the binary's sections bring fits together.
 func TestSections(t *testing.T) {
-	app, err := web.New(web.Config{Photos: &photos.Files{}, House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{House: &house.House{}, Photos: &photos.Files{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

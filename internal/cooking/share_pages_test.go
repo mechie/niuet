@@ -1,12 +1,17 @@
 package cooking
 
 import (
+	"bytes"
 	"net/url"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 func TestSharedPhotos(t *testing.T) {
@@ -80,4 +85,46 @@ func TestPhotosKept(t *testing.T) {
 	}
 	undo(t, b.s, action)
 	b.Get(recipe(t, b.s, id, 0).Photos[0].URL()).OK(200)
+}
+
+// One someone is about to say what of isn't deleted then, however long ago
+// it came, and neither is it left without its thumbnail.
+func TestPruneSpares(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	files := b.App.Photos
+	old := time.Now().Add(-48 * time.Hour)
+	age := func(names ...string) {
+		t.Helper()
+		for _, n := range names {
+			if err := os.Chtimes(filepath.Join(files.Dir, n), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var kept []photos.File
+	for range 2 {
+		f, err := files.Save(bytes.NewReader(picture(t)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		age(f.Name, path.Base(f.Thumb()))
+		kept = append(kept, f)
+	}
+	cut := kept[0].Name + ".tmp"
+	if err := os.WriteFile(filepath.Join(files.Dir, cut), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	age(cut)
+	if _, err := files.File(kept[1].Name); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := files.Prune(t.Context(), b.House.DB, time.Now()); n != 3 || err != nil {
+		t.Errorf("deleted %d (%v), want the first one's 3", n, err)
+	}
+	b.Get(kept[1].URL()).OK(200)
+	b.Get(kept[1].Thumb()).OK(200)
+	if _, err := files.File(kept[0].Name); err == nil {
+		t.Error("the first is still there")
+	}
 }
