@@ -485,8 +485,8 @@ func TestShareTarget(t *testing.T) {
 	t.Parallel()
 	webtest.New(t).Get("/manifest.webmanifest").OK(200).Lacks("share_target")
 	webtest.New(t, web.Section{Name: "a"}, web.Section{Name: "b", Share: "/b/shared"}).Get("/manifest.webmanifest").OK(200).
-		Has(`"share_target":{"action":"/b/shared","enctype":"multipart/form-data","method":"POST","params":{"files":[{"accept":["image/*"],"name":"photos"}]}}`)
-	if _, err := web.New(web.Config{Sections: []web.Section{{Name: "a", Share: "/a"}, {Name: "b", Share: "/b"}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
+		Has(`"share_target":{"action":"/b/shared","enctype":"multipart/form-data","method":"POST","params":{"files":[{"accept":["image/jpeg","image/png","image/webp"],"name":"photos"}]}}`)
+	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Share: "/a"}, {Name: "b", Share: "/b"}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("two sections take shared photos")
 	}
 }

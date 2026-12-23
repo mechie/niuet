@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
@@ -34,7 +35,11 @@ var (
 const Path = "/photos/"
 
 // Files is the folder they're in.
-type Files struct{ Dir string }
+type Files struct {
+	Dir string
+
+	mu sync.Mutex // held to look at a file's age and then delete or renew it
+}
 
 // A File is a picture that's kept.
 type File struct {
@@ -71,10 +76,14 @@ func (s *Files) Save(from io.Reader) (File, error) {
 	return f, nil
 }
 
-// File is the picture kept under name.
+// File is the picture kept under name, for something to have. It counts as
+// new, so that Prune leaves it alone while that's being saved.
 func (s *Files) File(name string) (File, error) {
 	if !names.MatchString(name) || strings.HasSuffix(name, thumbSuffix) {
 		return File{}, fs.ErrNotExist
+	}
+	if err := s.renew(name, thumb(name)); err != nil {
+		return File{}, err
 	}
 	f, err := os.Open(filepath.Join(s.Dir, name)) // #nosec G703 -- it matched names
 	if err != nil {
@@ -84,6 +93,20 @@ func (s *Files) File(name string) (File, error) {
 	cfg, err := jpeg.DecodeConfig(f)
 	return File{Name: name, W: cfg.Width, H: cfg.Height}, err
 }
+
+func (s *Files) renew(names ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range names {
+		if err := os.Chtimes(filepath.Join(s.Dir, name), time.Time{}, time.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writing are the names of those that are being written.
+var writing = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg\.\d+\.tmp$`)
 
 // put writes a picture under another name, of its own, and gives it the
 // one it's to have once it's all on the disk, so that whoever finds one
@@ -136,7 +159,7 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Prune deletes pictures nothing ever had, such as ones shared to the app
-// and never said what of, a day after they came. Those that something had
+// and never said what of, a day after they came or were last looked at. Those that something had
 // are in the change log, where an undo finds them. It returns how many
 // files it deleted.
 func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
@@ -160,18 +183,29 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	}
 	n := 0
 	for _, f := range files {
-		if had[f.Name()] || !names.MatchString(f.Name()) {
+		if had[f.Name()] || !names.MatchString(f.Name()) && !writing.MatchString(f.Name()) {
 			continue
 		}
-		if info, err := f.Info(); err != nil || now.Sub(info.ModTime()) < 24*time.Hour {
-			continue
-		}
-		if err := os.Remove(filepath.Join(s.Dir, f.Name())); err != nil {
+		gone, err := s.expire(f.Name(), now.Add(-24*time.Hour))
+		if err != nil {
 			return n, err
 		}
-		n++
+		if gone {
+			n++
+		}
 	}
 	return n, nil
+}
+
+// expire deletes a file that's older than a time.
+func (s *Files) expire(name string, before time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file := filepath.Join(s.Dir, name)
+	if fi, err := os.Stat(file); err != nil || fi.ModTime().After(before) {
+		return false, nil // gone already, or something may be about to have it
+	}
+	return true, os.Remove(file) // #nosec G703 -- a name from the folder
 }
 
 // mentioned finds the names in a logged row.

@@ -34,7 +34,7 @@ func TestPublicServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.New(web.Config{Photos: &photos.Files{}, House: h, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log})
+	app, err := web.New(web.Config{House: h, Photos: &photos.Files{}, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}

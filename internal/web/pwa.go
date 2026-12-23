@@ -35,7 +35,7 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 	if a.share != "" { // Android offers the app when a photo is shared; iPhones don't
 		m["share_target"] = map[string]any{
 			"action": a.share, "method": http.MethodPost, "enctype": "multipart/form-data",
-			"params": map[string]any{"files": []map[string]any{{"name": "photos", "accept": []string{"image/*"}}}},
+			"params": map[string]any{"files": []map[string]any{{"name": "photos", "accept": []string{"image/jpeg", "image/png", "image/webp"}}}},
 		}
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")
