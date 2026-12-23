@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -56,8 +57,10 @@ func TestKitchenPages(t *testing.T) {
 	do(stock, url.Values{"was": {"Miso"}, "out": {"no"}}, "Always: Rice, Miso (Jars · white),")
 	b.Get(stock+"/item?name=Miso").OK(200).Has(`name="was" value="Miso"`, `name="name" value="Miso"`, `value="always" checked`, `name="category" value="Jars"`, `name="note" value="white"`, `<option value="Jars">`).Lacks(`<option value="">`)
 	do(stock, url.Values{"was": {"Miso"}, "name": {"White miso"}, "tier": {"always"}, "category": {""}, "note": {"sweet"}}, "Always: Rice, White miso (sweet),")
-	// Adding what's there moves it, and keeps what's said of it.
-	do(stock, url.Values{"name": {"white miso"}, "tier": {"sometimes"}, "category": {""}, "note": {""}}, "Always: Rice, | Sometimes: White miso (sweet),")
+	b.Post(stock, url.Values{"name": {"white miso"}, "tier": {"sometimes"}, "category": {""}, "note": {""}}).OK(422).
+		Has("White miso is already there", `value="sometimes" checked`).Lacks(`name="was"`)
+	do(stock, url.Values{"was": {"White miso"}, "tier": {"sometimes"}}, "Always: Rice, | Sometimes: White miso (sweet),")
+	b.Post(stock, url.Values{"was": {"White miso"}, "name": {" "}, "tier": {"always"}}).OK(422).Has("Give it a name", `name="was" value="White miso"`)
 	b.Post(stock, url.Values{"was": {"Rice"}, "name": {"White miso"}, "tier": {"usually"}, "note": {"<x>"}}).OK(422).
 		Has("White miso is already there", `name="was" value="Rice"`, `value="usually" checked`, "&lt;x&gt;")
 	b.Post(stock, url.Values{"name": {" "}, "tier": {"usually"}}).OK(422).Has("Give it a name", "Add to the stock").Lacks(`name="was"`)
@@ -73,12 +76,14 @@ func TestKitchenPages(t *testing.T) {
 	do(tastes, url.Values{"was": {"Lime"}, "who": {"2"}, "strength": {"never"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Lime Never,")
 	do(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"2"}}, "All of us: Lime (Tuesdays) Avoid,")
 	b.Post(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"9"}}).OK(404)
+	b.Post(tastes, url.Values{"name": {"lime"}, "strength": {"loves"}, "who": {"0"}}).OK(422).Has("Lime is already there")
 	b.Get(tastes + "/item?name=Lime&who=2").OK(404)
 
 	do(tools, url.Values{"name": {"Wok"}, "have": {"yes"}}, "We have: Wok,")
 	do(tools, url.Values{"name": {"Oven"}, "have": {"no"}, "note": {"broken"}}, "We have: Wok, | We don&#39;t: Oven (broken),")
 	do(tools, url.Values{"was": {"Oven"}, "have": {"yes"}}, "We have: Oven (broken), Wok,")
 	b.Get(tools+"/item?name=Oven").OK(200).Has(`name="have" value="yes" checked`, `value="broken"`)
+	b.Post(tools, url.Values{"name": {"oven"}, "have": {"no"}}).OK(422).Has("Oven is already there")
 	do(tools+"/remove", url.Values{"was": {"Oven"}}, "We have: Wok,")
 
 	b.Get(notes+"/item").OK(200).Has("Add a house note", `name="text"`).Lacks(`type="radio"`)
@@ -87,6 +92,8 @@ func TestKitchenPages(t *testing.T) {
 	b.Get(notes + "/item?name=Batches").OK(200).Has(">Four portions.</textarea>").Lacks(`name="note"`)
 	do(notes, url.Values{"was": {"Batches"}, "name": {"Batch size"}, "text": {"Six."}}, " Batch size (Six.),")
 	b.Post(notes, url.Values{"name": {"Empty"}, "text": {""}}).OK(422).Has("Write something first")
+	b.Post(notes, url.Values{"was": {"Batch size"}, "name": {"Batch size"}, "text": {" "}}).OK(422).Has("Write something first")
+	b.Post(notes, url.Values{"name": {"batch size"}, "text": {"Two."}}).OK(422).Has("Batch size is already there")
 	do(notes+"/remove", url.Values{"was": {"Batch size"}}, "")
 
 	for _, path := range []string{"/cooking/kitchen/attic", "/cooking/kitchen/attic/item", stock + "/item?name=Gravel", tools + "/item?name=Gravel", notes + "/item?name=Gravel"} {
@@ -108,7 +115,7 @@ func TestKitchenFormTogether(t *testing.T) {
 	open := func(r *webtest.Response) url.Values {
 		f := url.Values{}
 		for _, m := range hiddenField.FindAllStringSubmatch(r.Body.String(), -1) {
-			f.Set(m[1], m[2])
+			f.Set(m[1], html.UnescapeString(m[2]))
 		}
 		return f
 	}
@@ -156,7 +163,21 @@ func TestKitchenFormTogether(t *testing.T) {
 		b.Post(at+c.part+"/remove", url.Values{"was": {f.Get("name")}, "who": {f.Get("who")}}).To(kitchenURL(c.part))
 	}
 	// Gone meanwhile, it isn't put back by a form that says more of it.
-	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {"Miso"}, "tier": {"always"}, "shown_tier": {"always"}, "note": {"red"}, "shown_note": {"white"}}).OK(404)
+	for part, f := range map[string]url.Values{
+		"stock":     {"tier": {"sometimes"}, "shown_tier": {"always"}, "note": {"red"}, "shown_note": {"white"}},
+		"tastes":    {"strength": {"never"}, "shown_strength": {"loves"}, "who": {"2"}},
+		"equipment": {"have": {"no"}, "shown_have": {"yes"}},
+		"notes":     {"text": {"Four"}, "shown_text": {"Three"}},
+	} {
+		b.Post(at+part, with(f, "was", "Miso", "name", "Miso")).OK(404)
+	}
+	// A name left alone stays as someone else has put it.
+	b.Post(at+"stock", url.Values{"name": {"Miso"}, "tier": {"always"}}).To(kitchenURL("stock"))
+	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {"miso"}}).To(kitchenURL("stock"))
+	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {"Miso"}, "note": {"red"}}).To(kitchenURL("stock"))
+	if got := shelves(b.Get(kitchenURL("stock"))); got != "Always: miso (red)," {
+		t.Error(got)
+	}
 	// Refused, the form still knows what it showed.
 	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {" "}, "tier": {"daily"}, "shown_tier": {"always"}, "shown_note": {"white"}, "note": {"red"}}).OK(422).
 		Has(`name="shown_tier" value="always"`, `name="shown_note" value="white"`).Lacks("shown_text")
