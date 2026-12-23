@@ -345,6 +345,8 @@ func TestNotePages(t *testing.T) {
 	// A colour left as it was stays as someone else has made it.
 	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {"Plants"}, "text": {"Only the fern"}, "colour": {"teal"}, "was": {"teal"}}).To("/notes/1")
 	b.Get("/notes/1/edit").Has(`value="straw" checked`, `name="was" value="straw"`)
+	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {"Plants"}, "text": {"Only the fern"}, "colour": {"teal"}, "was": {"straw"}}).To("/notes/1")
+	b.Get("/notes/1/edit").Has(`value="teal" checked`)
 	b.Post("/notes/1/edit", url.Values{"base": {"3"}, "title": {""}, "text": {""}}).OK(422).Has("Write something first.", `name="base" value="3"`, `action="/notes/1/edit"`)
 
 	b.Get("/notes/1/versions").OK(200).Has("Version 3", "Newest", `href="/notes/1?version=1"`, `name="version" value="2"`).Lacks(`name="version" value="3"`)
