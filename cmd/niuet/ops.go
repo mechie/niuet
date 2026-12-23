@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -92,10 +93,7 @@ func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
 	for _, p := range removed {
 		fmt.Fprintln(stdout, "pruned", p)
 	}
-	if err != nil {
-		return err
-	}
-	return copyPhotos(stdout, backup.PhotosIn(cfg.BackupDir), cfg.photosDir())
+	return errors.Join(err, copyPhotos(stdout, backup.PhotosIn(cfg.BackupDir), cfg.photosDir()))
 }
 
 // openExisting opens the database at path, which db.Open would create if

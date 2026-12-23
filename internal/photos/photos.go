@@ -111,33 +111,38 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Copy puts what's in the folder from and not in to there, or there but
 // not whole: photos are added and never change, so a backup of them only
-// grows. It returns how many files it copied.
+// grows. One it can't copy doesn't stop it. It returns how many files it
+// copied.
 func Copy(to, from string) (int, error) {
 	files, err := kept(from)
 	if err != nil {
 		return 0, err
 	}
 	n := 0
+	var failed []error
 	for _, f := range files {
-		if same, err := whole(to, f); err != nil || same {
-			if err != nil {
-				return n, err
+		same, err := whole(to, f)
+		if err == nil && !same {
+			if err = copyFile(to, from, f.Name()); err == nil {
+				n++
 			}
-			continue
 		}
-		body, err := os.ReadFile(filepath.Join(from, f.Name())) // #nosec G304 -- it matched names
-		if err != nil {
-			return n, err
+		if err != nil && !errors.Is(err, fs.ErrNotExist) { // or it was deleted meanwhile
+			failed = append(failed, err)
 		}
-		if err := os.MkdirAll(to, 0o700); err != nil {
-			return n, err
-		}
-		if err := put(to, f.Name(), body); err != nil {
-			return n, err
-		}
-		n++
 	}
-	return n, nil
+	return n, errors.Join(failed...)
+}
+
+func copyFile(to, from, name string) error {
+	body, err := os.ReadFile(filepath.Join(from, name)) // #nosec G304 -- it matched names
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return err
+	}
+	return put(to, name, body)
 }
 
 // Uncopied is how many of the pictures in the folder from were there
@@ -175,9 +180,13 @@ func kept(dir string) (out []fs.DirEntry, err error) {
 }
 
 // whole says whether a folder has a picture, all of it: one that was cut
-// short is replaced, and never replaces a longer one.
+// short is replaced, and never replaces a longer one. One that was deleted
+// since its folder was read is done with.
 func whole(dir string, f fs.DirEntry) (bool, error) {
 	want, err := f.Info()
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
 	if err != nil {
 		return false, err
 	}

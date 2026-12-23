@@ -94,7 +94,7 @@ func (sd *seeder) recipes() {
 	sd.cook(sd.alex, bread, cooking.CookLog{On: sd.day(-6), By: []int64{sd.alex.ID}, Notes: "Forgot it for 16 hours. No harm done."})
 	loaf := sd.shots(sd.alex, bread, sd.photo(1200, 800, brown, gold))
 	if sd.err == nil {
-		_, sd.err = sd.cooking.Caption(sd.ctx, house.By{User: sd.alex.ID}, loaf, "The one that rose the most")
+		_, sd.err = sd.cooking.Caption(sd.ctx, house.By{User: sd.alex.ID}, loaf, "", "The one that rose the most")
 	}
 	if sd.err == nil {
 		_, sd.err = sd.cooking.Cover(sd.ctx, house.By{User: sd.alex.ID}, loaf, false)

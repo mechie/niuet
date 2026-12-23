@@ -57,12 +57,17 @@ func TestRecipePhotos(t *testing.T) {
 	b.Get(page).Has(`alt="Out of the oven"`, `name="caption" value="Out of the oven"`, `name="was" value="Out of the oven"`)
 	b.Post(page, url.Values{"was": {""}, "caption": {""}}).To(at) // opened before that, and saved as it was
 	b.Get(page).Has(`alt="Out of the oven"`)
+	b.Post(page, url.Values{"was": {""}, "caption": {"Hot"}}).OK(409)
+	b.Get(page).Has(`alt="Out of the oven"`)
 	b.Post(page, url.Values{"cover": {"yes"}}).To(at)
 	b.Get(at).Has("Changed the picture of Buns", `<img class="dish" src="`+second.Thumb(), `alt="Out of the oven"`)
 	b.Get(page).Has("Use the drawing again").Lacks("Use it as")
 	b.Get("/cooking/photos/1").Has("Use it as")
 	b.Post(page, url.Values{"cover": {"no"}}).To(at)
 	b.Get(at).Lacks("<img class")
+	b.Send(at+"/photos", nil, "photos", picture(t)).To("/cooking/r/1#photos")
+	b.Get(at).Lacks("<img class") // the drawing was picked
+	b.Post("/cooking/photos/3", url.Values{"remove": {"1"}}).To(at)
 	b.Post(page, url.Values{"cover": {"yes"}}).To(at)
 	b.Post(page, url.Values{"remove": {"1"}}).To(at)
 	b.Get(at).Has("Removed a photo of Buns").Lacks("<img class", second.Thumb())
@@ -75,7 +80,7 @@ func TestRecipePhotos(t *testing.T) {
 		t.Fatal(err)
 	}
 	undo(t, b.s, acts[0].ID)
-	if r := recipe(t, b.s, id, 0); r.Cover != second.File || len(r.Photos) != 2 || b.kept(t) != 4 {
+	if r := recipe(t, b.s, id, 0); r.Cover != second.File || len(r.Photos) != 2 || b.kept(t) != 6 {
 		t.Errorf("brought back: %+v, %d files", r, b.kept(t))
 	}
 
@@ -85,8 +90,8 @@ func TestRecipePhotos(t *testing.T) {
 	b.Send(at+"/photos", nil, "photos", nil).OK(422).Has("Pick a photo first")
 	b.Post(at+"/photos", url.Values{}).OK(422).Has("Pick a photo first")
 	b.Send(at+"/photos", nil, "photos", make([][]byte, 13)...).OK(422).Has("12 is the most")
-	if n := b.kept(t); n != 4 {
-		t.Errorf("%d files, want 4", n)
+	if n := b.kept(t); n != 6 {
+		t.Errorf("%d files, want 6", n)
 	}
 
 	action, err := b.s.Delete(t.Context(), house.By{User: 1}, id)
@@ -160,7 +165,7 @@ func TestPhotoUnchanged(t *testing.T) {
 	b.Send(Path(id, "")+"/photos", nil, "photos", picture(t), picture(t))
 	by := house.By{User: 1}
 	for name, do := range map[string]func() (int64, error){
-		"same caption":   func() (int64, error) { return b.s.Caption(t.Context(), by, 1, "") },
+		"same caption":   func() (int64, error) { return b.s.Caption(t.Context(), by, 1, "", "") },
 		"already cover":  func() (int64, error) { return b.s.Cover(t.Context(), by, 1, true) },
 		"not the cover":  func() (int64, error) { return b.s.Cover(t.Context(), by, 2, false) },
 		"no such photo ": func() (int64, error) { return b.s.RemovePhoto(t.Context(), by, 3) },
@@ -177,7 +182,7 @@ func TestPhotosForAssistant(t *testing.T) {
 	id := add(t, b.s, Details{Title: "Buns"}, Content{})
 	b.Send(Path(id, "")+"/photos", nil, "photos", picture(t))
 	b.Send(Path(id, "")+"/cook", nil, "photos", picture(t))
-	if _, err := b.s.Caption(t.Context(), house.By{User: 1}, 2, "Risen"); err != nil {
+	if _, err := b.s.Caption(t.Context(), house.By{User: 1}, 2, "", "Risen"); err != nil {
 		t.Fatal(err)
 	}
 	tl := &tools{Store: b.s, c: web.Caller{URL: "https://niuet.example.ts.net"}}
