@@ -3,14 +3,19 @@ package amount
 import (
 	"regexp"
 	"slices"
+	"strconv"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
-	timeRE = regexp.MustCompile(`(?i)` + number + `(?:(?: ?[-–—] ?| (?:to|or|a|o) )` + number + `)?[ -]?(?:(h|hrs?|hours?|hor(?:a|es|as))|(min(?:s|ut[eo]?s?)?)|s|secs?|seconds?|seg(?:ons?|undos?))\b`)
+	timeRE = regexp.MustCompile(`(?i)` + number + `(?:(?: ?[-–—] ?| (?:to|or|a|o) )` + number + `)?[ -]?(?:h(\d{1,2})(?: ?m(?:in(?:s|ut[eo]?s?)?)?)?|(h|hrs?|hours?|hor(?:a|es|as))|(min(?:s|ut[eo]?s?)?)|s|secs?|seconds?|seg(?:ons?|undos?))\b`)
 	// Times that have no number.
-	saidRE = regexp.MustCompile(`(?i)\b(?:(half an hour|mitja hora|media hora)|(an? hour|una hora)|(?:a|un) min[u]t[eo]?)\b`)
-	halfRE = regexp.MustCompile(`^(?i: and a half| i mitja| i mig| y medi[ao])\b`)
-	joinRE = regexp.MustCompile(`^(?i: | and | i | y |, )?$`)
+	saidRE = regexp.MustCompile(`(?i)\b(?:(three quarters of an hour|tres quarts d['’]hora|tres cuartos de hora)|(quarter of an hour|quart d['’]hora|cuarto de hora)|` +
+		`(half an hour|mitja hora|media hora)|(an? hour|una hora)|(half a min[u]te|mig min[u]t|medio min[u]to)|(?:a|un) min[u]t[eo]?)\b`)
+	betweenRE = regexp.MustCompile(`(?i)\b(?:between|entre) ` + number + ` (?:and|i|y) $`)
+	halfRE    = regexp.MustCompile(`^(?i: and a half| i mitja| i mig| y medi[ao])\b`)
+	joinRE    = regexp.MustCompile(`^(?i: | and | i | y |, )?$`)
 )
 
 // longest is the longest time worth a timer, in seconds.
@@ -29,28 +34,54 @@ func Times(text string) []int {
 		}
 		all = append(all, f)
 	}
+	// said is what a match has as its group i.
+	said := func(m []int, i int) string {
+		if m[2*i] < 0 {
+			return ""
+		}
+		return text[m[2*i]:m[2*i+1]]
+	}
+	// Go's \b knows only the letters without accents.
+	inWord := func(m []int) bool {
+		next, _ := utf8.DecodeRuneInString(text[m[1]:])
+		return unicode.IsLetter(next)
+	}
 	for _, m := range timeRE.FindAllStringSubmatchIndex(text, -1) {
+		if inWord(m) {
+			continue
+		}
+		f := found{at: m[0], end: m[1], unit: 1}
+		minutes := said(m, 1+2*groups) // 1h30
+		switch {
+		case minutes != "" || said(m, 2+2*groups) != "":
+			f.unit = 3600
+		case said(m, 3+2*groups) != "":
+			f.unit = 60
+		}
 		group := make([]string, 1+groups)
 		for i := range group {
-			if m[2*i] >= 0 {
-				group[i] = text[m[2*i]:m[2*i+1]]
-			}
+			group[i] = said(m, i)
 		}
-		unit := 1
-		switch {
-		case m[2*(1+2*groups)] >= 0:
-			unit = 3600
-		case m[2*(2+2*groups)] >= 0:
-			unit = 60
+		much := value(group, "")
+		// "Between 5 and" may come right before it.
+		if b := betweenRE.FindStringSubmatch(text[max(0, m[0]-40):m[0]]); b != nil {
+			f.at, much = m[0]-len(b[0]), value(b, "")
 		}
-		add(found{m[0], m[1], int(value(group, "")*float64(unit) + .5), unit})
+		f.seconds = int(much*float64(f.unit) + .5)
+		if n, err := strconv.Atoi(minutes); err == nil {
+			f.seconds, f.unit = f.seconds+n*60, 60 // seconds may still follow
+		}
+		add(f)
 	}
 	for _, m := range saidRE.FindAllStringSubmatchIndex(text, -1) {
+		if inWord(m) {
+			continue
+		}
 		f := found{m[0], m[1], 60, 60}
-		if m[2] >= 0 {
-			f.seconds, f.unit = 1800, 3600
-		} else if m[4] >= 0 {
-			f.seconds, f.unit = 3600, 3600
+		for i, is := range [][2]int{{2700, 1}, {900, 1}, {1800, 3600}, {3600, 3600}, {30, 1}} {
+			if m[2+2*i] >= 0 {
+				f.seconds, f.unit = is[0], is[1]
+			}
 		}
 		add(f)
 	}

@@ -18,7 +18,7 @@ func TestStepsPage(t *testing.T) {
 
 	page := b.Get(at + "/steps").OK(200)
 	page.Has(`data-theme="dark"`, "Step 1 of 3", `<span data-other="194 °F">90 °C</span>`, `data-timer="1500"`, "Set a timer: 25 min", "Serves 4", "Stop cooking",
-		`href="`+at+`/steps?step=2&amp;version=1" data-swap="all step" data-key="next"`, `href="`+at+`/steps?for=3&amp;step=1&amp;version=1"`, `href="`+at+`/steps?for=5&amp;step=1&amp;version=1"`)
+		`href="`+at+`/steps?step=2&amp;version=1" data-swap="all step" data-top data-key="next"`, `href="`+at+`/steps?for=3&amp;step=1&amp;version=1"`, `href="`+at+`/steps?for=5&amp;step=1&amp;version=1"`)
 	page.Lacks("Previous step", `class="tabs"`, "[cooking.")
 	// In its own list and in the one with everything.
 	if got := amounts(page); got != "300 g (11 oz), 1 cup (240 ml), , 300 g (11 oz)" {
@@ -26,7 +26,7 @@ func TestStepsPage(t *testing.T) {
 	}
 
 	page = b.Get(at + "/steps?for=8&step=2").OK(200)
-	page.Has("Step 2 of 3", "Stir.", "1 min 30 s", `href="`+at+`/steps?for=8&amp;step=1&amp;version=1" data-swap="all step" data-key="previous"`, `href="`+at+`/steps?for=8&amp;step=3&amp;version=1"`)
+	page.Has("Step 2 of 3", "Stir.", "1 min 30 s", `href="`+at+`/steps?for=8&amp;step=1&amp;version=1" data-swap="all step" data-top data-key="previous"`, `href="`+at+`/steps?for=8&amp;step=3&amp;version=1"`)
 	if got := amounts(page); got != "600 g (1⅓ lb), 2 cups (470 ml), , 2 cups (470 ml)" {
 		t.Errorf("step 2 for 8 has %s", got)
 	}

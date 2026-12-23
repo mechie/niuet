@@ -5,6 +5,27 @@ import (
 	"testing"
 )
 
+// Little words and numbers don't say what's used, whatever the language.
+func TestUsedLittleWords(t *testing.T) {
+	t.Parallel()
+	in := []Ingredient{{Name: "farina de blat"}, {Name: "sal"}, {Name: "oli d'oliva"}, {Name: "grans d'all"}, {Name: "70% dark chocolate"}, {Name: "all-purpose flour"}, {Name: "half-fat milk"}} // typos:ignore-line
+	for step, want := range map[string]string{
+		"Posa una mica de sal.":     "sal", // typos:ignore-line
+		"Bull l'aigua d'una olla.":  "",
+		"Afegeix l'all i la farina": "farina de blat, grans d'all", // typos:ignore-line
+		"Bake 70 min.":              "",
+		"Use half the flour.":       "all-purpose flour",
+	} {
+		var got []string
+		for _, i := range used(step, in) {
+			got = append(got, in[i].Name)
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%q uses %q, want %q", step, s, want)
+		}
+	}
+}
+
 func TestUsed(t *testing.T) {
 	t.Parallel()
 	in := []Ingredient{

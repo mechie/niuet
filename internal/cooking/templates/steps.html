@@ -8,7 +8,7 @@
     <div class="card" id="all">
       <div class="servings">
         {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="all step" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
-        <span aria-live="polite">{{$d.Makes}}</span>
+        <span data-say>{{$d.Makes}}</span>
         {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="all step" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
       </div>
       {{range $d.Groups}}{{with .Name}}<h2>{{.}}</h2>{{end}}
@@ -28,8 +28,8 @@
   {{if $d.Timers}}<div class="timing">{{range $d.Timers}}<button type="button" data-timer="{{.}}" data-step="{{t "cooking.step_of" $d.Step $d.Of}}" aria-label="{{t "cooking.timer" (clock .)}}" hidden>{{icon "timer"}}{{clock .}}</button>
   {{end}}</div>{{end}}
   <nav class="onward" aria-label="{{t "cooking.steps"}}">
-    {{with $d.Prev}}<a class="button" href="{{.}}" data-swap="all step" data-key="previous" aria-label="{{t "cooking.previous"}}">{{icon "back"}}</a>{{end}}
-    {{if lt $d.Step $d.Of}}<a class="button primary" href="{{$d.Next}}" data-swap="all step" data-key="next">{{t "cooking.next"}}</a>{{else}}<a class="button primary" href="{{$d.Next}}" data-key="next">{{t "cooking.done"}}</a>{{end}}
+    {{with $d.Prev}}<a class="button" href="{{.}}" data-swap="all step" data-top data-key="previous" aria-label="{{t "cooking.previous"}}">{{icon "back"}}</a>{{end}}
+    {{if lt $d.Step $d.Of}}<a class="button primary" href="{{$d.Next}}" data-swap="all step" data-top data-key="next">{{t "cooking.next"}}</a>{{else}}<a class="button primary" href="{{$d.Next}}" data-key="next">{{t "cooking.done"}}</a>{{end}}
   </nav>
 </div>
 <div class="timers" data-timers data-stop="{{t "cooking.timer_stop"}}" data-done="{{t "cooking.timer_done"}}"></div>

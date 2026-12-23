@@ -21,6 +21,8 @@
 //                  seconds in the data-timers element, which rings until
 //                  it's tapped (its texts are data-stop and data-done)
 //   data-key       names an element across a swap, to keep the focus on it
+//   data-top       link whose swap is another page's worth: shown from its
+//                  top, and tapped twice it's followed once
 //   data-say       text read out when a swap changes it
 //   data-other="…" text that a tap changes for this, and back
 //   data-native    form the browser sends itself: its answer leaves the app
@@ -158,7 +160,7 @@
     said.setAttribute("aria-live", "polite");
     document.body.append(said);
   }
-  var swap = function (url, ids, preview) {
+  var swap = function (url, ids, preview, top) {
     if (asking) asking.abort();
     var mine = (asking = new AbortController());
     root.classList.add("loading");
@@ -177,13 +179,15 @@
         if (said && say) said.textContent = say.textContent;
         timers(now);
         if (focus && !now.contains(document.activeElement)) {
-          // At the last of them there's only the way back.
-          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
+          // At the last of them there's only the way back, beside what's said.
+          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
+            (say && say.parentNode.querySelector("a[data-key]"));
           if (again) again.focus({ preventScroll: true });
         }
       });
       if (!preview) history.replaceState(history.state, "", url);
       root.classList.remove("loading");
+      if (top) scrollTo(0, 0);
       if (asking !== mine) return;
       asking = null;
       var next = more && document.querySelector('a[data-swap][data-key="' + CSS.escape(tapped) + '"]');
@@ -201,12 +205,12 @@
     // Tapped again before the answer: its address is about to change, so
     // the new one is followed then.
     if (asking && a.dataset.key && a.dataset.key === tapped) {
-      more++;
+      if (a.dataset.top === undefined) more++;
       return;
     }
     tapped = a.dataset.key;
     more = 0;
-    swap(a.href, a.dataset.swap);
+    swap(a.href, a.dataset.swap, false, a.dataset.top !== undefined);
   });
   each(document.querySelectorAll("form[data-live]"), function (form) {
     var timer, preview = form.method === "post";
@@ -293,6 +297,12 @@
     } catch (e) {}
   };
   var same = function (t) { return function (o) { return o.ends === t.ends && o.step === t.step; }; };
+  // What says a timer is up, beside its button, whose own words a screen
+  // reader doesn't read out as they change.
+  var up = document.createElement("div");
+  up.className = "unseen";
+  up.setAttribute("role", "alert");
+  document.body.append(up);
   var run = function (t) {
     var rang = 0, box = document.querySelector("[data-timers]");
     if (!box) {
@@ -304,10 +314,13 @@
     var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
     b.type = "button";
     b.className = "timer";
-    b.setAttribute("aria-label", t.stop + ": " + t.step);
+    b.timer = t;
+    var stop = document.createElement("span");
+    stop.className = "unseen";
+    stop.textContent = t.stop + ":";
     of.className = "meta";
     of.textContent = t.step;
-    b.append(left, of);
+    b.append(stop, " ", left, " ", of);
     box.append(b);
     var going = setInterval(tick, 250);
     function tick() {
@@ -324,7 +337,7 @@
       if (!rang) {
         b.classList.add("done");
         left.textContent = t.done;
-        left.setAttribute("role", "alert");
+        up.textContent = t.done + ": " + t.step;
       }
       if (rang++ % 8 === 0) beep(); // every two seconds
     }
@@ -337,6 +350,14 @@
   // One that ended long ago has nothing left to say.
   keepTimers(running().filter(function (t) { return t.ends > Date.now() - 30 * 60 * 1000; }));
   kept.forEach(run);
+  // Back at a page the browser kept, those started since show too.
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted) return;
+    var shown = Array.from(document.querySelectorAll(".timer"));
+    running().forEach(function (t) {
+      if (!shown.some(function (b) { return same(t)(b.timer); })) run(t);
+    });
+  });
   document.addEventListener("pointerup", function () { if (running().length) sound(); });
   document.addEventListener("visibilitychange", function () { if (ring && document.visibilityState === "visible") sound(); });
   var timers = function (within) {
