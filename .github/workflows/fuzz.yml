@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       fuzztime:
-        description: How long to fuzz each target
+        description: How long to fuzz each target, an hour at most
         default: 10m
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
   fuzz:
     needs: targets
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 80 # one that's cut off loses what it found
     strategy:
       fail-fast: false
       matrix:
