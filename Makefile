@@ -36,8 +36,8 @@ check: lint test vuln
 # sources. gofmt takes the files git knows or would add: given a folder, it
 # goes into the worktrees under .claude/ too.
 lint:
-	test -z "$$(git ls-files -z | xargs -0 du -k | awk '$$1 > 1024' | tee /dev/stderr)"
-	test -z "$$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l | tee /dev/stderr)"
+	@out=$$(git ls-files -z | xargs -0 du -k | awk '$$1 > 1024') && test -z "$$out" || { echo "over 1 MB: $$out" >&2; exit 1; }
+	@out=$$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l) && test -z "$$out" || { echo "gofmt: $$out" >&2; exit 1; }
 	go mod tidy -diff
 	cd tools && go mod tidy -diff
 	cd tools/gitleaks && go mod tidy -diff

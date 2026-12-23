@@ -1,8 +1,7 @@
 name: Scorecard
 
 # OpenSSF Scorecard: the repo's supply-chain practices (pinning, token
-# permissions, branch rules, …), as alerts in the Security tab and the
-# README's badge.
+# permissions, branch rules, …), as alerts in the Security tab.
 on:
   push:
     branches: [main]

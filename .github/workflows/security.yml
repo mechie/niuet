@@ -64,3 +64,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        with:
+          # The image it runs, latest unless told. Dependabot doesn't bump
+          # this line: take the new release's when it bumps the one above.
+          version: 3.101.0@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf

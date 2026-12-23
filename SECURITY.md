@@ -27,8 +27,9 @@ design ([decisions](docs/decisions.md#one-shared-household-2026-12-22)).
 ## How dependencies are watched
 
 - Dependabot opens security updates as soon as an advisory affects a Go
-  module or a GitHub Action used here, and proposes version updates a
-  week after each release (`.github/dependabot.yml`).
+  module used here, and proposes version updates a week after each
+  release (`.github/dependabot.yml`). GitHub sends no advisories for
+  actions pinned by commit SHA, so a fix to one comes as a version update.
 - CI runs `govulncheck` on pull requests and pushes to `main`, and
   `.github/workflows/security.yml` runs it again daily.
 - A pull request that adds a dependency with a known advisory fails its
