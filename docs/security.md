@@ -47,5 +47,5 @@ capabilities, and writes only to its volumes. Logs are rotated.
 
 ## Logs
 
-Logs record the login, method, path and status, and never other headers,
-query strings or environment values.
+Each request's line has the login, method, path and status, and never
+other headers or the query string.
