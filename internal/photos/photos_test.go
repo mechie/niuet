@@ -273,6 +273,27 @@ func TestRefuses(t *testing.T) {
 	}
 }
 
+func TestPNGBytesPerPixel(t *testing.T) {
+	t.Parallel()
+	plain, passes := make([]byte, 29), make([]byte, 29)
+	passes[28] = 1
+	for name, c := range map[string]struct {
+		model color.Model
+		png   []byte
+		want  float64
+	}{
+		"plain":               {color.NRGBAModel, plain, 4},
+		"16 bits":             {color.RGBA64Model, plain, 8},
+		"16 bits see-through": {color.NRGBA64Model, plain, 8},
+		"interlaced":          {color.NRGBAModel, passes, 8},
+		"cut":                 {color.NRGBAModel, passes[:28], 4},
+	} {
+		if got := bytesPerPixel(image.Config{ColorModel: c.model}, "png", c.png); got != c.want {
+			t.Errorf("%s: %g, want %g", name, got, c.want)
+		}
+	}
+}
+
 func TestBytesPerPixel(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

@@ -35,6 +35,7 @@ func testEnv(t *testing.T) (dataDir, backupDir string) {
 	dataDir, backupDir = t.TempDir(), t.TempDir()
 	t.Setenv("NIUET_DATA_DIR", dataDir)
 	t.Setenv("NIUET_BACKUP_DIR", backupDir)
+	t.Setenv("TMPDIR", os.TempDir()) // or serve sets it, for later tests too
 	return dataDir, backupDir
 }
 
