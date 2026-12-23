@@ -168,14 +168,14 @@ func TestDoPassesCookiesAndMode(t *testing.T) {
 	s := newServer(nil, "", app)
 	s.Do(httptest.NewRequest("GET", "/set", nil), "navigate", "")
 	r := httptest.NewRequest("GET", "/next", nil)
-	r.Header.Set("Cookie", "forged=1")
+	r.Header.Set("Cookie", "forged=1; tab=/notes; at=%2Fnotes%2F2")
 	r.Header.Set("Accept-Encoding", "gzip") // a Response a worker makes isn't decoded
 	r.Header.Set("Sec-Fetch-Mode", "no-cors")
 	s.Do(r, "cors", "Europe/Madrid")
 	r = httptest.NewRequest("GET", "/next", nil)
 	r.Header.Set("Sec-Fetch-Mode", "no-cors")
 	s.Do(r, "", "")
-	want := []string{"|navigate|" + Login + "|", "kept=1; tz=Europe%2FMadrid|cors|" + Login + "|", "kept=1|no-cors|" + Login + "|"}
+	want := []string{"|navigate|" + Login + "|", "at=%2Fnotes%2F2; tab=/notes; kept=1; tz=Europe%2FMadrid|cors|" + Login + "|", "kept=1|no-cors|" + Login + "|"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

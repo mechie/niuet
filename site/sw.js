@@ -157,9 +157,16 @@ async function answer(req) {
   const { serve } = await start();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
   const url = req.url.split("#")[0]; // a redirect's keeps its fragment here
+  const headers = [...req.headers];
+  if (new URL(url).pathname === "/") {
+    // Where the app was left, for it to open there (home in app.go). A
+    // worker's requests don't say their cookies.
+    const all = await self.cookieStore?.getAll().catch(() => null) ?? [];
+    headers.push(["Cookie", all.map((c) => c.name + "=" + c.value).join("; ")]);
+  }
   const body = req.method === "GET" || req.method === "HEAD" ? null : new Uint8Array(await req.arrayBuffer());
   const res = await serve({
-    method: req.method, url, headers: [...req.headers], body, mode: req.mode, tz,
+    method: req.method, url, headers, body, mode: req.mode, tz,
   });
   await res.saved;
   const empty = res.status === 204 || res.status === 205 || res.status === 304;

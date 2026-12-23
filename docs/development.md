@@ -159,8 +159,8 @@ in IndexedDB, under the schema's version, so a new schema starts from the
 shipped house. The app sees the photos as files because `site/fs.js` is
 the filesystem Go asks for in a browser; a call it lacks fails as "not
 implemented on js". `make lint` vets the browser build. `make site-test`
-(`e2e/site`) drives the whole site, and CI only runs it before publishing:
-run it when changing any of this.
+(`e2e/site`) drives the whole site, and CI runs it on each pull request
+too: run it when changing any of this.
 
 The landing page's pictures (`site/landing/*.webp`) are screenshots of the
 demo house at 390×720, twice as dense, in each language and theme (cooking
