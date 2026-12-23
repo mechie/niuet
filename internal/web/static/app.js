@@ -98,7 +98,7 @@
           return before.then(function (found) {
             if (found || !/^\/[^/\\]/.test(to)) return found;
             return Promise.all([kept[0].match(to, { ignoreSearch: true }), kept[1].match(to)]).then(function (pages) {
-              return (pages[0] || pages[1]) && to;
+              return (pages[0] || (pages[1] && Number(pages[1].headers.get("Niuet-Until")) > Date.now())) && to;
             });
           });
         }, Promise.resolve());
@@ -836,13 +836,16 @@
   }
 
   // outdate lets go of the pages read ahead that a change at path may show
-  // in: the one it was made to and those it's under.
+  // in: the one it was made to and those it's under. An address may have a
+  // name after its number, or not ("/2-stew/edit", "/2/edit"). The worker
+  // goes by the same (under in sw.js) for those it's reading.
   function outdate(path) {
+    var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1") + "/"; };
     if (!window.caches) return Promise.resolve();
     return caches.open("niuet-ahead").then(function (c) {
       return c.keys().then(function (all) {
         return Promise.all(all.map(function (page) {
-          return (path + "/").indexOf(new URL(page.url).pathname + "/") === 0 && c.delete(page);
+          return bare(path).indexOf(bare(new URL(page.url).pathname)) === 0 && c.delete(page);
         }));
       });
     });

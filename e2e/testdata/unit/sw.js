@@ -295,6 +295,36 @@ swTest("what's read ahead goes when it's not wanted", async () => {
   equal(await near(), ["/r/3"], "half a day later");
 });
 
+swTest("of two read ahead at once, the last asked for stays", async () => {
+  const slow = later();
+  answers["/r/2"] = page("the recipe");
+  answers["/r/2/steps"] = () => slow.then((r) => r.clone());
+  const first = tell({ ahead: ["/r/2?for=7", "/r/2/steps?for=7&step=1"], again: true });
+  await settle();
+  const second = tell({ ahead: ["/r/2?for=8", "/r/2/steps?for=8&step=1"] });
+  await settle();
+  slow.done(page("a step")());
+  await Promise.all([first, second]);
+  equal(await near(), ["/r/2/steps?for=8&step=1", "/r/2?for=8"], "the first ends last");
+  await Promise.all([7, 8, 9].map((n) => tell({ ahead: ["/r/2?for=" + n, "/r/2/steps?for=" + n + "&step=1"] })));
+  equal(await near(), ["/r/2/steps?for=9&step=1", "/r/2?for=9"], "of three");
+});
+
+swTest("what's read ahead isn't from before a change to it", async () => {
+  const slow = later();
+  answers["/r/2-stew"] = answers["/r/2-stew/steps"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());
+  const all = tell({ ahead: ["/r/2-stew", "/r/2-stew/steps", "/r/21-pie"] });
+  await settle();
+  ask("/r/2/edit", { method: "POST" });
+  slow.done(page("before")());
+  await all;
+  equal(await near(), ["/r/2-stew/steps", "/r/21-pie"], "kept");
+  answers["/r/2-stew"] = page("after");
+  await tell({ ahead: ["/r/2-stew"] });
+  answers = {};
+  equal(await open("/r/2-stew"), "after", "read since");
+});
+
 swTest("only the app says what to read ahead, and of its own", async () => {
   let n = 0;
   answers["/r/2"] = () => new Response("read " + ++n);
@@ -312,6 +342,8 @@ swTest("what's read ahead isn't shown once it's old", async () => {
   const now = Date.now;
   Date.now = () => now() + 13 * 3600000;
   try {
+    await tell({ ahead: ["/r/2"] });
+    equal(await near(), ["/r/2"], "one still wanted stays, to be read again");
     equal(await open("/r/2"), "no signal", "half a day later");
     answers["/r/2"] = page("new");
     equal(await ask("/r/2", { headers: { "Niuet-Ahead": "1" } }).text, "new", "a swap");

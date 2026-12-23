@@ -141,8 +141,8 @@ once and is one tap to put right.
 ### The recipe being cooked is on the phone (2026-12-23)
 A kitchen may have no signal, and flour on one's hands is no time to wait.
 So opening a recipe step by step reads all its steps onto the phone, for
-the servings chosen, with the recipe itself and the page that says how it
-went. Going from step to step then waits for nothing: what's kept is of the
+the servings chosen, with the recipe itself, for as many, and the page that
+says how it went. Going from step to step then waits for nothing: what's kept is of the
 version being cooked, which doesn't change. The recipe's own page can, so
 its copy says that it's one, and a change to the recipe lets go of it. After
 twelve hours none is shown. Saying how it went still needs

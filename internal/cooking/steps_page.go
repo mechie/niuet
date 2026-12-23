@@ -12,7 +12,7 @@ import (
 
 // stepsPage is a recipe one step at a time, for while it's being cooked.
 type stepsPage struct {
-	URL string // the recipe's
+	Recipe string // its page, for as many and of the same version
 	scaling
 	Groups     []ingredientGroup // all of them
 	Step, Of   int
@@ -41,14 +41,14 @@ func (s *pages) steps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	step, _ := strconv.Atoi(v.Get("step"))
-	d := stepsPage{URL: Path(rec.ID, rec.Title), Of: len(rec.Version.Steps)}
+	d, recipe := stepsPage{Of: len(rec.Version.Steps)}, Path(rec.ID, rec.Title)
 	if d.Of == 0 {
 		s.NotFound(w, r)
 		return
 	}
 	d.Step = min(max(step, 1), d.Of)
 	// The version stays the one it started with, whatever is saved meanwhile.
-	at, keep := d.URL+"/steps", url.Values{"step": {strconv.Itoa(d.Step)}, "version": {strconv.Itoa(rec.Version.Number)}}
+	at, keep := recipe+"/steps", url.Values{"step": {strconv.Itoa(d.Step)}, "version": {strconv.Itoa(rec.Version.Number)}}
 	want, _ := strconv.Atoi(v.Get("for"))
 	d.scaling = scale(p, rec.Version.Yield, want, at, keep)
 	d.Groups = grouped(p, rec.Version.Ingredients, d.factor)
@@ -69,12 +69,21 @@ func (s *pages) steps(w http.ResponseWriter, r *http.Request) {
 	if d.Step > 1 {
 		d.Prev = to(d.Step - 1)
 	}
-	made := madeURL(d.URL, rec.Version.Number)
+	made := madeURL(recipe, rec.Version.Number)
 	if d.Next = made; d.Step < d.Of {
 		d.Next = to(d.Step + 1)
 	}
+	// So that starting again from there is of what's on the phone.
+	back := url.Values{}
+	if n := d.keep.Get("for"); n != "" {
+		back.Set("for", n)
+	}
+	if rec.Version.Number != rec.Current {
+		back.Set("version", strconv.Itoa(rec.Version.Number))
+	}
+	d.Recipe = address(recipe, back)
 	// All it takes to cook it: the recipe, its way in, the steps and the end.
-	ahead := []string{d.URL}
+	ahead := []string{d.Recipe}
 	for i := range d.Of {
 		ahead = append(ahead, to(i+1))
 	}

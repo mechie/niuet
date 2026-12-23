@@ -23,32 +23,46 @@ self.addEventListener("message", (e) => {
 
 // readAhead keeps the pages with these addresses, in place of others with
 // the same paths, and lets go of what was read too long ago to be wanted.
-// Each says in itself that it's a copy, for it to show (.is-copy).
+// Each says in itself that it's a copy, for it to show (.is-copy). Another
+// may be asked for before this ends, as with a tap for each serving more: of
+// the addresses with one path, the last asked for count.
+const latest = new Map();
 async function readAhead(addresses, again) {
-  const pages = await caches.open(AHEAD), want = addresses.map((a) => new URL(a, location)).filter((url) => url.origin === location.origin);
+  const want = addresses.map((a) => new URL(a, location)).filter((url) => url.origin === location.origin);
+  for (const url of want) latest.set(url.pathname, new Set());
+  for (const url of want) latest.get(url.pathname).add(url.href);
+  const wanted = (url) => latest.get(url.pathname).has(url.href);
+  const pages = await caches.open(AHEAD);
   await Promise.all(want.map(async (url) => {
     if (!again && await pages.match(url.href)) return;
+    const place = ++line;
     const res = await fetch(url.href).catch(() => null);
     if (!res || !res.ok || res.redirected) return;
     const headers = new Headers(res.headers);
-    headers.set("Niuet-Read", Date.now());
-    await pages.put(url.href, new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers }));
+    headers.set("Niuet-Until", Date.now() + HOURS * 3600000);
+    const copy = new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers });
+    if (wanted(url) && !changes.some(([at, path]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
   }));
   for (const req of await pages.keys()) {
     const url = new URL(req.url);
-    if (want.some((w) => w.href === url.href)) continue;
-    const res = await pages.match(req);
-    if (old(res) || want.some((w) => w.pathname === url.pathname)) await pages.delete(req);
+    const mine = want.some((w) => w.href === url.href);
+    if ((latest.has(url.pathname) && !wanted(url)) || (!mine && old(await pages.match(req)))) await pages.delete(req);
   }
 }
 
-const old = (res) => Date.now() - Number(res && res.headers.get("Niuet-Read")) > HOURS * 3600000;
+const old = (res) => Boolean(res) && Number(res.headers.get("Niuet-Until")) < Date.now();
+
+// under is whether a change at path may show in the page at another, as
+// outdate has it in app.js.
+const under = (path, page) => bare(path).startsWith(bare(page));
+const bare = (path) => path.replace(/\/(\d+)-[^/]*/g, "/$1") + "/";
 const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
-// by page the one whose answer is kept, and by page the last that said it's
-// gone.
+// those that did lately and where, and by page the one whose answer is kept,
+// and the last that said it's gone.
 let line = 0, wrote = 0;
+const changes = [];
 const from = new Map(), gone = new Map();
 
 self.addEventListener("fetch", (e) => {
@@ -58,6 +72,8 @@ self.addEventListener("fetch", (e) => {
     // Photos shared to the app come from outside it, where there's no page
     // to say that they couldn't be sent.
     if (req.mode === "navigate" && path === APP.share) e.respondWith(fetch(req).catch(() => caches.match("/offline")));
+    changes.push([place, path]);
+    if (changes.length > 50) changes.shift();
     return;
   }
   const kept = KEPT.find(([, re]) => re.test(path));

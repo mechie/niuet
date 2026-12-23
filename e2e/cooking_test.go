@@ -453,22 +453,26 @@ func TestScaleStep(t *testing.T) {
 func TestCookingWithoutSignal(t *testing.T) {
 	s := start(t, seeded)
 	const at = "/cooking/r/2-smoky-black-bean-chili"
-	s.open(at + "/steps?for=7&version=2")
+	s.open(at + "/steps?for=6&version=2")
+	s.tap(`[data-hook=all-ingredients] summary`)
+	s.tap(`#all [data-key=more]`)
+	s.eventually("the way out to follow", s.shows(`#stop[href$="?for=7"]`))
 	s.eventually("the steps to be read", func(ctx context.Context) bool {
-		n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`caches.open("niuet-ahead").then((c) => c.keys()).then((k) => k.length)`, chromedp.EvalAwaitPromise))
-		return err == nil && n == step(s, "count what to read", chromedp.Evaluate[int](`document.querySelector("[data-ahead]").dataset.ahead.split(" ").length`))
+		all, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`caches.open("niuet-ahead").then((c) =>
+			Promise.all(document.querySelector("[data-ahead]").dataset.ahead.split(" ").map((a) => c.match(a)))).then((all) => all.every(Boolean))`, chromedp.EvalAwaitPromise))
+		return err == nil && all
 	})
 	s.offline(func() {
 		s.tap(`[data-key=next]`)
 		s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
 		s.open("/")
 		s.eventually("the step it was at", s.shows(`.at .past:nth-of-type(2)`))
-		s.tapToLoad(`.steps-top a[href="` + at + `"]`)
+		s.tapToLoad(`.steps-top a[href="` + at + `?for=7"]`)
 		s.wantText("h1", "Smoky black bean chili")
 		if s.count(`:root[data-is-copy] .is-copy`) != 1 {
 			t.Error("the recipe doesn't say it's a copy")
 		}
-		s.open(at + "/steps?for=7&version=2")
+		s.tapToLoad(`#start .primary`)
 		for s.count(`[data-key=next][data-swap]`) == 1 {
 			n := s.count(`.at .past`)
 			s.tap(`[data-key=next]`)
@@ -479,11 +483,10 @@ func TestCookingWithoutSignal(t *testing.T) {
 			t.Errorf("it ends at %s", s.path())
 		}
 	})
-	s.open(at)
-	s.tap(`[data-hook=recipe-menu] summary`)
-	s.tapToLoad(`form[action$="/status"] button`)
+	s.open("/cooking/r/2/edit")
+	s.tapToLoad(`main form button.primary`)
 	s.offline(func() {
-		s.open(at)
+		s.open(at + "?for=7")
 		if s.count(`[data-art=asleep]`) != 1 {
 			t.Error("the copy from before a change is still shown")
 		}
@@ -518,7 +521,7 @@ func TestCookingMode(t *testing.T) {
 	if s.count(`.timer`) != 1 {
 		t.Error("the next step has no timer")
 	}
-	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili"]`)
+	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili?for=7"]`)
 	s.eventually("it to ring", s.shows(`.timer.done`))
 	s.wantText(`body > [role=alert].unseen`, "Time's up: Step 2 of 4")
 	s.tap(`.timer`)
