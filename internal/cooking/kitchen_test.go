@@ -64,6 +64,8 @@ func TestStock(t *testing.T) {
 		{SetStock{Name: "white miso", Out: new(true)}, Changed{Name: "white miso"}, StockItem{Name: "white miso", Tier: "always", Note: "in the door", Out: true}},
 		{SetStock{Name: "White-Mísó", Tier: "usually"}, Changed{Kind: "stock.move", Name: "white miso", From: "always", To: "usually"}, StockItem{Name: "white miso", Tier: "usually", Note: "in the door", Out: true}},
 		{SetStock{Name: "white miso", Out: new(false)}, Changed{Kind: "stock.back", Name: "white miso"}, StockItem{Name: "white miso", Tier: "usually", Note: "in the door"}},
+		{SetStock{Name: "white miso", Tier: "always", Out: new(true)}, Changed{Kind: "stock.out", Name: "white miso", From: "usually", To: "always"}, StockItem{Name: "white miso", Tier: "always", Note: "in the door", Out: true}},
+		{SetStock{Name: "white miso", Tier: "usually", Out: new(false)}, Changed{Kind: "stock.back", Name: "white miso", From: "always", To: "usually"}, StockItem{Name: "white miso", Tier: "usually", Note: "in the door"}},
 		{SetStock{Name: "white miso", Rename: "White miso", Category: new("Pastes"), Note: new("")}, Changed{Kind: "stock.edit", Name: "White miso"}, StockItem{Name: "White miso", Category: "Pastes", Tier: "usually"}},
 	} {
 		did, _ := update(t, s, tc.c)
@@ -73,6 +75,11 @@ func TestStock(t *testing.T) {
 		if tc.want.Kind != "" && kind(t, s) != tc.want.Kind+" "+tc.want.Name {
 			t.Error(kind(t, s))
 		}
+	}
+
+	update(t, s, SetStock{Name: "cumin", Out: new(true)}, SetStock{Name: "Cumin", Out: new(false)})
+	if k := kind(t, s); k != "kitchen.update Cumin" {
+		t.Errorf("two changes to one thing: %s", k)
 	}
 
 	did, action := update(t, s, RemoveStock{"cumin"})
@@ -153,6 +160,43 @@ func TestKitchenRefuses(t *testing.T) {
 
 // Undoing a rename can't give back a name that something else has now,
 // accents and capitals aside.
+// Names are in order whatever their accents, and one without words isn't
+// like the others.
+func TestKitchenNames(t *testing.T) {
+	s := newStore(t)
+	did, _ := update(t, s,
+		SetStock{Name: "Zest", Tier: "always"}, SetStock{Name: "Àpat", Tier: "always"}, SetStock{Name: "🍋", Tier: "always"}, SetStock{Name: "flour", Tier: "always"},
+		SetTaste{Subject: "Zest", Strength: "loves"}, SetTaste{Subject: "Ànec", Strength: "loves"},
+		SetEquipment{Name: "Wok", Have: new(true)}, SetEquipment{Name: "½ cup", Have: new(true)}, SetEquipment{Name: "¼ cup", Have: new(true)}, SetEquipment{Name: "Èxtractor", Have: new(true)},
+		SetHouseNote{Topic: "Zest", Text: "Fine"}, SetHouseNote{Topic: "Àpats", Text: "At nine"})
+	for _, d := range did {
+		if d.Like != nil {
+			t.Errorf("%s is like %v", d.Name, d.Like)
+		}
+	}
+	k := kitchen(t, s)
+	var got []string
+	for _, i := range k.Stock {
+		got = append(got, i.Name)
+	}
+	for _, i := range k.Tastes {
+		got = append(got, i.Subject)
+	}
+	for _, i := range k.Equipment {
+		got = append(got, i.Name)
+	}
+	for _, i := range k.Notes {
+		got = append(got, i.Topic)
+	}
+	if want := []string{"Àpat", "flour", "Zest", "🍋", "Ànec", "Zest", "Èxtractor", "Wok", "¼ cup", "½ cup", "Àpats", "Zest"}; !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	var unknown *UnknownError
+	if _, _, err := s.UpdateKitchen(t.Context(), alex, RemoveStock{"🍊"}); !errors.As(err, &unknown) || unknown.Like != nil {
+		t.Errorf("removing what's unknown: %v", err)
+	}
+}
+
 func TestKitchenNamesStayUnique(t *testing.T) {
 	for _, tc := range []struct{ add, rename, other KitchenChange }{
 		{SetStock{Name: "Creme", Tier: "always"}, SetStock{Name: "Creme", Rename: "Cream"}, SetStock{Name: "Crème", Tier: "always"}},
