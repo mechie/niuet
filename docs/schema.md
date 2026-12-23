@@ -6,7 +6,8 @@ source of truth, and say more in their comments.
 Times are UTC text, `YYYY-MM-DDTHH:MM:SSZ`; dates people enter are
 `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. There's one household, so no table says
 whose a row is; names on things say who did them. A section's tables start
-with its name.
+with its name. Where changes can be undone, a row's ID is never given to
+another, so a deleted one can come back.
 
 ## The app's
 
@@ -34,7 +35,7 @@ ORDER BY a.id DESC LIMIT 20;
 
 | Table | Holds |
 | --- | --- |
-| `cooking_recipes` | a recipe; its `id` is its number ("R4"), never given out twice. Its title, status, source, and the words its drawing is made from (`dish_*`) |
+| `cooking_recipes` | a recipe; its `id` is its number ("R4"). Its title, status, source, and the words its drawing is made from (`dish_*`) |
 | `cooking_tags` | a recipe's tags, each of a kind |
 | `cooking_revisions` | every version of a recipe: what it makes, its times, steps (a JSON array) and tips, who wrote it and why. The current one has the highest `number` |
 | `cooking_ingredients` | a version's ingredients. `amount` is as written; `low`, `high` and `unit` are what it says, when it's a number |
