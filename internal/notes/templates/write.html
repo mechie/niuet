@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
+{{if $d.Gone}}<p class="error" role="alert">{{t "notes.gone"}}</p>{{end}}
 {{if $d.Newer}}<p class="error" role="alert">{{t "notes.newer"}}</p>{{end}}
 <form method="post" action="{{$d.URL}}" class="stack">
   {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}"><input type="hidden" name="was" value="{{$d.Was}}">{{end}}

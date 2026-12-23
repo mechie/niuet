@@ -59,14 +59,43 @@ func noteURL(id int64) string { return home + "/" + strconv.FormatInt(id, 10) }
 var (
 	ends = regexp.MustCompile(`<br>|</(p|li|blockquote)>(</(ul|ol|blockquote)>)?`)
 	tags = regexp.MustCompile(`<[^>]*>`)
+	list = regexp.MustCompile(`<(?:(ul|ol)(?: start="(\d+)")?|/(?:ul|ol)|(li))>`)
 )
+
+// plain is what's written in HTML.
+func plain(s string) string { return html.UnescapeString(tags.ReplaceAllString(s, "")) }
+
+// bulleted is HTML with "• " or its number at the start of each item.
+func bulleted(s string) string {
+	var next []int // the number of the next item of each list it's in, -1: a bullet
+	return list.ReplaceAllStringFunc(s, func(tag string) string {
+		m := list.FindStringSubmatch(tag)
+		switch {
+		case m[1] == "ul":
+			next = append(next, -1)
+		case m[1] == "ol":
+			start, err := strconv.Atoi(m[2])
+			if err != nil {
+				start = 1
+			}
+			next = append(next, start)
+		case len(next) == 0:
+		case m[3] == "": // it ends
+			next = next[:len(next)-1]
+		case next[len(next)-1] >= 0:
+			next[len(next)-1]++
+			return strconv.Itoa(next[len(next)-1]-1) + ". "
+		default:
+			return "• "
+		}
+		return ""
+	})
+}
 
 // excerpt is how a note starts, as plain text: up to n characters of it,
 // without what Markdown has it look like.
 func excerpt(text string, n int) string {
-	out := string(markdown.Render(text))
-	out = tags.ReplaceAllString(ends.ReplaceAllString(strings.ReplaceAll(out, "<li>", "• "), "\n"), "")
-	out = strings.TrimSpace(html.UnescapeString(out))
+	out := strings.TrimSpace(plain(ends.ReplaceAllString(bulleted(string(markdown.Render(text))), "\n")))
 	if r := []rune(out); len(r) > n {
 		return strings.TrimSpace(string(r[:n])) + "…"
 	}
@@ -162,6 +191,7 @@ type writePage struct {
 	Colours []string
 	Base    int  // the version it starts from; 0: a new note
 	Newer   bool // someone has saved another since
+	Gone    bool // someone has deleted it
 }
 
 func (s *pages) newForm(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +211,9 @@ func (s *pages) write(w http.ResponseWriter, r *http.Request, n Note, d writePag
 	if errors.Is(refused, house.ErrChanged) {
 		// Saving again is over that one, which is kept.
 		d.Base, d.Newer, status, refused = n.Current, true, http.StatusConflict, nil
+	}
+	if errors.Is(refused, house.ErrNotFound) { // what was written can still be a note
+		d.Base, d.Gone, status, refused = 0, true, http.StatusConflict, nil
 	}
 	page.Data = d
 	if refused != nil {
@@ -216,12 +249,16 @@ func (s *pages) editForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *pages) editSave(w http.ResponseWriter, r *http.Request) {
+	d := sent(r)
 	n, err := s.Note(r.Context(), noteID(r), 0)
+	if errors.Is(err, house.ErrNotFound) && d.Content != (Content{}) {
+		s.write(w, r, Note{}, d, err)
+		return
+	}
 	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
-	d := sent(r)
 	action, err := s.Edit(r.Context(), s.By(r), n.ID, d.Base, func(det *Details, c *Content) {
 		*c = d.Content
 		if d.Colour != d.Was || !r.PostForm.Has("was") {
@@ -229,11 +266,12 @@ func (s *pages) editSave(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if errors.Is(err, house.ErrChanged) { // maybe since it was read above
-		if n, err = s.Note(r.Context(), n.ID, 0); err != nil {
-			s.Fail(w, r, err)
-			return
+		if n, err = s.Note(r.Context(), n.ID, 0); err == nil {
+			err = house.ErrChanged
 		}
-		err = house.ErrChanged
+	}
+	if errors.Is(err, house.ErrNotFound) {
+		n = Note{}
 	}
 	if err != nil {
 		s.write(w, r, n, d, err)
