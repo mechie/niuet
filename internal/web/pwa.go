@@ -39,16 +39,17 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 
 // serviceWorker keeps the app shell for starting offline and shows the
 // offline page when a navigation fails. Pages themselves are never cached:
-// they must be fresh. The cache name carries the static files' hash, so
-// changing them replaces the shell. It's fetched past the browser's own
+// they must be fresh. The cache name carries the static files' hash and
+// the app's version, which the offline page's texts change with: a new one
+// replaces the shell. It's fetched past the browser's own
 // cache, which keeps static files for a day: some of an older version
 // would stay in the new one's shell.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	v := strconv.Quote(assetVersion)
+	v, cache := strconv.Quote(assetVersion), strconv.Quote("niuet-"+assetVersion+"-"+a.Version)
 	w.Write([]byte(`"use strict";
-const CACHE = "niuet-" + ` + v + `;
+const CACHE = ` + cache + `;
 const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `, "/static/fonts/figtree-latin.woff2",
   "/static/favicon.svg", "/static/art/asleep.svg", "/offline"];
 
@@ -85,12 +86,13 @@ self.addEventListener("fetch", (e) => {
 
 // offline is the page the service worker caches and shows to whoever
 // uses the browser later, so it says nothing of who is asking beyond how
-// it looks.
+// it looks. It stands in for the page that was asked for, at its address,
+// so an empty one tries that again.
 func (a *App) offline(w http.ResponseWriter, r *http.Request) {
 	rc := *a.reqCtx(r)
 	rc.user = house.User{Theme: rc.user.Theme}
 	r = r.WithContext(context.WithValue(r.Context(), reqKey{}, &rc))
-	e := errorPage{Art: "asleep", Text: "offline.title", URL: "/", Action: "action.retry"}
+	e := errorPage{Art: "asleep", Text: "offline.title", URL: "", Action: "action.retry"}
 	if err := a.writeError(w, r, http.StatusOK, e); err != nil {
 		a.serverError(w, r, err)
 	}

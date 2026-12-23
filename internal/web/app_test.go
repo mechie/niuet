@@ -506,7 +506,10 @@ func TestPWA(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.ReplaceAll(strings.ReplaceAll(list, `" + "`, ""), "\n", "")), &shell); err != nil {
 		t.Fatalf("%v in %s", err, list)
 	}
-	page := c.Get("/offline").OK(200).Has("Can&#39;t reach home")
+	if !strings.Contains(sw, "-"+c.App.Version+`"`) {
+		t.Error("a new version that changes no static file keeps the old offline page")
+	}
+	page := c.Get("/offline").OK(200).Has("Can&#39;t reach home", `<a class="button" href="">Try again</a>`)
 	for _, p := range shell {
 		c.Get(p).OK(200)
 		if strings.HasPrefix(p, "/static/app.") {
@@ -571,6 +574,9 @@ func TestCompressed(t *testing.T) {
 	c.Headers["Sec-Fetch-Site"] = "cross-site"
 	if h := c.Get("/settings").Header(); h.Get("Content-Encoding") != "" {
 		t.Errorf("page for another site compressed: %v", h)
+	}
+	if h := c.Get("/static/none.css").OK(404).Header(); h.Get("Cache-Control") != "" {
+		t.Errorf("a missing file is kept: %v", h)
 	}
 	if h := c.Get("/static/app.css").Header(); h.Get("Content-Encoding") != "gzip" || h.Get("Cache-Control") != "private, max-age=86400" {
 		t.Errorf("static file: %v", h)

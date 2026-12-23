@@ -25,7 +25,7 @@ func IdentityFrom(ctx context.Context) Identity {
 
 // Headers set by Tailscale Serve, which removes any copies the client sent.
 // They can be trusted only because nothing but Serve can reach the app; see
-// the sidecar decision in docs/decisions.md.
+// "No sign-in screen" in docs/decisions.md.
 const (
 	loginHeader = "Tailscale-User-Login"
 	nameHeader  = "Tailscale-User-Name"

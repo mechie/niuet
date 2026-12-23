@@ -19,7 +19,7 @@
   if (tz) {
     var m = document.cookie.match(/(?:^|; )tz=([^;]*)/);
     if (!m || decodeURIComponent(m[1]) !== tz) {
-      document.cookie = "tz=" + encodeURIComponent(tz) + "; Path=/; Max-Age=31536000; SameSite=Strict" +
+      document.cookie = "tz=" + encodeURIComponent(tz) + "; Path=/; Max-Age=31536000; SameSite=Lax" + // sent when a link elsewhere opens the app too
         (location.protocol === "https:" ? "; Secure" : "");
       // The zone just changed (first visit, or after a flight): a page
       // drawn with the old one may show the wrong "today", so draw it
@@ -64,20 +64,20 @@
   // What the last tap did floats above the bottom bar for a few seconds,
   // longer while a finger or the focus is on it (its Undo).
   var float = function (t) {
-    var timer;
-    var stay = function () { clearTimeout(timer); };
+    var timer, over = false, focused = false;
     var later = function () {
-      stay();
+      clearTimeout(timer);
+      if (over || focused) return;
       timer = setTimeout(function () {
         t.classList.add("gone");
         setTimeout(function () { t.remove(); }, 300);
       }, 4500);
     };
     t.classList.add("float");
-    t.addEventListener("pointerenter", stay);
-    t.addEventListener("focusin", stay);
-    t.addEventListener("pointerleave", later);
-    t.addEventListener("focusout", later);
+    t.addEventListener("pointerenter", function () { over = true; later(); });
+    t.addEventListener("pointerleave", function () { over = false; later(); });
+    t.addEventListener("focusin", function () { focused = true; later(); });
+    t.addEventListener("focusout", function () { focused = false; later(); });
     later();
   };
   each(document.querySelectorAll("[data-toast]"), float);
@@ -186,14 +186,25 @@
   });
 
   // Settings save as they change; their Save button is for pages without
-  // JavaScript.
+  // JavaScript. Saving draws the page again: whoever goes through them with
+  // the keyboard is put back where they were.
   each(document.querySelectorAll("form[data-autosave]"), function (form) {
     each(form.querySelectorAll("[data-save]"), function (b) {
       b.hidden = true;
     });
-    form.addEventListener("change", function () {
-      if (form.reportValidity()) form.requestSubmit();
+    form.addEventListener("change", function (ev) {
+      if (!form.reportValidity()) return;
+      try {
+        if (ev.target.matches(":focus-visible")) sessionStorage.setItem("focus", ev.target.name);
+      } catch (e) {}
+      form.requestSubmit();
     });
+    try {
+      var was = sessionStorage.getItem("focus");
+      sessionStorage.removeItem("focus");
+      var last = was && form.querySelector('[name="' + CSS.escape(was) + '"]:checked');
+      if (last) last.focus();
+    } catch (e) {}
   });
 
   if ("serviceWorker" in navigator) {

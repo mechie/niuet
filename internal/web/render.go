@@ -85,7 +85,7 @@ func (a *App) writePage(w http.ResponseWriter, r *http.Request, status int, name
 type errorPage struct {
 	Art    string // static/art/ART.svg
 	Text   string // a message ID
-	URL    string
+	URL    string // "" is the page's own address
 	Action string // a message ID
 }
 
