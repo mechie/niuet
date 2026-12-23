@@ -97,7 +97,7 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 	}
 	copied, deleted, err := Photos(ctx, n.Dir, n.Photos)
 	if err != nil {
-		n.Log.Error("copying photos failed", "err", err)
+		n.Log.Error("backing up photos failed", "err", err)
 	}
 	if copied+deleted > 0 {
 		n.Log.Info("photos copied", "files", copied, "deleted", deleted)
@@ -105,13 +105,16 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 }
 
 // Photos copies the new photos in the folder from to the backup folder dir,
-// and deletes its copies of those that are gone and no snapshot there names. It returns
-// how many files it copied and deleted.
+// and deletes its copies of those that are gone and no snapshot there
+// names. It returns how many files it copied and deleted.
 func Photos(ctx context.Context, dir, from string) (copied, deleted int, err error) {
 	if copied, err = photos.Copy(PhotosIn(dir), from); err != nil {
 		return copied, 0, err
 	}
 	deleted, err = photos.Trim(PhotosIn(dir), from, func() (map[string]bool, error) { return named(ctx, dir) })
+	if err != nil {
+		err = fmt.Errorf("deleting old copies: %w", err)
+	}
 	return copied, deleted, err
 }
 
