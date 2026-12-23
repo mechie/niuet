@@ -194,3 +194,35 @@ func TestQueryRefusalCloses(t *testing.T) {
 		t.Errorf("close after the queries: %v", err)
 	}
 }
+
+// Numbers given to versions before there was a count of them count too,
+// those of undone versions included.
+func TestMigrateVersionNumbers(t *testing.T) {
+	t.Parallel()
+	db, _ := openTest(t)
+	before := fstest.MapFS{}
+	all, err := LoadMigrations(Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range all[:8] {
+		before[m.Name] = &fstest.MapFile{Data: []byte(m.SQL)}
+	}
+	if _, err := Migrate(t.Context(), db, before); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `INSERT INTO actions (id, kind, subject, at) VALUES (1, 'k', '', '2026-01-01T00:00:00Z');
+		INSERT INTO change_log (action_id, table_name, row_id, op, before, after) VALUES
+			(1, 'cooking_recipes', 4, 'insert', NULL, '{"id":4}'),
+			(1, 'cooking_revisions', 1, 'insert', NULL, '{"recipe_id":4,"number":9}'),
+			(1, 'cooking_revisions', 2, 'insert', NULL, '{"recipe_id":4,"number":10}'),
+			(1, 'cooking_revisions', 2, 'delete', '{"recipe_id":4,"number":10}', NULL),
+			(1, 'notes_versions', 1, 'delete', '{"note_id":4,"number":2}', NULL)`)
+	if _, err := Migrate(t.Context(), db, Migrations); err != nil {
+		t.Fatal(err)
+	}
+	const q = `SELECT group_concat(table_name || ' ' || parent_id || ' ' || highest, ', ' ORDER BY table_name) FROM version_numbers`
+	if got, want := scalar[string](t, db, q), "cooking_revisions 4 10, notes_versions 4 2"; got != want {
+		t.Errorf("counted %s, want %s", got, want)
+	}
+}
