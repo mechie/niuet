@@ -178,7 +178,7 @@ func stopWorkers(t *testing.T, ctx context.Context) {
 }
 
 // added holds on the list's page once what the tests add is on it.
-const added = `!!document.querySelector('#items [aria-label="Tick Site test"]')`
+const added = `!!document.querySelector('#items [aria-label$=" Site test"]')`
 
 // add puts it there, with the form.
 func add(t *testing.T, ctx context.Context) {
@@ -224,7 +224,23 @@ func TestSite(t *testing.T) {
 			t.Errorf("%s: title %q", p, title)
 		}
 	}
+	if got := eval[int](t, ctx, `fetch("/100%").then(r => r.status)`); got != 400 {
+		t.Errorf("/100%% answers %d", got)
+	}
+
+	// The app speaks the landing page's language, whose button works after
+	// a hard reload too: that leaves the page without its worker.
+	run(t, ctx, "the Catalan page again", chromedp.Navigate(base+"/ca.html"))
+	run(t, ctx, "a hard reload", chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
+		_, err := cdp.Call(ctx, tg, page.Reload, page.ReloadParams{IgnoreCache: new(true)})
+		return err
+	}))
+	waitFor(t, ctx, "no worker", `!!document.querySelector("[data-open]") && !navigator.serviceWorker.controller`)
+	run(t, ctx, "open the demo in Catalan", chromedp.Click(chromedp.CSS("[data-open]")))
+	waitFor(t, ctx, "the app in Catalan", `document.documentElement.lang === "ca" && `+appPage)
+
 	// It opens where it was left.
+	open(t, ctx, base+"/notes")
 	run(t, ctx, "the landing page again", chromedp.Navigate(base+"/"))
 	run(t, ctx, "open the demo where it was left", chromedp.Click(chromedp.CSS("[data-open]")))
 	waitFor(t, ctx, "the notes", `location.pathname === "/notes" && `+appPage)

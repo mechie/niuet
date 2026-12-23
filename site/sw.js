@@ -158,11 +158,15 @@ async function answer(req) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
   const url = req.url.split("#")[0]; // a redirect's keeps its fragment here
   const headers = [...req.headers];
+  // A worker's requests don't say their cookies, nor the browser's
+  // languages: the landing page's is the one the visitor was reading.
+  const cookies = await self.cookieStore?.getAll().catch(() => null) ?? [];
+  if (!req.headers.has("Accept-Language")) {
+    headers.push(["Accept-Language", cookies.find((c) => c.name === "demo-lang")?.value ?? navigator.languages.join(",")]);
+  }
   if (new URL(url).pathname === "/") {
-    // Where the app was left, for it to open there (home in app.go). A
-    // worker's requests don't say their cookies.
-    const all = await self.cookieStore?.getAll().catch(() => null) ?? [];
-    headers.push(["Cookie", all.map((c) => c.name + "=" + c.value).join("; ")]);
+    // Where the app was left, for it to open there (home in app.go).
+    headers.push(["Cookie", cookies.map((c) => c.name + "=" + c.value).join("; ")]);
   }
   const body = req.method === "GET" || req.method === "HEAD" ? null : new Uint8Array(await req.arrayBuffer());
   const res = await serve({
@@ -177,6 +181,11 @@ self.addEventListener("install", (e) => e.waitUntil(load().then(() => self.skipW
 // Pages are claimed even when the app didn't start, so that asking again
 // reaches this worker, which tries again.
 self.addEventListener("activate", (e) => e.waitUntil(start().finally(() => self.clients.claim())));
+// The landing page asks for this after a hard reload, which leaves a page
+// without its worker.
+self.addEventListener("message", (e) => {
+  if (e.data === "claim") e.waitUntil(self.clients.claim());
+});
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || STATIC.test(url.pathname)) return;

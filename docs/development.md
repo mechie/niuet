@@ -169,7 +169,8 @@ mode is always dark), taken by hand.
 `site.yml` publishes it on GitHub Pages on each release's tag, or by hand,
 and does nothing until the repository has Pages on: Settings, Pages, with
 GitHub Actions as the source and a domain of its own, since the app's links
-start at the root.
+start at the root. Settings, Environments, github-pages must then let tags
+like `v*` deploy: by default it's only the main branch.
 
 ## Assistants
 
