@@ -3,6 +3,7 @@ package e2e
 import (
 	"testing"
 
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -62,6 +63,36 @@ func TestScaleRecipe(t *testing.T) {
 	}
 	if after := step(s, "history", chromedp.Evaluate[int](`history.length`)); after != before {
 		t.Errorf("the history went from %d to %d pages", before, after)
+	}
+}
+
+// Two taps count twice, even before the first is answered, and at the
+// fewest the focus goes to the way back.
+func TestScaleQuickly(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/2?for=6")
+	step(s, "tap twice", chromedp.Evaluate[bool](`(() => { const a = document.querySelector("a[data-key=more]"); a.click(); a.click(); return true; })()`))
+	s.eventually("the amounts for 8", s.shows(`a[data-key=more][href*="for=9"]`))
+	s.wantText(`body > [aria-live].unseen`, "Serves 8")
+
+	s.open("/cooking/r/2?for=2")
+	step(s, "make less with the keyboard", chromedp.SendKeys(chromedp.CSS(`a[data-key=fewer]`), kb.Enter))
+	s.eventually("nothing less than 1, and the focus on more", s.shows(`#ingredients:not(:has(a[data-key=fewer])) a[data-key=more]:focus`))
+}
+
+// A filter tapped before the list has followed keeps what was typed.
+func TestFilterWhileTyping(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking")
+	step(s, "type and tap", chromedp.WaitEvent(page.LoadEventFired, nil, chromedp.Evaluate[bool](`(() => {
+		const q = document.querySelector("input[name=q]");
+		q.value = "noodles";
+		q.dispatchEvent(new Event("input", { bubbles: true }));
+		document.querySelector('#filters a[href*="status=queued"]').click();
+		return true;
+	})()`)))
+	if got := s.path(); got != "/cooking?status=queued&q=noodles" {
+		t.Errorf("the filter leads to %s", got)
 	}
 }
 

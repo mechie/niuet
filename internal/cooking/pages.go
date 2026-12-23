@@ -110,15 +110,20 @@ type recipeRow struct {
 	Stars Score // 0: nobody rated it
 }
 
-// within finds a time in a search: "chicken, 15 minutes".
-var within = regexp.MustCompile(`(?i)\b(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b`)
+// within finds a time in a search: "chicken, 15 minutes", "1 h 15 min".
+var within = regexp.MustCompile(`(?i)\b(?:(\d{1,2})[ -]?h(?:(?:ou)?rs?|or[ae]s?)?\b(?:,? ?(?:(?:and|i|y) )?(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b)?|(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b)`)
 
 // Typed is the Query for what someone types in the search box: words,
 // and a time it should take at most.
 func Typed(text string) Query {
 	q := Query{Text: text}
 	if m := within.FindStringSubmatchIndex(text); m != nil {
-		q.Within, _ = strconv.Atoi(text[m[2]:m[3]])
+		for i, minutes := range []int{60, 1, 1} {
+			if from, to := m[2+2*i], m[3+2*i]; from >= 0 {
+				n, _ := strconv.Atoi(text[from:to])
+				q.Within += n * minutes
+			}
+		}
 		q.Text = text[:m[0]] + " " + text[m[1]:]
 	}
 	return q
@@ -410,15 +415,20 @@ func changes(p *i18n.Printer, c Comparison) (lines []changeLine, others []string
 	}
 	for _, g := range c.Ingredients {
 		l := changeLine{Name: g.Name(), From: much(g.From, g.To), To: much(g.To, g.From)}
-		if l.From == l.To {
-			what := "cooking.changed.details" // it's optional now, say
-			if g.From.Section != g.To.Section {
-				what = "cooking.changed.ingredient"
-			}
-			others = append(others, p.T(what, l.Name))
+		if l.From != l.To {
+			lines = append(lines, l)
+		}
+		if g.From == nil || g.To == nil {
 			continue
 		}
-		lines = append(lines, l)
+		moved := g.From.Section != g.To.Section
+		if moved {
+			others = append(others, p.T("cooking.changed.ingredient", l.Name))
+		}
+		// It's optional now, say.
+		if g.From.Optional != g.To.Optional || g.From.Fixed != g.To.Fixed || g.From.WhyFixed != g.To.WhyFixed || l.From == l.To && !moved {
+			others = append(others, p.T("cooking.changed.details", l.Name))
+		}
 	}
 	if n := len(c.Steps); n > 0 {
 		others = append(others, p.N("cooking.changed.steps", n))

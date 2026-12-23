@@ -85,6 +85,8 @@ func TestRecipesPage(t *testing.T) {
 
 	add(t, b.s, Details{Title: "Old soup", Status: Archived}, Content{})
 	b.Get("/cooking").OK(200).Has("No recipes here", `role="search"`, "Archived")
+	b.Get("/cooking?status=archived").OK(200).Has("<span>Archived</span>").Lacks("Not made yet")
+	b.Get("/cooking/r/1").OK(200).Has("<span>Archived</span>").Lacks("Not made yet")
 
 	lentils := add(t, b.s, stew, stewText)
 	quick := add(t, b.s, Details{Title: "Quick eggs", Status: Keeper, Tags: []Tag{{"meal", "Dinner"}}}, Content{Total: 10, Ingredients: ingredients("2 eggs")})
@@ -137,6 +139,10 @@ func TestTyped(t *testing.T) {
 		"20min rice":                 {Text: "  rice", Within: 20},
 		ca["cooking.search_example"]: {Text: "Pollastre,  ", Within: 15},
 		"5 mints":                    {Text: "5 mints"},
+		"stew 1 h 15 min":            {Text: "stew  ", Within: 75},
+		"1 hour and 5 minutes":       {Text: " ", Within: 65},
+		"2 hores":                    {Text: " ", Within: 120},
+		"3 hams, 2 min":              {Text: "3 hams,  ", Within: 2},
 	} {
 		if got := Typed(in); got.Text != want.Text || got.Within != want.Within {
 			t.Errorf("%q: %q in %d, want %q in %d", in, got.Text, got.Within, want.Text, want.Within)
@@ -254,6 +260,7 @@ func TestVersionsPage(t *testing.T) {
 	b.cook(t, id, CookLog{Version: 1, Ratings: []Rating{{User: 1, Score: 6}}})
 	b.edit(t, id, 1, "Too dry", func(_ *Details, c *Content) {
 		c.Ingredients = ingredients("400 g flour", "1 tsp salt", "2 tbsp milk", "1 tbsp seeds", "10 g yeast", "1 lemon")
+		c.Ingredients[0].Section, c.Ingredients[0].Optional = "Dough", true
 		c.Ingredients[1].Note = "flaky"
 		c.Ingredients[4].Section = "Starter"
 		c.Ingredients[5].Optional = true
@@ -265,7 +272,7 @@ func TestVersionsPage(t *testing.T) {
 	text := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(page.Body.String(), " ")), " ")
 	for _, want := range []string{
 		"Version 2 Not made yet Too dry 1 Mar 2026 · alex", "flour 500 g 400 g", "eggs 2 (gone)", "salt 1 tsp 1 tsp, flaky",
-		"milk 2 tbsp (new)", "seeds some 1 tbsp", "Also changed: 2 steps, How long it takes, How much it makes, The tips, Where yeast goes, lemon: details",
+		"milk 2 tbsp (new)", "seeds some 1 tbsp", "Also changed: 2 steps, How long it takes, How much it makes, The tips, Where flour goes, Where yeast goes, flour: details, lemon: details",
 		"Version 1 The first one 1 Mar 2026 · alex · cooked once",
 	} {
 		if !strings.Contains(text, want) {
@@ -373,6 +380,36 @@ func TestNames(t *testing.T) {
 	for n, want := range []string{"", "Alex", "Alex and Sam", "Alex, Sam and Kim"} {
 		if got := names(b.For("en"), three[:n]); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}
+
+// Each thing that can change in an ingredient is said once, and one with
+// nothing else to say has other details.
+func TestChanges(t *testing.T) {
+	t.Parallel()
+	b, err := i18n.Merge(Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := Ingredient{Name: "Flour"}
+	for _, tt := range []struct {
+		now   Ingredient
+		lines int
+		want  string
+	}{
+		{Ingredient{Name: "Flour", Optional: true}, 0, "Flour: details"},
+		{Ingredient{Name: "Flour", Fixed: true}, 0, "Flour: details"},
+		{Ingredient{Name: "Flour", Note: "sifted"}, 1, ""},
+		{Ingredient{Name: "Flour", Note: "sifted", Fixed: true}, 1, "Flour: details"},
+		{Ingredient{Name: "Flour", Note: "sifted", WhyFixed: "One bag"}, 1, "Flour: details"},
+		{Ingredient{Name: "Flour", Section: "Dough"}, 0, "Where Flour goes"},
+		{Ingredient{Name: "Flour", Section: "Dough", Note: "sifted"}, 1, "Where Flour goes"},
+		{Ingredient{Name: "flour"}, 0, "flour: details"},
+	} {
+		lines, others := changes(b.For("en"), Comparison{Ingredients: []IngredientChange{{From: &was, To: &tt.now}}})
+		if got := strings.Join(others, ", "); got != tt.want || len(lines) != tt.lines {
+			t.Errorf("%+v: %v, %q, want %q", tt.now, lines, got, tt.want)
 		}
 	}
 }
