@@ -29,6 +29,11 @@ func TestSharedPhotos(t *testing.T) {
 	b.Send(share, nil, "photos", nil).To(share)
 	b.Send(share, nil, "photos", []byte("no")).OK(422).Has("can open")
 
+	// A phone shares them as large as they are.
+	large := append(picture(t), make([]byte, 5<<20)...)
+	b.Send(share, nil, "photos", large, large, large, large, large, large, large).OK(303)
+	b.Send("/cooking/r/1/photos", nil, "photos", large, large, large, large, large, large, large).OK(413)
+
 	send := func() (at string, names []string) {
 		at = b.Send(share, nil, "photos", picture(t), picture(t)).OK(303).Header().Get("Location")
 		u, err := url.Parse(at)

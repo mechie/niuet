@@ -94,6 +94,18 @@ func (s *Files) File(name string) (File, error) {
 	return File{Name: name, W: cfg.Width, H: cfg.Height}, err
 }
 
+// Renew makes the pictures in a folder as good as new, for Prune to leave
+// them a day: the database may be about to be another one again.
+func Renew(dir string) error {
+	files, err := kept(dir)
+	for _, f := range files {
+		if now := os.Chtimes(filepath.Join(dir, f.Name()), time.Time{}, time.Now()); !errors.Is(now, fs.ErrNotExist) {
+			err = errors.Join(err, now)
+		}
+	}
+	return err
+}
+
 func (s *Files) renew(names ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

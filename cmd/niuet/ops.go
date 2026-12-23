@@ -139,12 +139,15 @@ the check that nothing has the database open, for one too broken to ask.
 		return err
 	}
 	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
+	// Those only the previous database names stay a day, or going back to it
+	// would find them gone.
+	renewed := photos.Renew(cfg.photosDir())
 	copied := copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir))
 	nowhere := "neither in %s nor in the backup"
 	if copied != nil { // the backup may have them
 		nowhere = "not in %s"
 	}
-	return errors.Join(copied, lacking(ctx, cfg, stdout, fmt.Sprintf(nowhere, cfg.photosDir())))
+	return errors.Join(renewed, copied, lacking(ctx, cfg, stdout, fmt.Sprintf(nowhere, cfg.photosDir())))
 }
 
 // lacking says which photos of the restored database's are nowhere, as it's

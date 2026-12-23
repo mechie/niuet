@@ -49,7 +49,7 @@ func (a *App) withUser(next http.Handler) http.Handler {
 		}
 		r = r.WithContext(context.WithValue(r.Context(), reqKey{}, &reqContext{user: u, printer: a.messages.For(lang)}))
 		if r.Method == http.MethodPost {
-			err := parseForm(w, r)
+			err := a.parseForm(w, r)
 			if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
 				a.Render(w, r, http.StatusRequestEntityTooLarge, "message", &Page{Data: messageData{Text: a.Printer(r).T("error.too_large"), Back: "/"}})
 				return
@@ -67,17 +67,23 @@ func (a *App) withUser(next http.Handler) http.Handler {
 }
 
 // The most a form can hold: text, or photos, with a phone's own size for a
-// few of them (app.js makes them smaller before it sends them).
+// few of them (app.js makes them smaller before it sends them), or for all
+// that a form takes when it's the phone that shares them.
 const (
-	mostText = 1 << 20
-	mostSent = 32 << 20
+	mostText   = 1 << 20
+	mostSent   = 32 << 20
+	mostShared = 150 << 20
 )
 
 // parseForm reads a POST form into r.PostForm. One with files goes to a
 // temporary file, and has longer to arrive than the server gives the rest.
-func parseForm(w http.ResponseWriter, r *http.Request) error {
+func (a *App) parseForm(w http.ResponseWriter, r *http.Request) error {
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
-		r.Body = http.MaxBytesReader(w, r.Body, mostSent)
+		most := int64(mostSent)
+		if r.URL.Path == a.share {
+			most = mostShared
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, most)
 		c, now := http.NewResponseController(w), time.Now()
 		_ = c.SetReadDeadline(now.Add(5 * time.Minute)) // at worst it's cut short
 		_ = c.SetWriteDeadline(now.Add(6 * time.Minute))

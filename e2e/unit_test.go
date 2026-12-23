@@ -18,7 +18,7 @@ func TestUnits(t *testing.T) {
 		t.Skip(skipReason)
 	}
 	t.Parallel()
-	const app = `const APP = {cache: "niuet-x", shell: [], kept: [["/lists", "^/lists(/[0-9]+)?$"]], patience: 100};`
+	const app = `const APP = {cache: "niuet-x", shell: [], kept: [["/lists", "^/lists(/[0-9]+)?$"]], share: "/shared", patience: 100};`
 	for name, before := range map[string]string{"static/waiting.js": "", "sw.js": app} {
 		t.Run(filepath.Base(name), func(t *testing.T) {
 			t.Parallel()
