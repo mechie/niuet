@@ -142,6 +142,15 @@ func TestListsOffline(t *testing.T) {
 		s.eventually("still ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
 		s.tap(`#items [aria-label="Tick Tomatoes"]`)
 		s.tap(`#items [aria-label="Untick Tomatoes"]`) // no, not that one
+		for _, text := range []string{"Oat milk", "Fgis", "Figs"} {
+			step(s, "add "+text, chromedp.SendKeys(chromedp.CSS(`#add input`), text+kb.Enter))
+		}
+		s.wantText(`#open li:last-child [data-text]`, "Figs")
+		s.tap(`#open li:nth-last-child(2) button`) // no, not that either
+		s.open("/lists/1")
+		if n := s.count(`#open [data-late]`); n != 2 {
+			t.Errorf("%d wait to be added, want 2", n)
+		}
 		s.open("/lists/2")
 		s.wantText("h1", "Hardware store")
 		s.open("/cooking")
@@ -159,12 +168,33 @@ func TestListsOffline(t *testing.T) {
 		s.eventually("it's ticked still", s.shows(`#items [aria-label="Untick Carrots"]`))
 		s.eventually("it says the list may be old", s.shows(`[data-unsent]:not([hidden])`))
 	})
+	other.eventually("what was added is there", other.shows(`#open [aria-label="Tick Figs"]`))
+	if n := other.count(`#open [aria-label="Tick Oat milk"]`) + 2*other.count(`#open [aria-label="Tick Fgis"]`); n != 1 {
+		t.Errorf("the others added aren't as they should be: %d", n)
+	}
 	s.open("/lists/1")
 	s.eventually("there's signal again", s.shows(`[data-unsent][hidden]`))
 	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
 	if s.count(ticked) != 1 {
 		t.Error("the tick wasn't sent")
 	}
+}
+
+// One added to a list that has gone meanwhile isn't lost without a word.
+func TestListsAddRefused(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/2")
+	other := s.as(otherLogin)
+	s.offline(func() {
+		step(s, "add an item", chromedp.SendKeys(chromedp.CSS(`#add input`), "Hinges"+kb.Enter))
+		s.eventually("it's there", s.shows(`#open [data-late]`))
+		other.open("/lists/2")
+		other.tap(`[data-hook=list-menu] summary`)
+		other.tapToLoad(`form[action$="/delete"] button`)
+		s.expectError(s.base + "/lists/2/items")
+	})
+	s.open("/lists/1")
+	s.wantText(`.toast`, "Hinges: It couldn't be added. Is that list still there?")
 }
 
 // What the other does with the list itself shows too, and what's being

@@ -274,3 +274,24 @@ test("a change made by another page counts as sent", async () => {
   p.w.elsewhere(null);
   equal(p.w.sent, 2, "one of these, and all");
 });
+
+test("what's added goes besides what waits for the same place", async () => {
+  const p = phone();
+  p.w.add("/items", { text: "Milk" });
+  p.w.add("/items", { text: "Figs" });
+  p.w.add("/items", { text: "Bread" });
+  p.w.drop(p.w.all()[1]);
+  equal(await p.w.send(), true, "sent");
+  equal(p.asked, ["/items text=Milk ago=0", "/items text=Bread ago=0"], "asked");
+  equal(p.w.refused, [], "refused");
+});
+
+test("what the app won't take is said, and the rest goes on", async () => {
+  const p = phone();
+  p.answer = (url) => (url === "/gone" ? new Response("", { status: 404 }) : yes());
+  p.w.add("/gone", { text: "Milk" }, "That list is gone");
+  p.w.add("/items", { text: "Figs" });
+  equal(await p.w.send(), true, "sent");
+  equal(p.w.refused.map((e) => [e.body.text, e.lost]), [["Milk", "That list is gone"]], "refused");
+  equal([p.asked.length, p.w.all().length], [2, 0], "after");
+});

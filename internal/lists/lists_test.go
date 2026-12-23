@@ -167,6 +167,24 @@ func TestLateTick(t *testing.T) {
 	late(true, alex, true, -time.Hour)
 }
 
+func TestLateAdd(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Milk")
+	late := func(want bool, text string, ago time.Duration) {
+		t.Helper()
+		if action, err := s.LateAdd(t.Context(), alex, id, text, ago); err != nil || (action != 0) != want {
+			t.Errorf("action %d, %v", action, err)
+		}
+	}
+	late(true, "Eggs", time.Hour)
+	late(false, "eggs", time.Hour) // sent twice
+	did(t)(s.Tick(t.Context(), sam, id, s.find(t, id, "Eggs"), true))
+	late(false, "Eggs", 2*time.Minute) // from before that
+	s.want(t, id, "Milk Alex | Eggs Alex")
+	late(true, "Eggs", 0) // needed again
+	s.want(t, id, "Milk Alex, Eggs Alex |")
+}
+
 func TestAddItem(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market", "  Eggs ", "Milk")

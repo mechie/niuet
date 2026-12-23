@@ -114,7 +114,7 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 			return nil, err
 		}
 		for _, text := range on.Items {
-			i, isNew, err := addItem(ctx, a, l.ID, text)
+			i, isNew, err := addItem(ctx, a, l.ID, text, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -215,7 +215,7 @@ func merge(ctx context.Context, a *house.Act, i, other Item, to int64) error {
 		return err
 	}
 	if other.Ticked && !i.Ticked {
-		if err := tick(ctx, a, other, false); err != nil {
+		if err := tick(ctx, a, other, false, a.At); err != nil {
 			return err
 		}
 		if err := moveItem(ctx, a, other, to); err != nil { // to the end, as if added again
