@@ -105,6 +105,34 @@ func TestRecipePhotos(t *testing.T) {
 	}
 }
 
+// With its cover removed, a recipe shows its drawing, but nobody picked
+// it: a new photo takes its place, though there are others.
+func TestCoverAfterRemoved(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Buns"}, Content{})
+	at := Path(id, "Buns")
+	b.Send(at+"/photos", nil, "photos", picture(t), nil, picture(t)).To("/cooking/r/1#photos")
+	b.Post("/cooking/photos/1", url.Values{"remove": {"1"}}).To(at)
+	if r := recipe(t, b.s, id, 0); r.Cover.Name != "" {
+		t.Errorf("removed, the cover is %+v", r.Cover)
+	}
+	b.Send(at+"/photos", nil, "photos", picture(t), nil, picture(t)).To("/cooking/r/1#photos")
+	if r := recipe(t, b.s, id, 0); len(r.Photos) != 3 || r.Cover != r.Photos[1].File {
+		t.Errorf("got %+v, cover %+v", r.Photos, r.Cover)
+	}
+
+	// Picked again after the drawing was, a cover that goes leaves the
+	// place to the next one too.
+	b.Post("/cooking/photos/3", url.Values{"cover": {"no"}}).To(at)
+	b.Post("/cooking/photos/2", url.Values{"cover": {"yes"}}).To(at)
+	b.Post("/cooking/photos/2", url.Values{"remove": {"1"}}).To(at)
+	b.Send(at+"/photos", nil, "photos", picture(t)).To("/cooking/r/1#photos")
+	if r := recipe(t, b.s, id, 0); len(r.Photos) != 3 || r.Cover != r.Photos[2].File {
+		t.Errorf("got %+v, cover %+v", r.Photos, r.Cover)
+	}
+}
+
 func TestCookPhotos(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
