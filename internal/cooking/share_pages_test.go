@@ -116,7 +116,7 @@ func TestPruneSpares(t *testing.T) {
 		age(f.Name, path.Base(f.Thumb()))
 		kept = append(kept, f)
 	}
-	cut := kept[0].Name + ".tmp"
+	cut := kept[0].Name + ".1234567.tmp"
 	if err := os.WriteFile(filepath.Join(files.Dir, cut), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
