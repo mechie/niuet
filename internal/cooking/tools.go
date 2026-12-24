@@ -523,7 +523,8 @@ func yieldText(y Yield) string {
 	if y.Low == 0 {
 		return ""
 	}
-	show := func(n float64) string { return strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64) }
+	// As many decimals as can be typed.
+	show := func(n float64) string { return strconv.FormatFloat(math.Round(n*1e6)/1e6, 'f', -1, 64) }
 	n := show(y.Low)
 	if y.High > 0 {
 		n += "-" + show(y.High)
@@ -698,7 +699,7 @@ func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := in.onto(&d, &c); err != nil {
 		return "", err
 	}
-	saved, err := t.Add(ctx, t.c.By, d, c, in.Again)
+	saved, r, err := t.Store.add(ctx, t.c.By, d, c, in.Again)
 	var dup *DuplicateError
 	if errors.As(err, &dup) {
 		return "", fmt.Errorf("not saved: there's already %s. Ask whether to change that one instead, or save this too with again: true", namedText(dup.Like))
@@ -706,15 +707,9 @@ func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return web.Saved(ctx, saved.Action, func(ctx context.Context) (string, error) {
-		r, err := t.Recipe(ctx, saved.Recipe, 0)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Saved R%d %s (%s) for %s, with %d ingredients and %d steps.\n%s\n", r.ID, r.Title, statusText(r.Status), t.c.Name,
-			len(r.Version.Ingredients), len(r.Version.Steps), t.link(r.ID, r.Title)) +
-			asWritten(r.Version.Ingredients) + t.done(saved.Action) + t.limits(ctx), nil
-	}), nil
+	return fmt.Sprintf("Saved R%d %s (%s) for %s, with %d ingredients and %d steps.\n%s\n", r.ID, r.Title, statusText(r.Status), t.c.Name,
+		len(r.Version.Ingredients), len(r.Version.Steps), t.link(r.ID, r.Title)) +
+		asWritten(r.Version.Ingredients) + t.done(saved.Action) + t.limits(ctx), nil
 }
 
 func namedText(rs []Named) string {
@@ -760,14 +755,10 @@ func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 	if in.Version == 0 && (in.Makes != nil || in.Active != nil || in.Total != nil || in.Ingredients != nil || in.Steps != nil || in.Tips != nil) {
 		return "", errors.New("say which version you're changing: read the recipe with get_recipe first")
 	}
-	was, err := t.Recipe(ctx, in.Recipe, 0)
-	if err != nil {
-		return "", err
-	}
 	if err := in.onto(&Details{}, &Content{}); err != nil {
 		return "", err
 	}
-	saved, err := t.Edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, func(d *Details, c *Content) {
+	saved, was, r, err := t.Store.edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, func(d *Details, c *Content) {
 		_ = in.onto(d, c) // checked above
 	})
 	if errors.Is(err, house.ErrChanged) {
@@ -779,23 +770,17 @@ func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 	if saved.Action == 0 {
 		return unchanged + t.limits(ctx), nil
 	}
-	return web.Saved(ctx, saved.Action, func(ctx context.Context) (string, error) {
-		r, err := t.Recipe(ctx, in.Recipe, 0)
-		if err != nil {
-			return "", err
-		}
-		var b strings.Builder
-		fmt.Fprintf(&b, "Changed R%d %s for %s", r.ID, r.Title, t.c.Name)
-		if saved.Version != was.Current {
-			fmt.Fprintf(&b, ", now version %d", saved.Version)
-		}
-		fmt.Fprintf(&b, ".\n%s\n", t.link(r.ID, r.Title))
-		b.WriteString(changesText(was, r))
-		if in.Ingredients != nil {
-			b.WriteString(asWritten(r.Version.Ingredients))
-		}
-		return b.String() + t.done(saved.Action) + t.limits(ctx), nil
-	}), nil
+	var b strings.Builder
+	fmt.Fprintf(&b, "Changed R%d %s for %s", r.ID, r.Title, t.c.Name)
+	if saved.Version != was.Current {
+		fmt.Fprintf(&b, ", now version %d", saved.Version)
+	}
+	fmt.Fprintf(&b, ".\n%s\n", t.link(r.ID, r.Title))
+	b.WriteString(changesText(was, r))
+	if in.Ingredients != nil {
+		b.WriteString(asWritten(r.Version.Ingredients))
+	}
+	return b.String() + t.done(saved.Action) + t.limits(ctx), nil
 }
 
 // changesText lists what differs from was to now, a line each.
@@ -915,35 +900,17 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		}
 		l.Ratings = append(l.Ratings, Rating{User: u.ID, Score: s})
 	}
-	was, err := t.Recipe(ctx, in.Recipe, 0)
-	if err != nil {
-		return "", err
-	}
 	// The same call again, by a client that didn't hear the answer, isn't
 	// a second cook.
-	cook, action, err := t.logCook(ctx, t.c.By, in.Recipe, l, true)
+	did, err := t.logCook(ctx, t.c.By, in.Recipe, l, true)
 	if err != nil {
 		return "", err
 	}
-	if action == 0 {
-		c, err := t.Cook(ctx, cook)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", was.ID, was.Title, cookText(c)) + t.limits(ctx), nil
+	if did.action == 0 {
+		return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", did.was.ID, did.was.Title, cookText(did.cook)) + t.limits(ctx), nil
 	}
-	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
-		c, err := t.Cook(ctx, cook)
-		if err != nil {
-			return "", err
-		}
-		now, err := t.Recipe(ctx, in.Recipe, 0)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", now.ID, now.Title, t.c.Name, cookText(c), t.link(now.ID, now.Title)) +
-			changesText(was, now) + t.done(action) + t.limits(ctx), nil
-	}), nil
+	return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", did.now.ID, did.now.Title, t.c.Name, cookText(did.cook), t.link(did.now.ID, did.now.Title)) +
+		changesText(did.was, did.now) + t.done(did.action) + t.limits(ctx), nil
 }
 
 // by reports whether these are the ones who cooked it.
@@ -1002,8 +969,8 @@ func (t *tools) note(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
 		name, err := title(ctx, t.House.DB, in.Recipe)
-		return fmt.Sprintf("Added %s's note to R%d %s.\n%s\n%s", t.c.Name, in.Recipe, name, t.link(in.Recipe, name), t.done(action)) + t.limits(ctx), err
-	}), nil
+		return fmt.Sprintf("Added %s's note to R%d %s.\n%s\n%s", t.c.Name, in.Recipe, name, t.link(in.Recipe, name), t.done(action)), err
+	}) + t.limits(ctx), nil
 }
 
 func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string, error) {

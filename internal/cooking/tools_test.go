@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -232,6 +233,24 @@ func TestLogCookToolAtOnce(t *testing.T) {
 	}
 }
 
+// An answer has what its own call changed, not what another did meanwhile.
+func TestAnswerIsOwn(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", addStew)
+	var wg sync.WaitGroup
+	for _, field := range []string{"source", "title"} {
+		wg.Go(func() {
+			for i := range 40 {
+				out, err := a.try("edit_recipe", fmt.Sprintf(`{"recipe": 1, %q: "%s %d"}`, field, field, i))
+				if err != nil || strings.Count(out, "\n- ") != 1 || !strings.Contains(out, "\n- "+field+": ") {
+					t.Errorf("a new %s: %s (%v)", field, out, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
 func TestLogCookTool(t *testing.T) {
 	a := newAssistant(t)
 	a.call("add_recipe", addStew)
@@ -409,6 +428,7 @@ func TestParseYield(t *testing.T) {
 		"2 big portions": {Low: 2, Unit: "big portions"},
 		"1½ l stock":     {Low: 1.5, Unit: "l stock"},
 		"a jar":          {Low: 1, Unit: "jar"},
+		"2 T-bones":      {Low: 2, Unit: "T-bones"},
 		"A pot of jam":   {Low: 1, Unit: "pot of jam"},
 	} {
 		if got, ok := ParseYield(s); !ok || got != want {
@@ -418,7 +438,7 @@ func TestParseYield(t *testing.T) {
 	if y, ok := ParseYield("a few"); ok {
 		t.Errorf("%+v", y)
 	}
-	for want, y := range map[string]Yield{"12 muffins": {Low: 12, Unit: "muffins"}, "12500-20000 ml": {Low: 12500, High: 20000, Unit: "ml"}, "1.33 servings": {Low: 4. / 3}} {
+	for want, y := range map[string]Yield{"12 muffins": {Low: 12, Unit: "muffins"}, "12500-20000 ml": {Low: 12500, High: 20000, Unit: "ml"}, "1.333333 servings": {Low: 4. / 3}, "4-4.001 servings": {Low: 4, High: 4.001}, "0.000001 servings": {Low: 0.000001}} {
 		if s := yieldText(y); s != want {
 			t.Errorf("%s, want %s", s, want)
 		}

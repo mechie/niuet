@@ -258,8 +258,11 @@ const mostLines = 500
 
 // clean is c tidied up, or why it can't be saved.
 func (c Content) clean() (Content, error) {
-	if len(c.Ingredients) > mostLines || len(c.Steps) > mostLines {
+	if len(c.Ingredients) > mostLines {
 		return c, invalid("ingredients", "cooking.error.long", mostLines)
+	}
+	if len(c.Steps) > mostLines {
+		return c, invalid("steps", "cooking.error.long", mostLines)
 	}
 	c.Yield.Unit = line(c.Yield.Unit)
 	if y := c.Yield; y.Low < 0 || y.High != 0 && y.High <= y.Low || y.Low == 0 && y != (Yield{}) {

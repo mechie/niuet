@@ -36,14 +36,19 @@ func (e *DuplicateError) Error() string { return fmt.Sprintf("like %v", e.Like) 
 // Add saves a new recipe. One with the title or the link of another is
 // refused with a DuplicateError, unless again says it's meant.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content, again bool) (Saved, error) {
-	d, err := d.clean()
-	if err != nil {
-		return Saved{}, err
+	out, _, err := s.add(ctx, by, d, c, again)
+	return out, err
+}
+
+// add is Add, and the recipe as it was saved.
+func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, again bool) (out Saved, now Recipe, err error) {
+	if d, err = d.clean(); err != nil {
+		return Saved{}, now, err
 	}
 	if c, err = c.clean(); err != nil {
-		return Saved{}, err
+		return Saved{}, now, err
 	}
-	out := Saved{Version: 1}
+	out.Version = 1
 	out.Action, err = s.House.Do(ctx, by, "recipe.add", d.Title, func(a *house.Act) error {
 		if !again {
 			like, err := like(ctx, a, d)
@@ -64,12 +69,16 @@ func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content, agai
 		if err := saveDetails(ctx, a, out.Recipe, d); err != nil {
 			return err
 		}
-		return saveVersion(ctx, a, out.Recipe, Version{Number: 1, Content: c})
+		if err := saveVersion(ctx, a, out.Recipe, Version{Number: 1, Content: c}); err != nil {
+			return err
+		}
+		now, err = load(ctx, a, out.Recipe, 0)
+		return err
 	})
 	if err != nil {
-		return Saved{}, err
+		return Saved{}, Recipe{}, err
 	}
-	return out, nil
+	return out, now, nil
 }
 
 // like finds the recipes d could be a second copy of.
@@ -119,14 +128,20 @@ func link(source string) string {
 // since, Edit is refused with house.ErrChanged. Changing only details
 // takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (Saved, error) {
-	out := Saved{Recipe: recipe}
-	var err error
+	out, _, _, err := s.edit(ctx, by, recipe, base, reason, change)
+	return out, err
+}
+
+// edit is Edit, and the recipe just before and after: read later, it could
+// have someone else's change too.
+func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (out Saved, was, now Recipe, err error) {
+	out.Recipe = recipe
 	out.Action, err = s.House.Do(ctx, by, "recipe.details", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
 		if err != nil {
 			return err
 		}
-		out.Version = r.Current
+		was, out.Version = r, r.Current
 		if base != 0 && base != r.Current {
 			return house.ErrChanged
 		}
@@ -151,22 +166,25 @@ func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, r
 		if err := saveDetails(ctx, a, recipe, d); err != nil {
 			return err
 		}
-		if reflect.DeepEqual(c, r.Version.Content) {
-			return nil
+		if !reflect.DeepEqual(c, r.Version.Content) {
+			if base == 0 {
+				return house.ErrChanged
+			}
+			a.Kind = "recipe.edit"
+			if out.Version, err = a.Next(ctx, "cooking_revisions", "recipe_id", recipe); err != nil {
+				return err
+			}
+			if err := saveVersion(ctx, a, recipe, Version{Number: out.Version, Content: c, Reason: line(reason)}); err != nil {
+				return err
+			}
 		}
-		if base == 0 {
-			return house.ErrChanged
-		}
-		a.Kind = "recipe.edit"
-		if out.Version, err = a.Next(ctx, "cooking_revisions", "recipe_id", recipe); err != nil {
-			return err
-		}
-		return saveVersion(ctx, a, recipe, Version{Number: out.Version, Content: c, Reason: line(reason)})
+		now, err = load(ctx, a, recipe, 0)
+		return err
 	})
 	if err != nil {
-		return Saved{}, err
+		return Saved{}, was, Recipe{}, err
 	}
-	return out, nil
+	return out, was, now, nil
 }
 
 // Restore makes an earlier version the current one again, as a new copy

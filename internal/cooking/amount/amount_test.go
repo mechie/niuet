@@ -407,6 +407,7 @@ func TestCutNumber(t *testing.T) {
 	}{
 		"12 muffins": {12, "muffins"}, "2 pots of jam": {2, "pots of jam"}, "1-2 cans": {1, "cans"},
 		"a jar": {1, "jar"}, "Un pot": {1, "pot"}, "a chicken": {0, "a chicken"},
+		"2 T-bone steaks": {2, "T-bone steaks"}, "2 rib-eye steaks": {2, "rib-eye steaks"}, "a T-bone steak": {1, "T-bone steak"}, "1 kg-2 kg": {0, "1 kg-2 kg"},
 	} {
 		if a, rest := CutNumber(s); a.Low != want.n || a.Unit != "" || rest != want.rest {
 			t.Errorf("%q: %+v, %q", s, a, rest)
