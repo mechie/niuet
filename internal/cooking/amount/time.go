@@ -16,6 +16,7 @@ var (
 	betweenRE = regexp.MustCompile(`(?i)\b(?:between|entre) ` + number + ` (?:and|i|y) $`)
 	halfRE    = regexp.MustCompile(`^(?i: and a half| i mitja| i mig| y medi[ao])\b`)
 	joinRE    = regexp.MustCompile(`^(?i: | and | i | y |, )?$`)
+	toRE      = regexp.MustCompile(`^(?: ?[-–—] ?| (?i:to|or|a|o) )$`)
 )
 
 // longest is the longest time worth a timer, in seconds.
@@ -25,10 +26,18 @@ const longest = 4 * 3600
 // shorter end of a range, when to look first. Those over a few hours are
 // left out.
 func Times(text string) []int {
-	type found struct{ at, end, seconds, unit int }
+	type found struct {
+		at, end, seconds, unit int
+		ranged                 bool // of two numbers: what follows is the longer one's
+	}
 	var all []found
+	saids := saidRE.FindAllStringSubmatchIndex(text, -1)
 	add := func(f found) {
-		if m := halfRE.FindStringIndex(text[f.end:]); m != nil && f.unit > 1 {
+		m := halfRE.FindStringIndex(text[f.end:])
+		if m != nil && slices.ContainsFunc(saids, func(s []int) bool { return s[0] > f.end && s[0] < f.end+m[1] }) {
+			m = nil // "1 minute and half a minute": a time of its own
+		}
+		if m != nil && f.unit > 1 {
 			f.seconds += f.unit / 2
 			f.end += m[1]
 		}
@@ -51,6 +60,9 @@ func Times(text string) []int {
 			continue
 		}
 		f := found{at: m[0], end: m[1], unit: 1}
+		for i := range groups {
+			f.ranged = f.ranged || said(m, 1+groups+i) != ""
+		}
 		minutes := said(m, 1+2*groups) // 1h30
 		switch {
 		case minutes != "" || said(m, 2+2*groups) != "":
@@ -68,16 +80,16 @@ func Times(text string) []int {
 			f.at, much = m[0]-len(b[0]), value(b, "")
 		}
 		f.seconds = int(much*float64(f.unit) + .5)
-		if n, err := strconv.Atoi(minutes); err == nil {
+		if n, err := strconv.Atoi(minutes); err == nil && !f.ranged {
 			f.seconds, f.unit = f.seconds+n*60, 60 // seconds may still follow
 		}
 		add(f)
 	}
-	for _, m := range saidRE.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range saids {
 		if inWord(m) {
 			continue
 		}
-		f := found{m[0], m[1], 60, 60}
+		f := found{at: m[0], end: m[1], seconds: 60, unit: 60}
 		for i, is := range [][2]int{{2700, 1}, {900, 1}, {1800, 3600}, {3600, 3600}, {30, 1}} {
 			if m[2+2*i] >= 0 {
 				f.seconds, f.unit = is[0], is[1]
@@ -90,14 +102,20 @@ func Times(text string) []int {
 	var whole []found
 	for _, f := range all {
 		if n := len(whole); n > 0 && f.seconds < whole[n-1].unit && f.unit < whole[n-1].unit && joinRE.MatchString(text[whole[n-1].end:f.at]) {
-			f.at, f.seconds = whole[n-1].at, f.seconds+whole[n-1].seconds
+			f.at, f.ranged = whole[n-1].at, whole[n-1].ranged
+			if f.seconds += whole[n-1].seconds; f.ranged {
+				f.seconds = whole[n-1].seconds
+			}
 			whole[n-1] = f
 			continue
 		}
 		whole = append(whole, f)
 	}
 	var out []int
-	for _, f := range whole {
+	for i, f := range whole {
+		if i > 0 && toRE.MatchString(text[whole[i-1].end:f.at]) && f.seconds > whole[i-1].seconds {
+			continue // "1 h 30 min - 2 h"
+		}
 		if f.seconds > 0 && f.seconds <= longest && !slices.Contains(out, f.seconds) {
 			out = append(out, f.seconds)
 		}

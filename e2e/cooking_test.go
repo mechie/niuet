@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
@@ -108,6 +109,12 @@ func TestScaleAndGo(t *testing.T) {
 	quickly("more", "next", "next", "fewer", "fewer")
 	s.eventually("the second step for 7", func(context.Context) bool {
 		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2"
+	})
+	// One that's gone by then doesn't take those after it along.
+	s.open("/cooking/r/2?for=2")
+	quickly("fewer", "fewer", "start")
+	s.eventually("the first step for 1", func(context.Context) bool {
+		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=1&version=2"
 	})
 }
 
@@ -317,6 +324,22 @@ func TestCookingMode(t *testing.T) {
 	if s.count(`.timer`) != 0 {
 		t.Error("the timer is still there")
 	}
+	// One that there's no room to keep goes on here, beside one that's kept.
+	s.open("/cooking/r/2/steps?step=2")
+	s.tap(`[data-timer]`)
+	step(s, "fill the storage", chromedp.Evaluate[any](`Storage.prototype.setItem = () => { throw new Error("full"); }`))
+	s.tap(`[data-timer]`)
+	time.Sleep(600 * time.Millisecond) // they look twice
+	if n := s.count(`.timer`); n != 2 {
+		t.Errorf("%d timers", n)
+	}
+	for range 2 {
+		s.tap(`.timer`)
+	}
+	if s.count(`.timer`) != 0 {
+		t.Error("a timer is still there")
+	}
+	s.open(at)
 
 	// The list with everything stays open as its amounts change.
 	s.tap(`.all summary`)
