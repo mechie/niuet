@@ -201,10 +201,15 @@
   });
   each(document.querySelectorAll("form[data-live]"), function (form) {
     var timer;
-    // A filter tapped before the answer takes what's typed along.
+    // A filter tapped before the answer takes what's typed along, and the
+    // search doesn't get in the way of the page it leads to.
     document.addEventListener("click", function (ev) {
       var a = ev.target.closest && ev.target.closest("[data-typed] a");
       if (!a) return;
+      if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {
+        clearTimeout(timer);
+        if (asking) asking.abort();
+      }
       var url = new URL(a.href);
       each(form.querySelectorAll("input[type=search]"), function (field) {
         if (field.value.trim()) url.searchParams.set(field.name, field.value);
