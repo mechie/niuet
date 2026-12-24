@@ -63,6 +63,12 @@ func TestLogCookTwice(t *testing.T) {
 	b.Post("/cooking/r/1/cook", form).To(at)
 	b.Post("/cooking/r/1/cook", form).To(at)
 	b.Get(at).OK(200).Has("Cooked once", "Cooked Buns", "Undo")
+	undo(t, b.s, 2)
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Get(at).OK(200).Has("Undone: Cooked Buns").Lacks("Cooked once")
+	undo(t, b.s, 3)
+	b.Post("/cooking/r/1/cook", form).To(at)
+	b.Get(at).OK(200).Has("Cooked once").Lacks("Undone")
 	form.Set("rating", "8")
 	b.Post("/cooking/r/1/cook", form).To(at)
 	b.Get(at).OK(200).Has("Cooked 2 times")
@@ -120,8 +126,9 @@ func TestEditCookAlone(t *testing.T) {
 	if _, _, err := s.LogCook(t.Context(), alex, id, CookLog{On: "2025"}); err != nil {
 		t.Fatal(err)
 	}
-	c.Get("/cooking/cooks/1").OK(200).Lacks(`name="by"`)
-	c.Post("/cooking/cooks/1", url.Values{"on": {" 2024 "}, "rating": {"8"}, "version": {"1"}}).To(Path(id, "Buns"))
+	page := c.Get("/cooking/cooks/1").OK(200)
+	page.Lacks(`name="by"`)
+	c.Post("/cooking/cooks/1", url.Values{"was": {startedFrom(t, page)}, "on": {" 2024 "}, "rating": {"8"}, "version": {"1"}}).To(Path(id, "Buns"))
 	if k, err := s.Cook(t.Context(), 1); err != nil || k.On != "2024" || len(k.By) != 0 || len(k.Ratings) != 1 {
 		t.Errorf("%+v, %v", k, err)
 	}
@@ -140,17 +147,19 @@ func TestEditCook(t *testing.T) {
 	// Sam rates it: what Alex and nobody in particular thought stays.
 	sams := b.As(webtest.Sam)
 	sams.Get(cook).OK(200).Has(`<span>alex</span>`, `aria-label="2.5 stars"`).Lacks(" checked data-cat")
-	sams.Post(cook, url.Values{"on": {"2025-06"}, "by": {"2"}, "notes": {"Dense."}, "rating": {"8"}}).To(at)
+	sams.Post(cook, url.Values{"was": {startedFrom(t, sams.Get(cook))}, "on": {"2025-06"}, "by": {"2"}, "notes": {"Dense."}, "rating": {"8"}}).To(at)
 	c, err := b.s.Cook(t.Context(), 1)
 	if got := fmt.Sprint(c.Ratings); err != nil || got != "[{0  4} {1 alex 5} {2 sam 8}]" || c.On != "2025-06" || c.Changes != "" || c.Notes != "Dense." {
 		t.Errorf("after Sam's: %+v, %v", c, err)
 	}
 	// And takes it back.
-	sams.Post(cook, url.Values{"on": {"2025-06"}, "by": {"2"}, "rating": {"0"}}).To(at)
+	sams.Post(cook, url.Values{"was": {startedFrom(t, sams.Get(cook))}, "on": {"2025-06"}, "by": {"2"}, "rating": {"0"}}).To(at)
 	if c, _ = b.s.Cook(t.Context(), 1); len(c.Ratings) != 2 {
 		t.Errorf("after taking it back: %+v", c.Ratings)
 	}
-	b.Post(cook, url.Values{"on": {"2025-13"}, "rating": {"6"}}).OK(422).Has("That isn&#39;t a date.", `action="`+cook+`"`, `value="6" checked`)
+	b.Post(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "on": {"2025-13"}, "rating": {"6"}}).OK(422).Has("That isn&#39;t a date.", `action="`+cook+`"`, `value="6" checked`)
+
+	b.Post(cook, url.Values{"on": {"2025-06"}}).OK(400) // which doesn't say what it changes
 
 	b.Post(cook+"/delete", nil).To(at)
 	b.Get(at).OK(200).Has("Removed a cook of Buns").Lacks("Cooked once")
@@ -161,6 +170,17 @@ func TestEditCook(t *testing.T) {
 	}
 }
 
+// startedFrom is what a cook's form says it started from.
+func startedFrom(t *testing.T, page *webtest.Response) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(page.Body.String(), `name="was" value="`)
+	if !ok {
+		t.Fatal("the form doesn't say what it started from")
+	}
+	v, _, _ := strings.Cut(rest, `"`)
+	return html.UnescapeString(v)
+}
+
 // Two people have the same cook open.
 func TestEditCookTogether(t *testing.T) {
 	t.Parallel()
@@ -168,17 +188,8 @@ func TestEditCookTogether(t *testing.T) {
 	id := add(t, b.s, Details{Title: "Buns"}, Content{})
 	b.cook(t, id, CookLog{On: "2025-06-01", By: []int64{1}})
 	const cook = "/cooking/cooks/1"
-	was := func(page *webtest.Response) string {
-		t.Helper()
-		_, rest, ok := strings.Cut(page.Body.String(), `name="was" value="`)
-		if !ok {
-			t.Fatal("the form doesn't say what it started from")
-		}
-		v, _, _ := strings.Cut(rest, `"`)
-		return html.UnescapeString(v)
-	}
 	sams := b.As(webtest.Sam)
-	opened := was(b.Get(cook).OK(200))
+	opened := startedFrom(t, b.Get(cook).OK(200))
 	form := func(more url.Values) url.Values {
 		v := url.Values{"was": {opened}, "on": {"2025-06-01"}, "by": {"1"}, "notes": {""}, "changes": {""}, "rating": {"0"}}
 		maps.Copy(v, more)
@@ -195,19 +206,19 @@ func TestEditCookTogether(t *testing.T) {
 	page := sams.Post(cook, form(url.Values{"notes": {"Lovely & soft."}})).OK(409)
 	page.Has("Someone has changed this since you opened it", "<p>Note: Dense.\nRise longer.</p>", ">Lovely &amp; soft.</textarea>", ">Rye</textarea>",
 		`value="2025-06-02"`, `value="2" checked>sam`, `value="8" checked`).Lacks("Rye</p>")
-	again := form(url.Values{"was": {was(page)}, "on": {"2025-06-02"}, "by": {"1", "2"}, "changes": {"Rye"}, "notes": {"Lovely & soft."}, "rating": {"8"}})
+	again := form(url.Values{"was": {startedFrom(t, page)}, "on": {"2025-06-02"}, "by": {"1", "2"}, "changes": {"Rye"}, "notes": {"Lovely & soft."}, "rating": {"8"}})
 	sams.Post(cook, again).To(Path(id, "Buns"))
 	if c, _ = b.s.Cook(t.Context(), 1); c.Notes != "Lovely & soft." || c.Changes != "Rye" || len(c.Ratings) != 2 {
 		t.Errorf("after saving over it: %+v", c)
 	}
 	// Only what they changed too is shown, not what you alone did.
-	start := was(b.Get(cook).OK(200))
+	start := startedFrom(t, b.Get(cook).OK(200))
 	b.Post(cook, form(url.Values{"was": {start}, "on": {"2025-03"}, "version": {"1"}, "by": {}, "notes": {"Lovely & soft."}, "changes": {"Rye"}, "rating": {"5"}})).To(Path(id, "Buns"))
 	sams.Post(cook, form(url.Values{"was": {start}, "on": {"2025-04"}, "by": {"2"}, "notes": {"Mine"}, "changes": {"Rye"}, "rating": {"8"}})).OK(409).
 		Has("<p>When: Mar 2025</p>", "<p>Who cooked: left empty</p>", ">Mine</textarea>").Lacks("Note: Lovely")
 	// A refused one still knows what it started from.
 	refused := b.Post(cook, form(url.Values{"on": {"2025-02-30"}})).OK(422)
-	if got := was(refused); got != opened {
+	if got := startedFrom(t, refused); got != opened {
 		t.Errorf("started from %s, not %s", got, opened)
 	}
 	refused.Has(`type="text" name="on" value="2025-02-30"`) // a date field would lose it

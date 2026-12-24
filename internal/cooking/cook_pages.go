@@ -256,9 +256,10 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	was := c.log()
-	if from := (CookLog{}); json.Unmarshal([]byte(r.PostForm.Get("was")), &from) == nil {
-		was = from
+	var was CookLog
+	if json.Unmarshal([]byte(r.PostForm.Get("was")), &was) != nil { // the page always says what it started from
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
 	}
 	l, err := s.cookSent(r, was.Ratings)
 	if err != nil {
