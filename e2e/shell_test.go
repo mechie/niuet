@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -33,6 +34,18 @@ func TestSettings(t *testing.T) {
 	o := s.as(otherLogin)
 	o.open("/settings")
 	o.wantText("h1", "Settings")
+}
+
+// The service worker starts, with the page it's there for: a page doesn't
+// say so when it couldn't.
+func TestServiceWorker(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/")
+	s.eventually("the service worker", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.getRegistration().then((r) =>
+			Boolean(r && r.active) && caches.match("/offline").then(Boolean))`, chromedp.EvalAwaitPromise))
+		return err == nil && ok
+	})
 }
 
 // A choice made while the last one is being saved is saved too.
