@@ -149,7 +149,7 @@ func TestCookPhotos(t *testing.T) {
 
 	cook := cookURL(r.Cooks[1].ID)
 	b.Get(cook).OK(200).Has(`<a href="/cooking/photos/1">`, `enctype="multipart/form-data"`)
-	b.Send(cook, url.Values{"rating": {"9"}}, "photos", picture(t)).To(at)
+	b.Send(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "rating": {"9"}}, "photos", picture(t)).To(at)
 	c, err := b.s.Cook(t.Context(), r.Cooks[1].ID)
 	if err != nil || len(c.Photos) != 2 || c.Photos[1].Cook != c.ID {
 		t.Errorf("got %+v (%v)", c, err)
@@ -160,8 +160,8 @@ func TestCookPhotos(t *testing.T) {
 	b.Send(at+"/cook", url.Values{"on": {"soon"}}, "photos", picture(t)).OK(422).Has("That isn&#39;t a date.", "Pick the photos again")
 	b.Send(at+"/cook", url.Values{"on": {"soon"}}, "photos", nil).OK(422).Lacks("Pick the photos again")
 	b.Send(at+"/cook", url.Values{"notes": {"Mine"}}, "photos", []byte("no")).OK(422).Has("can open", "Mine")
-	b.Send(cook, url.Values{"on": {"soon"}}, "photos", picture(t)).OK(422)
-	b.Send(cook, url.Values{"notes": {"Mine"}}, "photos", []byte("no")).OK(422).Has("can open", "Mine")
+	b.Send(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "on": {"soon"}}, "photos", picture(t)).OK(422)
+	b.Send(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "notes": {"Mine"}}, "photos", []byte("no")).OK(422).Has("can open", "Mine")
 	b.Send(at+"/cook", url.Values{"version": {"7"}}, "photos", picture(t)).OK(404)
 	if n := b.kept(t); n != before {
 		t.Errorf("%d files, want %d", n, before)
