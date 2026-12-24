@@ -13,7 +13,7 @@ func TestStepsPage(t *testing.T) {
 		Steps:       []string{"Boil the lentils 25-30 min at 90 °C.", "Add the wine for 90 s.\nStir.", "Salt it."},
 	})
 	at := Path(id, "Stew")
-	b.Get(at).OK(200).Has(`href="` + at + `/steps?version=1">Start cooking`)
+	b.Get(at).OK(200).Has(`href="` + at + `/steps?version=1" data-key="start">Start cooking`)
 	b.Get(at + "?for=8").OK(200).Has(`href="` + at + `/steps?for=8&amp;version=1"`)
 
 	page := b.Get(at + "/steps").OK(200)

@@ -20,7 +20,8 @@
 //   data-timer="n" hidden button shown here: a tap starts a timer of n
 //                  seconds in the data-timers element, which rings until
 //                  it's tapped (its texts are data-stop and data-done)
-//   data-key       names an element across a swap, to keep the focus on it
+//   data-key       names an element across a swap, to keep the focus on it,
+//                  and a tapped link that the swap under way is to redraw
 //   data-top       link whose swap is another page's worth: shown from its
 //                  top, and tapped twice it's followed once
 //   data-say       text read out when a swap changes it
@@ -150,7 +151,9 @@
 
   // swap asks for a page and puts only its elements with these ids in
   // this one. Of two asked for at once, the last one counts.
-  var asking, tapped, more = 0;
+  // Links tapped meanwhile that it's to change (by data-key) wait for their
+  // new address.
+  var asking, tapped, parts = "", taps = [];
   // A swap puts its text in new elements, which a screen reader may not
   // read out, so what it should say goes through one that stays.
   var said;
@@ -190,27 +193,36 @@
       if (top) scrollTo(0, 0);
       if (asking !== mine) return;
       asking = null;
-      var next = more && document.querySelector('a[data-swap][data-key="' + CSS.escape(tapped) + '"]');
-      more = next ? more - 1 : 0;
-      if (next) swap(next.href, next.dataset.swap);
+      var key = taps.shift(), next = key && document.querySelector('a[data-key="' + CSS.escape(key) + '"]');
+      if (next) follow(next);
+      else taps = [];
     }).catch(function (err) {
       if (err.name === "AbortError") return;
       location.assign(url); // the browser says what's wrong
     });
   };
-  document.addEventListener("click", function (ev) {
-    var a = ev.target.closest && ev.target.closest("a[data-swap]");
-    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-    ev.preventDefault();
-    // Tapped again before the answer: its address is about to change, so
-    // the new one is followed then.
-    if (asking && a.dataset.key && a.dataset.key === tapped) {
-      if (a.dataset.top === undefined) more++;
-      return;
-    }
+  var follow = function (a) {
     tapped = a.dataset.key;
-    more = 0;
-    swap(a.href, a.dataset.swap, false, a.dataset.top !== undefined);
+    parts = a.dataset.swap;
+    if (parts) swap(a.href, parts, false, a.dataset.top !== undefined);
+    else location.assign(a.href);
+  };
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-swap], a[data-key]");
+    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    var key = a.dataset.key;
+    var changing = asking && tapped && key && parts.split(" ").some(function (id) {
+      var part = document.getElementById(id);
+      return part && part.contains(a);
+    });
+    if (!changing && !a.dataset.swap) return;
+    ev.preventDefault();
+    if (!changing) {
+      taps = [];
+      follow(a);
+    } else if (a.dataset.top === undefined || key !== (taps[taps.length - 1] || tapped)) {
+      taps.push(key);
+    }
   });
   each(document.querySelectorAll("form[data-live]"), function (form) {
     var timer, preview = form.method === "post";
