@@ -50,7 +50,7 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   tool as root.
 - Niuet keeps the newest snapshot of each of the last 14 days that have
   one and of each of the last 12 months, and those taken before an update
-  in the same 14 days, and deletes the others. It never
+  on any of the days those are from, and deletes the others. It never
   touches files that aren't named like snapshots.
 
 ### Restoring
@@ -79,5 +79,5 @@ Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
 database doesn't answer, the newest snapshot is older than
 `NIUET_HEALTH_BACKUP_HOURS`, or the data or backup folder's disk is short
 of room (`NIUET_HEALTH_MIN_FREE_MB`). The answer names the check, and the
-app's log says why. None of these goes away with a restart, so alert on
-the state rather than restarting on it.
+app's log says why. A restart doesn't fix the disk or whatever keeps
+backups from being made, so alert on the state rather than restarting on it.
