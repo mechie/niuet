@@ -228,31 +228,35 @@ func TestKitchenNamesStayUnique(t *testing.T) {
 func TestKitchenReadsOneMoment(t *testing.T) {
 	s := newStore(t)
 	ctx := t.Context()
+	write := func(i int) error {
+		n := fmt.Sprint(i)
+		_, _, err := s.UpdateKitchen(ctx, alex, SetTaste{Subject: "x", Strength: "loves", Note: &n}, SetStock{Name: "x", Tier: "always", Note: &n},
+			SetEquipment{Name: "x", Have: new(true), Note: &n}, SetHouseNote{Topic: "x", Text: n})
+		return err
+	}
+	if err := write(0); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() {
 		for i := range 200 {
-			n := fmt.Sprint(i)
-			if _, _, err := s.UpdateKitchen(ctx, alex, SetTaste{Subject: "x", Strength: "loves", Note: &n}, SetStock{Name: "x", Tier: "always", Note: &n},
-				SetEquipment{Name: "x", Have: new(true), Note: &n}, SetHouseNote{Topic: "x", Text: n}); err != nil {
+			if err := write(i + 1); err != nil {
 				done <- err
 				return
 			}
 		}
 		done <- nil
 	}()
-	for {
+	for writing := true; writing; {
 		select {
 		case err := <-done:
 			if err != nil {
-				t.Error(err)
+				t.Fatal(err)
 			}
-			return
+			writing = false // and it's read once more
 		default:
 		}
 		k := kitchen(t, s)
-		if len(k.Tastes) == 0 && len(k.Stock) == 0 && len(k.Equipment) == 0 && len(k.Notes) == 0 {
-			continue
-		}
 		if len(k.Tastes) != 1 || len(k.Stock) != 1 || len(k.Equipment) != 1 || len(k.Notes) != 1 ||
 			k.Stock[0].Note != k.Tastes[0].Note || k.Equipment[0].Note != k.Tastes[0].Note || k.Notes[0].Text != k.Tastes[0].Note {
 			t.Fatalf("a kitchen that never was: %+v", k)

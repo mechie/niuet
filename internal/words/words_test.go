@@ -16,7 +16,7 @@ func TestOf(t *testing.T) {
 }
 
 func TestKey(t *testing.T) {
-	for _, tc := range []struct{ a, b string }{{"Crème", "CREME"}, {"white-miso", "White miso"}, {"🍋", "🍋"}, {"★ A", "a"}, {" 🍋  🍊 ", "🍋 🍊"}} {
+	for _, tc := range []struct{ a, b string }{{"Crème", "CREME"}, {"white-miso", "White miso"}, {"🍋", "🍋"}, {"★ A", "a"}, {" 🍋  🍊 ", "🍋 🍊"}, {"ΑΡΑΚΑΣ", "αρακας"}, {"Weißkohl", "WEISSKOHL"}} {
 		if Key(tc.a) != Key(tc.b) || Key(tc.a) == "" {
 			t.Errorf("%q: %q, %q: %q", tc.a, Key(tc.a), tc.b, Key(tc.b))
 		}
