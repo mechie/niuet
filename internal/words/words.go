@@ -35,12 +35,12 @@ func Of(texts ...string) []string {
 func Fold(s string) string { return strings.Join(Of(s), " ") }
 
 // Key is what two names that count as one share: their words, or for one
-// without any ("🍋") the name itself in lower case.
+// without any ("🍋") the name itself in lower case and without extra spaces.
 func Key(name string) string {
 	if k := Fold(name); k != "" {
 		return k
 	}
-	return strings.ToLower(name)
+	return strings.Join(strings.Fields(strings.ToLower(name)), " ")
 }
 
 // Typed reports whether every word of query names one of in or starts it,
