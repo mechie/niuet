@@ -145,13 +145,15 @@ var bullet = regexp.MustCompile(`^(?:[-–—*•·▢☐] ?)+`)
 
 // readIngredients is writeIngredients back. A line that was's ingredients
 // would have is that ingredient, but for one that also names a group of
-// theirs from outside it: that's where the group starts.
+// theirs from outside it: that's where the group starts. One moved to
+// another group is what the lines still in theirs leave.
 func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 	if len(was) > 0 && strings.ReplaceAll(s, "\r\n", "\n") == writeIngredients(p, was) {
 		return was // whatever they're called
 	}
 	var out []Ingredient
 	left := slices.Clone(was)
+	moved := map[int]string{} // the lines of those in out that may have been
 	section := ""
 	for _, l := range strings.Split(s, "\n") {
 		if l = line(l); l == "" {
@@ -160,13 +162,12 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 		same := func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }
 		i := slices.IndexFunc(left, func(g Ingredient) bool { return g.Section == section && same(g) })
 		group := func(g Ingredient) bool { return g.Section+":" == l }
-		if i < 0 && !slices.ContainsFunc(was, group) {
-			i = slices.IndexFunc(left, same)
-		}
 		var g Ingredient
 		if i >= 0 {
 			g = left[i]
 			left = slices.Delete(left, i, i+1)
+		} else if !slices.ContainsFunc(was, group) && slices.ContainsFunc(left, same) {
+			moved[len(out)] = l
 		} else if name, ok := strings.CutSuffix(l, ":"); ok {
 			if section = line(name); !slices.ContainsFunc(was, group) {
 				section = bullet.ReplaceAllString(section, "")
@@ -177,6 +178,19 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 		}
 		g.Section = section
 		out = append(out, g)
+	}
+	for n := range out {
+		l, ok := moved[n]
+		if !ok {
+			continue
+		}
+		g := readIngredient(p, l)
+		if i := slices.IndexFunc(left, func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }); i >= 0 {
+			g = left[i]
+			left = slices.Delete(left, i, i+1)
+		}
+		g.Section = out[n].Section
+		out[n] = g
 	}
 	return out
 }
