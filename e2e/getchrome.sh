@@ -4,7 +4,8 @@
 # Local runs and CI both use it, so they test the same browser. Shared
 # libraries the system lacks are fetched with `apt-get download` (no root
 # needed) and unpacked next to it. Nothing is installed system-wide and
-# nothing goes in the repo.
+# nothing goes in the repo. Older versions stay there, as another checkout
+# may be using one: delete its shell-<version> folder when none is.
 #
 # To bump: pick a version from
 # https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json
@@ -93,9 +94,5 @@ EOF
 fi
 chmod +x chrome.new
 mv chrome.new chrome
-# Another checkout may still be testing in the version it asked for: others
-# go a day after that.
-touch "shell-$version"
-find . -maxdepth 1 -name 'shell-*' ! -name "shell-$version" -mmin +1440 -exec rm -rf {} +
 "$dir/chrome" --version
 echo "ready: $dir/chrome (the e2e tests find it there; or set NIUET_E2E_CHROME)"
