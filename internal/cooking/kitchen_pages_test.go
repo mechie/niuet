@@ -79,7 +79,8 @@ func TestKitchenPages(t *testing.T) {
 	b.Post(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"9"}}).OK(404)
 	b.Post(tastes, url.Values{"name": {"lime"}, "strength": {"loves"}, "who": {"0"}}).OK(422).Has("Lime is already there")
 	b.Get(tastes + "/item?name=Lime&who=2").OK(404)
-	b.Post(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"sam"}}).OK(404) // not everyone's
+	b.Get(tastes + "/item?name=Lime&who=sam").OK(404) // not everyone's
+	b.Post(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"sam"}}).OK(404)
 	do(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"2"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Nuts Never,")
 	b.Get(tastes+"/item?name=N%C3%BCts&who=2").OK(200).Has(`name="was" value="Nuts"`, `value="never" checked`)
 	// Two people who go by one name aren't one.

@@ -220,9 +220,12 @@ func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now
 // kitchenItem is the form for a new thing, or with ?name= the one there is.
 func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 	d := itemPage{Part: kitchenPart(r), Was: r.URL.Query().Get("name")}
-	d.Who, _ = strconv.ParseInt(r.URL.Query().Get("who"), 10, 64)
+	var err error
+	if who := r.URL.Query().Get("who"); who != "" { // else everyone's
+		d.Who, err = strconv.ParseInt(who, 10, 64)
+	}
 	d.Name = d.Was
-	if d.Part == "" {
+	if d.Part == "" || err != nil {
 		s.NotFound(w, r)
 		return
 	}
