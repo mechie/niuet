@@ -282,20 +282,22 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string, ago tim
 		if ago > 0 {
 			var bought bool
 			if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
+				LEFT JOIN lists_said s ON s.item_id = c.row_id AND s.ticked
 				WHERE a.undone_by IS NULL AND table_name = 'lists_items' AND op = 'delete' AND before ->> 'list_id' = ? AND before ->> 'folded' = ?
-				AND before ->> 'ticked_at' > ?)`,
+				AND max(before ->> 'ticked_at', coalesce(s.at, '')) > ?)`,
 				list, words.Key(text), at).Scan(&bought); err != nil || bought {
 				return i, false, err
 			}
 		}
-		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded, wanted_at) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4, ?5) RETURNING id`,
-			list, text, a.By.User, words.Key(text), at).Scan(&i.ID)
+		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4) RETURNING id`,
+			list, text, a.By.User, words.Key(text)).Scan(&i.ID)
 		return i, true, err
 	}
 	if !i.Ticked {
 		return i, false, tick(ctx, a, i, false, a.At.Add(-ago))
 	}
-	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, wanted_at = ?4, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4`,
+	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4
+		AND NOT EXISTS (SELECT 1 FROM lists_said WHERE item_id = ?2 AND ticked AND at > ?4)`,
 		list, i.ID, a.By.User, at)
 	return i, false, err
 }
@@ -326,33 +328,30 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 		}
 		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
-			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?)`,
-			it, db.Time(at)).Scan(&since); err != nil || since {
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?)
+			OR EXISTS (SELECT 1 FROM lists_said WHERE item_id = ? AND ticked <> ? AND at > ?)`,
+			it, db.Time(at), it, on, tickedAt(at)).Scan(&since); err != nil || since {
 			return err
 		}
 		return tick(ctx, a, i, on, at)
 	})
 }
 
-// tickedAt writes a moment as ticked_at has it.
+// tickedAt writes a moment as ticked_at and lists_said have it.
 func tickedAt(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 // tick makes an item ticked or not, as of a moment. On one that is as they
-// say already it's written down that it's so as late as that: what was done
-// before, on a phone that's still to have signal, doesn't change it. Within
-// a minute it's the same tick, or the same thing added, sent again.
+// say already it only writes down that it's so as late as that: what was
+// done before, on a phone that's still to have signal, doesn't change it.
 func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) error {
 	if i.Ticked == on {
-		since := "wanted_at"
-		if on {
-			since = "ticked_at"
-		}
-		_, err := a.ExecContext(ctx, `UPDATE lists_items SET `+since+` = ? WHERE id = ? AND `+since+` < ?`, // #nosec G202 -- one of two names, above
-			tickedAt(at), i.ID, tickedAt(at.Add(-time.Minute)))
+		a.Keep = true
+		_, err := a.ExecContext(ctx, `INSERT INTO lists_said (item_id, ticked, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = max(at, excluded.at)`,
+			i.ID, on, tickedAt(at))
 		return err
 	}
 	if !on {
-		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, wanted_at = ? WHERE id = ?`, tickedAt(at), i.ID)
+		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
 	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(at), a.By.User, i.ID)

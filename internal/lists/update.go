@@ -70,14 +70,6 @@ func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, 
 				a.Kind, names, abouts = d.Kind, append(names, d.Item), append(abouts, about(d.Item, d.List))
 			}
 		}
-		if len(names) == 0 { // but how late it's so (tick)
-			for _, d := range did {
-				if d.Item != "" {
-					names = append(names, d.Item)
-				}
-			}
-			abouts = names
-		}
 		if len(names) > 1 {
 			if abouts = names; !one {
 				a.Kind = "lists.update"

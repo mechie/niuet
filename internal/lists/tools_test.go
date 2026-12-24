@@ -128,10 +128,10 @@ func TestUpdateLists(t *testing.T) {
 	a.says("update_lists", `{"tick": [{"list": "Market", "items": ["Eggs"]}], "untick": [{"list": "Market", "items": ["Milk"]}]}`,
 		"Nothing changed. Market: Eggs already so; Milk already so.")
 	a.says("update_lists", `{"move": [{"from": "Market", "to": "Street market", "items": ["Milk", "Eggs"]}, {"from": "Market", "to": "market", "items": ["Bread"]}]}`,
-		"Street market: moved from Market Milk, Eggs. Market: Bread already so. For Alex. Action 11: undo_action takes it back.")
+		"Street market: moved from Market Milk, Eggs. Market: Bread already so. For Alex. Action 12: undo_action takes it back.")
 	a.s.want(t, market, "| Bread Alex")
-	a.says("update_lists", `{"remove": [{"list": "Market", "items": ["Bread"]}]}`, "Market: removed Bread. For Alex. Action 12: undo_action takes it back.")
-	if act, _ := a.s.House.Action(t.Context(), 12); act.Kind != "item.remove" || act.Subject != "Bread (Market)" {
+	a.says("update_lists", `{"remove": [{"list": "Market", "items": ["Bread"]}]}`, "Market: removed Bread. For Alex. Action 13: undo_action takes it back.")
+	if act, _ := a.s.House.Action(t.Context(), 13); act.Kind != "item.remove" || act.Subject != "Bread (Market)" {
 		t.Errorf("%s %s", act.Kind, act.Subject)
 	}
 }
