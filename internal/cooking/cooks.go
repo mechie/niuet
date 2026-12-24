@@ -41,26 +41,35 @@ func (l CookLog) clean() (CookLog, error) {
 // becomes a keeper if it was rated four stars or more, and one to retry
 // otherwise.
 func (s *Store) LogCook(ctx context.Context, by house.By, recipe int64, l CookLog) (cook, action int64, err error) {
-	return s.logCook(ctx, by, recipe, l, false)
+	done, err := s.logCook(ctx, by, recipe, l, false)
+	return done.cook.ID, done.action, err
+}
+
+// logged is what logging a cook did: the cook, and its recipe just before
+// and after.
+type logged struct {
+	action   int64
+	cook     Cook
+	was, now Recipe
 }
 
 // logCook is LogCook. With once, one that's there already is left as it is,
 // for the same said again: action is 0, and cook is that one.
-func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLog, once bool) (cook, action int64, err error) {
+func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLog, once bool) (out logged, err error) {
 	if l, err = l.clean(); err != nil {
-		return 0, 0, err
+		return logged{}, err
 	}
-	action, err = s.House.Do(ctx, by, "cook.log", "", func(a *house.Act) error {
+	out.action, err = s.House.Do(ctx, by, "cook.log", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
 		if err != nil {
 			return err
 		}
-		a.Subject = r.Title
+		a.Subject, out.was = r.Title, r
 		if l.Version == 0 {
 			l.Version = r.Current
 		}
 		if once {
-			if cook, err = told(ctx, a, recipe, l); cook != 0 || err != nil {
+			if out.cook, err = told(ctx, a, recipe, l); out.cook.ID != 0 || err != nil {
 				return err
 			}
 		}
@@ -72,45 +81,51 @@ func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLo
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return cmpErr(err, house.ErrNotFound)
 		}
-		if cook, err = res.LastInsertId(); err != nil {
+		cook, err := res.LastInsertId()
+		if err != nil {
 			return err
 		}
 		if err := saveCook(ctx, a, cook, l); err != nil {
 			return err
 		}
-		if r.Status != Queued {
-			return nil
+		if r.Status == Queued {
+			status := ToRetry
+			if average(l.Ratings) >= 8 {
+				status = Keeper
+			}
+			if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, status, recipe); err != nil {
+				return err
+			}
 		}
-		status := ToRetry
-		if average(l.Ratings) >= 8 {
-			status = Keeper
+		if out.cook, err = loadCook(ctx, a, cook); err != nil {
+			return err
 		}
-		_, err = a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, status, recipe)
+		out.now, err = load(ctx, a, recipe, 0)
 		return err
 	})
 	if err != nil {
-		return 0, 0, err
+		return logged{}, err
 	}
-	return cook, action, nil
+	return out, nil
 }
 
 // retry is how long after a call the same one is taken for it again.
 const retry = 10 * time.Minute
 
-// told finds the cook that l tells of again, or 0. Two in one month can be
+// told finds the cook that l tells of again, if any. Two in one month can be
 // two, unless they're told together.
-func told(ctx context.Context, a *house.Act, recipe int64, l CookLog) (int64, error) {
+func told(ctx context.Context, a *house.Act, recipe int64, l CookLog) (Cook, error) {
 	same, err := cooks(ctx, a, `v.recipe_id = ? AND v.number = ? AND coalesce(c.cooked_on, '') = ? AND (length(c.cooked_on) = 10 OR c.created_at >= ?)`,
 		recipe, l.Version, string(l.On), db.Time(a.At.Add(-retry)))
 	if err != nil {
-		return 0, err
+		return Cook{}, err
 	}
 	for _, c := range same {
 		if c.Changes == l.Changes && c.Notes == l.Notes && c.by(l.By) {
-			return c.ID, nil
+			return c, nil
 		}
 	}
-	return 0, nil
+	return Cook{}, nil
 }
 
 func cmpErr(err, otherwise error) error {
