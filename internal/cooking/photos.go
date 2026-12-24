@@ -65,8 +65,8 @@ func (s *Store) AddPhotos(ctx context.Context, by house.By, recipe int64, files 
 	})
 }
 
-// addPhotos adds pictures to a recipe, or to a cook of it. A recipe's only
-// one is its cover: with others there, its drawing was picked over them.
+// addPhotos adds pictures to a recipe, or to a cook of it. The first is
+// the cover of a recipe without one, unless its drawing was picked.
 func addPhotos(ctx context.Context, a *house.Act, recipe, cook int64, files []photos.File) error {
 	for _, f := range files {
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_photos (recipe_id, cook_id, file, width, height, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -78,7 +78,7 @@ func addPhotos(ctx context.Context, a *house.Act, recipe, cook int64, files []ph
 		if err != nil {
 			return err
 		}
-		if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ?1 WHERE id = ?2 AND cover_id IS NULL AND NOT EXISTS (SELECT 1 FROM cooking_photos WHERE recipe_id = ?2 AND id <> ?1)`, id, recipe); err != nil {
+		if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ?1 WHERE id = ?2 AND cover_id IS NULL AND drawn = 0`, id, recipe); err != nil {
 			return err
 		}
 	}
@@ -110,9 +110,10 @@ func (s *Store) Caption(ctx context.Context, by house.By, photo int64, was, capt
 func (s *Store) Cover(ctx context.Context, by house.By, photo int64, on bool) (action int64, err error) {
 	return s.onPhoto(ctx, by, "photo.cover", photo, func(a *house.Act, recipe int64) error {
 		if !on {
-			return uncover(ctx, a, `= ?`, photo)
+			_, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = NULL, drawn = 1 WHERE cover_id = ?`, photo)
+			return err
 		}
-		_, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ?1 WHERE id = ?2 AND cover_id IS NOT ?1`, photo, recipe)
+		_, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = ?1, drawn = 0 WHERE id = ?2 AND cover_id IS NOT ?1`, photo, recipe)
 		return err
 	})
 }
@@ -138,15 +139,10 @@ func (s *Store) onPhoto(ctx context.Context, by house.By, kind string, photo int
 // removePhotos removes the photos a condition picks. The files stay, for
 // an undo.
 func removePhotos(ctx context.Context, a *house.Act, where string, arg int64) error {
-	if err := uncover(ctx, a, `IN (SELECT id FROM cooking_photos WHERE `+where+`)`, arg); err != nil {
+	_, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = NULL WHERE cover_id IN (SELECT id FROM cooking_photos WHERE `+where+`)`, arg) // #nosec G202 -- the caller's constant
+	if err != nil {
 		return err
 	}
-	_, err := a.ExecContext(ctx, `DELETE FROM cooking_photos WHERE `+where, arg) // #nosec G202 -- the caller's constant
-	return err
-}
-
-// uncover shows the drawing again where the cover is one of these.
-func uncover(ctx context.Context, a *house.Act, is string, arg int64) error {
-	_, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET cover_id = NULL WHERE cover_id `+is, arg) // #nosec G202 -- the caller's constant
+	_, err = a.ExecContext(ctx, `DELETE FROM cooking_photos WHERE `+where, arg) // #nosec G202 -- the caller's constant
 	return err
 }

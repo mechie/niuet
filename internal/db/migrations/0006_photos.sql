@@ -17,3 +17,5 @@ CREATE INDEX cooking_photos_cook ON cooking_photos(cook_id);
 
 -- The one shown in place of the recipe's drawing; NULL: the drawing.
 ALTER TABLE cooking_recipes ADD COLUMN cover_id INTEGER REFERENCES cooking_photos(id);
+-- 1: the drawing was picked over the photos, so a new one leaves it.
+ALTER TABLE cooking_recipes ADD COLUMN drawn INTEGER NOT NULL DEFAULT 0 CHECK (drawn IN (0, 1));
