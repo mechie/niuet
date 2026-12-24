@@ -75,6 +75,32 @@ func TestCreateArchivedList(t *testing.T) {
 	a.says("get_lists", `{}`, "Party: Balloons\n")
 }
 
+// Several changes of one kind are an action of that kind, so ticks made in
+// the app stay out of the history together as they do one by one.
+func TestUpdateOfOneKind(t *testing.T) {
+	s := newStore(t)
+	s.with(t, "Market", "Eggs", "Milk", "Bread")
+	on := func(items ...string) []On { return []On{{List: "Market", Items: items}} }
+	for _, c := range []struct {
+		u    Update
+		want string
+	}{
+		{Update{Tick: on("Eggs", "Milk")}, "item.tick Eggs, Milk"},
+		{Update{Tick: on("Eggs", "Bread")}, "item.tick Bread (Market)"},
+		{Update{Tick: on("Eggs"), Untick: on("Milk", "Bread")}, "item.untick Milk, Bread"},
+		{Update{Tick: on("Milk"), Untick: on("Eggs")}, "lists.update Milk, Eggs"},
+		{Update{Create: []string{"Pharmacy", "Party"}}, "lists.update Pharmacy, Party"},
+	} {
+		_, action, err := s.Update(t.Context(), alex, c.u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if act, err := s.House.Action(t.Context(), action); err != nil || act.Kind+" "+act.Subject != c.want {
+			t.Errorf("%s %s, want %s, %v", act.Kind, act.Subject, c.want, err)
+		}
+	}
+}
+
 // "Out of tomatoes and bleach, and need a PVC pipe: the first two on the
 // market list, the last on a new hardware store list."
 func TestUpdateLists(t *testing.T) {

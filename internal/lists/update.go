@@ -57,17 +57,22 @@ func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, 
 			return err
 		}
 		var names, abouts []string
+		one := true // every change is to an item, and of one kind
 		for _, d := range did {
 			switch {
 			case d.Kind == "":
 			case d.Item == "":
+				one = false
 				a.Kind, names, abouts = d.Kind, append(names, d.List), append(abouts, d.List)
 			default:
+				one = one && (len(names) == 0 || a.Kind == d.Kind)
 				a.Kind, names, abouts = d.Kind, append(names, d.Item), append(abouts, about(d.Item, d.List))
 			}
 		}
 		if len(names) > 1 {
-			a.Kind, abouts = "lists.update", names
+			if abouts = names; !one {
+				a.Kind = "lists.update"
+			}
 		}
 		a.Subject = strings.Join(abouts, ", ")
 		return nil
