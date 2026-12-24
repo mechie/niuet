@@ -27,9 +27,9 @@
 {{define "content"}}
 {{$d := .Data}}{{$v := .Data.Version}}
 <div class="start" id="start">
-  {{if $d.Start}}<a class="button primary" href="{{$d.Start}}">{{t "cooking.start"}}</a>
-  <a class="button round" href="{{$d.Made}}" aria-label="{{t "cooking.made_it"}}" data-hook="made">{{icon "check"}}</a>
-  {{else}}<a class="button primary" href="{{$d.Made}}" data-hook="made">{{icon "check"}}{{t "cooking.made_it"}}</a>{{end}}
+  {{if $d.Start}}<a class="button primary" href="{{$d.Start}}" data-key="start">{{t "cooking.start"}}</a>
+  <a class="button round" href="{{$d.Made}}" aria-label="{{t "cooking.made_it"}}" data-key="made" data-hook="made">{{icon "check"}}</a>
+  {{else}}<a class="button primary" href="{{$d.Made}}" data-key="made" data-hook="made">{{icon "check"}}{{t "cooking.made_it"}}</a>{{end}}
 </div>
 {{if $d.Old}}
 <a class="card link" href="{{$d.URL}}" data-hook="newest">{{icon "history"}}<span><strong>{{t "cooking.version" $v.Number}}</strong><span class="meta">{{t "cooking.newest_is" $d.Current}}</span></span>{{icon "chevron"}}</a>

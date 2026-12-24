@@ -86,6 +86,31 @@ func TestScaleQuickly(t *testing.T) {
 	s.eventually("nothing less than 1, and the focus on more", s.shows(`#ingredients:not(:has(a[data-key=fewer])) a[data-key=more]:focus`))
 }
 
+// A tap on what changes with the servings waits for them, if it comes
+// before they're there.
+func TestScaleAndGo(t *testing.T) {
+	s := start(t, seeded)
+	quickly := func(keys ...string) {
+		t.Helper()
+		for i, key := range keys {
+			keys[i] = `document.querySelector("a[data-key=` + key + `]").click()`
+		}
+		step(s, "tap quickly", chromedp.Evaluate[bool](strings.Join(keys, "; ")+"; true"))
+	}
+	s.open("/cooking/r/2")
+	quickly("more", "more", "start")
+	s.eventually("the first step for 8", func(ctx context.Context) bool {
+		// Loaded too, or its links are plain ones.
+		done, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.readyState === "complete" &&
+			location.pathname + location.search === "/cooking/r/2-smoky-black-bean-chili/steps?for=8&version=2"`))
+		return err == nil && done
+	})
+	quickly("more", "next", "next", "fewer", "fewer")
+	s.eventually("the second step for 7", func(context.Context) bool {
+		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2"
+	})
+}
+
 // A filter tapped before the list has followed keeps what was typed.
 func TestFilterWhileTyping(t *testing.T) {
 	s := start(t, seeded)
