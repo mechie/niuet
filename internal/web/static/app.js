@@ -193,9 +193,9 @@
       if (top) scrollTo(0, 0);
       if (asking !== mine) return;
       asking = null;
-      var key = taps.shift(), next = key && document.querySelector('a[data-key="' + CSS.escape(key) + '"]');
+      // One that's gone, as fewer than one serving is, is passed over.
+      for (var next; taps.length && !next;) next = document.querySelector('a[data-key="' + CSS.escape(taps.shift()) + '"]');
       if (next) follow(next);
-      else taps = [];
     }).catch(function (err) {
       if (err.name === "AbortError") return;
       location.assign(url); // the browser says what's wrong
@@ -277,7 +277,7 @@
   // Timers live outside what's swapped, so they go on from step to step,
   // and are kept, so they do on every other page too. The sound they make
   // needs a tap first: the one that starts it, or any later one.
-  var ring, kept = [];
+  var ring;
   var sound = function () {
     var Sound = window.AudioContext || window.webkitAudioContext;
     if (!ring && Sound) ring = new Sound();
@@ -296,19 +296,34 @@
       o.stop(ring.currentTime + at + 0.15);
     });
   };
+  // Each is kept by itself, so that two tabs can change them at once.
+  // Without storage, or with no room there, they're only this page's.
+  var unkept = [];
+  var nameOf = function (t) { return "timer " + t.ends + " " + t.step; };
   var running = function () {
+    var list = unkept.slice();
     try {
-      kept = JSON.parse(localStorage.getItem("timers")) || [];
-    } catch (e) {} // no storage: those of this page
-    return kept;
+      Object.keys(localStorage).forEach(function (k) {
+        var t = k.indexOf("timer ") === 0 && localStorage.getItem(k);
+        if (t) list.push(JSON.parse(t));
+      });
+    } catch (e) {}
+    return list.sort(function (a, b) { return a.ends - b.ends; });
   };
-  var keepTimers = function (list) {
-    kept = list;
+  var keep = function (t) {
     try {
-      localStorage.setItem("timers", JSON.stringify(list));
+      localStorage.setItem(nameOf(t), JSON.stringify(t));
+    } catch (e) {
+      unkept.push(t);
+    }
+  };
+  var drop = function (t) {
+    unkept = unkept.filter(function (o) { return nameOf(o) !== nameOf(t); });
+    try {
+      localStorage.removeItem(nameOf(t));
     } catch (e) {}
   };
-  var same = function (t) { return function (o) { return o.ends === t.ends && o.step === t.step; }; };
+  var same = function (t) { return function (o) { return nameOf(o) === nameOf(t); }; };
   // What says a timer is up, beside its button, whose own words a screen
   // reader doesn't read out as they change.
   var up = document.createElement("div");
@@ -354,14 +369,16 @@
       if (rang++ % 8 === 0) beep(); // every two seconds
     }
     b.addEventListener("click", function () {
-      keepTimers(running().filter(function (o) { return !same(t)(o); }));
+      drop(t);
       tick();
     });
     tick();
   };
   // One that ended long ago has nothing left to say.
-  keepTimers(running().filter(function (t) { return t.ends > Date.now() - 30 * 60 * 1000; }));
-  kept.forEach(run);
+  running().forEach(function (t) {
+    if (t.ends > Date.now() - 30 * 60 * 1000) run(t);
+    else drop(t);
+  });
   // Back at a page the browser kept, those started since show too.
   window.addEventListener("pageshow", function (ev) {
     if (!ev.persisted) return;
@@ -382,7 +399,7 @@
     if (!from || !box) return;
     sound();
     var t = { ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
-    keepTimers(running().concat(t));
+    keep(t);
     run(t);
   });
 

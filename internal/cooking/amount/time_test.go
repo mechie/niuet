@@ -44,7 +44,11 @@ func TestTimes(t *testing.T) {
 		"1 sípia neta, 2 hígados":                         "[]",         // typos:ignore-line
 		"Between 5 and 10 minutes, entre 1½ i 2 hores":    "[300 5400]", // typos:ignore-line
 		"entre 5 y 10 minutos; beat 5 and 10 min":         "[300 600]",  // typos:ignore-line
-		"": "[]",
+		"1h30-2h; 1 h 5 min - 2 h; 2 min to 3 min":        "[5400 3900 120]",
+		"Bake 1-1h30, or 2-2 h 30 min; 3 h - 1 h":         "[3600 7200 10800]",
+		"1 minuto y medio minuto":                         "[90]",       // typos:ignore-line
+		"2 minutos y media hora":                          "[120 1800]", // typos:ignore-line
+		"":                                                "[]",
 	} {
 		if got := fmt.Sprint(Times(text)); got != want {
 			t.Errorf("%q: %s, want %s", text, got, want)
