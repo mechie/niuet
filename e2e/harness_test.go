@@ -169,6 +169,7 @@ func findChrome() string {
 type app struct {
 	sock, data string
 	transport  *http.Transport
+	sessions   []*session // in it
 }
 
 // startApp runs `niuet serve` on a fresh database (seeded as c says)
@@ -382,6 +383,7 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	if err := s.watch(); err != nil {
 		t.Fatalf("watching the tab: %v", err)
 	}
+	a.sessions = append(a.sessions, s)
 	t.Cleanup(s.finish)
 	return s
 }
@@ -484,10 +486,13 @@ func (s *session) takeProblems() []string {
 }
 
 // finish fails the test on recorded problems and, for a failed test, saves
-// a screenshot and the page's HTML.
+// a screenshot and the page's HTML. Those of the app's other sessions count
+// too: the first to finish has to know that the test failed.
 func (s *session) finish() {
-	for _, p := range s.takeProblems() {
-		s.t.Errorf("browser: %s", p)
+	for _, o := range s.app.sessions {
+		for _, p := range o.takeProblems() {
+			s.t.Errorf("browser (%s): %s", o.login, p)
+		}
 	}
 	if !s.t.Failed() {
 		return
