@@ -24,7 +24,7 @@ func TestProblems(t *testing.T) {
 		"lost argument": {i18n.Catalog{"en": {"a": "%s %s"}, "ca": {"a": "%[1]s %[1]s"}},
 			[]string{`ca: a doesn't print argument 2 with %s: "%[1]s %[1]s"`}},
 		"no singular": {i18n.Catalog{"en": {"a.other": "A"}, "ca": {"a.other": "A"}}, []string{"a.other has no .one"}},
-		"other verbs": {i18n.Catalog{"en": {"a": "%.1f, %t, %02d, %x"}, "ca": {"a": "%[4]x %5[3]d %[2]t %6.2[1]f"}}, nil},
+		"other verbs": {i18n.Catalog{"en": {"a": "%.1f, %t, %06d, %x"}, "ca": {"a": "%[4]x %5[3]d %[2]t %6.2[1]f"}}, nil},
 		"lost number": {i18n.Catalog{"en": {"a": "Count: %02d"}, "ca": {"a": "Total"}},
 			[]string{`ca: a: bad format: "Total%!(EXTRA int=1)"`}},
 		"lost boolean": {i18n.Catalog{"en": {"a": "%t %t"}, "ca": {"a": "%[1]t %[1]t"}},
