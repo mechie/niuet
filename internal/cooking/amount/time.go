@@ -16,7 +16,11 @@ var (
 	betweenRE = regexp.MustCompile(`(?i)\b(?:between|entre) ` + number + ` (?:and|i|y) $`)
 	halfRE    = regexp.MustCompile(`^(?i: and a half| i mitja| i mig| y medi[ao])\b`)
 	joinRE    = regexp.MustCompile(`^(?i: | and | i | y |, )?$`)
-	toRE      = regexp.MustCompile(`^(?: ?[-–—] ?| (?i:to|or|a|o) )$`)
+	// What's between the ends of a range that both have a unit.
+	toRE = regexp.MustCompile(`(?i)^(?: ?[-–—] ?| (?:to|or|a|o) )$`)
+	// Or, after "between".
+	andRE       = regexp.MustCompile(`^(?i: and | i | y )$`)
+	betweenAtRE = regexp.MustCompile(`(?i)\b(?:between|entre) $`)
 )
 
 // longest is the longest time worth a timer, in seconds.
@@ -77,7 +81,7 @@ func Times(text string) []int {
 		much := value(group, "")
 		// "Between 5 and" may come right before it.
 		if b := betweenRE.FindStringSubmatch(text[max(0, m[0]-40):m[0]]); b != nil {
-			f.at, much = m[0]-len(b[0]), value(b, "")
+			f.at, f.ranged, much = m[0]-len(b[0]), true, value(b, "")
 		}
 		f.seconds = int(much*float64(f.unit) + .5)
 		if n, err := strconv.Atoi(minutes); err == nil && !f.ranged {
@@ -113,8 +117,12 @@ func Times(text string) []int {
 	}
 	var out []int
 	for i, f := range whole {
-		if i > 0 && toRE.MatchString(text[whole[i-1].end:f.at]) && f.seconds > whole[i-1].seconds {
-			continue // "1 h 30 min - 2 h"
+		if i > 0 && f.seconds > whole[i-1].seconds {
+			last := whole[i-1]
+			before := betweenAtRE.FindString(text[max(0, last.at-10):last.at])
+			if toRE.MatchString(text[last.end:f.at]) || before != "" && andRE.MatchString(text[last.end:f.at]) {
+				continue // "1 h 30 min - 2 h"
+			}
 		}
 		if f.seconds > 0 && f.seconds <= longest && !slices.Contains(out, f.seconds) {
 			out = append(out, f.seconds)
