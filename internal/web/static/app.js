@@ -471,7 +471,9 @@
       if (asked[e.page] || (here && here.dataset.poll === e.page)) return;
       asked[e.page] = true;
       fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000) }).then(function (r) {
-        if ((r.ok || r.status === 404) && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
+        return r.text().then(function () { return r.ok || r.status === 404; }); // all of it, as the copy has to be
+      }).then(function (seen) {
+        if (seen && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
       }).catch(function () {});
     });
   };
@@ -500,7 +502,10 @@
     });
   };
   showWaiting();
-  window.addEventListener("storage", showWaiting);
+  window.addEventListener("storage", function (ev) {
+    waiting.elsewhere(ev.key);
+    showWaiting();
+  });
   document.addEventListener("pointerdown", function () { pressed = true; });
   ["pointerup", "pointercancel"].forEach(function (up) {
     document.addEventListener(up, function () { setTimeout(function () { pressed = false; }, 50); });

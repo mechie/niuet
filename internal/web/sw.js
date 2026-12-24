@@ -14,9 +14,10 @@ self.addEventListener("activate", (e) => {
 });
 
 // Requests in the order they were made, the last that changed something,
-// and by page the one whose answer is kept.
+// by page the one whose answer is kept, and by page the last that said it's
+// gone.
 let line = 0, wrote = 0;
-const from = new Map();
+const from = new Map(), gone = new Map();
 
 self.addEventListener("fetch", (e) => {
   const req = e.request, place = ++line;
@@ -87,20 +88,24 @@ async function save(res, path, tab, place, open) {
 
 async function store(res, body, path, tab, place, open) {
   const pages = await caches.open(PAGES);
+  const on = await pages.match(tab);
+  const shown = on && on.headers.get("Niuet-Page"); // the page the tab opens
   const put = (key) => {
+    // An answer from before its page was gone doesn't bring it back, under
+    // either address.
+    if (place < (gone.get(res.headers.get("Niuet-Page") || path) || 0)) return;
     if (place < wrote || place < (from.get(key) || 0)) return;
     from.set(key, place);
     return pages.put(key, new Response(body, { status: res.status, headers: res.headers }));
   };
   if (res.ok) {
     await put(path);
-    if (open) await put(tab);
+    if (open || shown === path) await put(tab);
   } else if (res.status === 404 && place >= (from.get(path) || 0)) {
-    // Nor does an answer from before it was gone bring it back.
     from.set(path, place);
+    gone.set(path, place);
     await pages.delete(path);
-    const on = await pages.match(tab);
-    if (on && on.headers.get("Niuet-Page") === path) {
+    if (shown === path) {
       from.set(tab, Math.max(place, from.get(tab) || 0));
       await pages.delete(tab);
     }

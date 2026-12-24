@@ -117,8 +117,11 @@ browser's data is cleared, also on one that's no longer let in.
 
 Rejected: a server that pushes changes, since a question every few
 seconds is nothing to a server for one household and survives a bad
-network better; and a list the script draws from data, a second copy of
-the page to keep in step.
+network better; a list the script draws from data, a second copy of
+the page to keep in step; and numbering an item's versions to say which of
+two changes came first. "Ago" is off by the seconds a request takes, which
+only matters if someone changed the same item twice within them, shows at
+once and is one tap to put right.
 
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and
