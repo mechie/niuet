@@ -94,6 +94,20 @@ func TestFilterWhileTyping(t *testing.T) {
 	if got := s.path(); got != "/cooking?status=queued&q=noodles" {
 		t.Errorf("the filter leads to %s", got)
 	}
+
+	// However long that page takes, the search doesn't come first.
+	s.open("/cooking")
+	if first := step(s, "tap a filter of a slow page", chromedp.Evaluate[bool](`(async () => {
+		const q = document.querySelector("input[name=q]");
+		q.value = "noodles";
+		q.dispatchEvent(new Event("input", { bubbles: true }));
+		addEventListener("click", (ev) => ev.preventDefault());
+		document.querySelector('#filters a[href*="status=queued"]').click();
+		await new Promise((done) => setTimeout(done, 600));
+		return location.search !== "";
+	})()`, chromedp.EvalAwaitPromise)); first {
+		t.Error("the search went on")
+	}
 }
 
 func TestRestoreVersion(t *testing.T) {
