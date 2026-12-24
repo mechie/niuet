@@ -41,9 +41,6 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 			return err
 		}
 	}
-	if err := tempIn(cfg.DataDir); err != nil {
-		return err
-	}
 	d, err := db.Open(ctx, cfg.dbPath())
 	if err != nil {
 		return err
@@ -83,6 +80,14 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 			return err
 		}
 	}
+	// Now that no other serve can be using them.
+	if err := tempIn(cfg.DataDir); err != nil {
+		ln.Close()
+		if public != nil {
+			public.Close()
+		}
+		return err
+	}
 	log.Info("starting", "version", version, "addr", cfg.Addr, "allowed_logins", len(cfg.AllowedLogins))
 
 	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Photos: cfg.photosDir(), Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
@@ -112,17 +117,24 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 
 // tempIn has temporary files go to a folder in dir, unless TMPDIR says
 // where: what's being uploaded goes to one, and a container's /tmp is in
-// memory, counted with the app's. Those an earlier run left are deleted.
+// memory, counted with the app's. Those an earlier run left are deleted,
+// and nothing else that's there.
 func tempIn(dir string) error {
 	if os.Getenv("TMPDIR") != "" {
 		return nil
 	}
 	tmp := filepath.Join(dir, "tmp")
-	if err := os.RemoveAll(tmp); err != nil {
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
 	}
-	if err := os.Mkdir(tmp, 0o700); err != nil {
+	left, err := fs.Glob(os.DirFS(tmp), "multipart-*") // as mime/multipart names them
+	if err != nil {
 		return err
+	}
+	for _, name := range left {
+		if err := os.Remove(filepath.Join(tmp, name)); err != nil {
+			return err
+		}
 	}
 	return os.Setenv("TMPDIR", tmp)
 }

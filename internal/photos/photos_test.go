@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -414,11 +415,11 @@ func TestCopyOneFails(t *testing.T) {
 	t.Parallel()
 	from, to := t.TempDir(), t.TempDir()
 	for _, c := range []string{"a", "b"} {
-		if err := os.WriteFile(filepath.Join(from, strings.Repeat(c, 26)+".jpg"), []byte("whole"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(from, strings.Repeat(c, 26)+".jpg"), make([]byte, 100000), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(filepath.Join(to, strings.Repeat("a", 26)+".jpg.tmp"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(to, strings.Repeat("a", 26)+".jpg"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := Copy(to, from); n != 1 || err == nil {
@@ -464,11 +465,35 @@ func TestUncopied(t *testing.T) {
 
 // What's being written has a name nothing serves or copies, and a picture
 // that couldn't be written leaves nothing.
+// Two backups at once may copy the same photo: whoever looks finds all of
+// it, and neither fails.
+func TestPutTogether(t *testing.T) {
+	dir, name := t.TempDir(), strings.Repeat("a", 26)+".jpg"
+	body := bytes.Repeat([]byte("photo"), 100000)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 10 {
+				if err := put(dir, name, body); err != nil {
+					t.Error(err)
+				}
+				if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || len(got) != len(body) {
+					t.Errorf("%d bytes, %v", len(got), err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Errorf("there are %v, %v", files, err)
+	}
+}
+
 func TestPut(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	const name = "abcdefghijklmnopqrstuvwxyz.jpg"
-	if names.MatchString(name + ".tmp") {
+	if names.MatchString(name + ".123.tmp") {
 		t.Error("one being written looks like a picture")
 	}
 	if err := os.MkdirAll(filepath.Join(dir, name, "in the way"), 0o700); err != nil {

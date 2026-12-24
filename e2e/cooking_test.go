@@ -258,11 +258,15 @@ func TestPhotoOfCook(t *testing.T) {
 	step(s, "pick one that takes a while, then another", chromedp.Evaluate[bool](`(function () {
 		var c = document.createElement("canvas"), real = window.createImageBitmap, late;
 		c.width = c.height = 30;
-		window.createImageBitmap = function (f) {
-			if (f.name !== "slow.png") return real(f).then(function (b) { setTimeout(late); return b; });
-			return new Promise(function (done) { late = done; }).then(function () { return real(f); });
-		};
 		return new Promise(function (done) {
+			window.createImageBitmap = function (f) {
+				if (f.name !== "slow.png") return real(f).then(function (b) { setTimeout(late); return b; });
+				return new Promise(function (go) { late = go; }).then(function () { return real(f); }).then(function (b) {
+					window.createImageBitmap = real;
+					setTimeout(done, 0, true); // once it's been drawn, if it is
+					return b;
+				});
+			};
 			c.toBlob(function (b) {
 				["slow.png", "quick.png"].forEach(function (name, i) { setTimeout(function () {
 					var picked = new DataTransfer(), input = document.querySelector("input[type=file]");
@@ -270,7 +274,6 @@ func TestPhotoOfCook(t *testing.T) {
 					input.files = picked.files;
 					input.dispatchEvent(new Event("change"));
 				}, i * 100); });
-				setTimeout(function () { window.createImageBitmap = real; done(true); }, 500);
 			});
 		});
 	})()`, chromedp.EvalAwaitPromise))

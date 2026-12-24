@@ -25,6 +25,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
@@ -577,7 +578,8 @@ func TestListenUnix(t *testing.T) {
 func TestTempIn(t *testing.T) {
 	dir := t.TempDir()
 	left := filepath.Join(dir, "tmp", "multipart-1")
-	if err := errors.Join(os.Mkdir(filepath.Dir(left), 0o700), os.WriteFile(left, nil, 0o600)); err != nil {
+	theirs := filepath.Join(dir, "tmp", "niuet-20260301-030000.db")
+	if err := errors.Join(os.Mkdir(filepath.Dir(left), 0o700), os.WriteFile(left, nil, 0o600), os.WriteFile(theirs, nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", "/elsewhere")
@@ -588,8 +590,8 @@ func TestTempIn(t *testing.T) {
 	if err := tempIn(dir); err != nil || os.TempDir() != filepath.Dir(left) {
 		t.Errorf("not set: in %s (%v)", os.TempDir(), err)
 	}
-	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) > 0 {
-		t.Errorf("an earlier run's are still there: %v (%v)", files, err)
+	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) != 1 || files[0].Name() != filepath.Base(theirs) {
+		t.Errorf("there are %v (%v)", files, err)
 	}
 }
 
@@ -723,7 +725,7 @@ func TestServe(t *testing.T) {
 
 // Everything the binary's sections bring fits together.
 func TestSections(t *testing.T) {
-	app, err := web.New(web.Config{House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{Photos: &photos.Files{}, House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
