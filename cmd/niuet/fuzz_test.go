@@ -209,7 +209,7 @@ var forms = [][2]string{
 	{"/cooking/r/2/notes", "text=Good+cold"},
 	{"/cooking/notes/1", "text=Good+hot&remove=1"},
 	{"/cooking/r/2/cook", "on=2026-02-27&by=1&by=2&rating=9&notes=Good.&changes=Less+salt&version=1"},
-	{"/cooking/cooks/1", "on=2025-06&by=2&notes=Dense.&rating=8"},
+	{"/cooking/cooks/1", "was=%7B%7D&on=2025-06&by=2&notes=Dense.&rating=8"},
 	{"/cooking/cooks/1/delete", ""},
 	{"/cooking/r/2/photos", ""},
 	{"/cooking/photos/1", "caption=Out+of+the+oven&cover=yes"},
