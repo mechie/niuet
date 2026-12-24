@@ -184,7 +184,7 @@ self.addEventListener("activate", (e) => e.waitUntil(start().finally(() => self.
 // The landing page asks for this after a hard reload, which leaves a page
 // without its worker.
 self.addEventListener("message", (e) => {
-  if (e.data === "claim") e.waitUntil(self.clients.claim());
+  if (e.origin === location.origin && e.data === "claim") e.waitUntil(self.clients.claim());
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
