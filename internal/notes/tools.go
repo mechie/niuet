@@ -151,6 +151,7 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 		}
 	}
 	verb := "Changed"
+	var n Note
 	var action int64
 	var err error
 	if in.Note == 0 {
@@ -158,23 +159,19 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 		var c Content
 		onto(&d, &c)
 		verb = "Saved"
-		if in.Again {
-			in.Note, action, err = t.Add(ctx, t.c.By, d, c)
-		} else {
-			in.Note, action, err = t.AddUnlike(ctx, t.c.By, d, c)
-		}
-		if like := (*TitleError)(nil); errors.As(err, &like) {
-			where := ""
-			if like.Note.Archived {
-				where = ", in the archive"
-			}
-			return "", fmt.Errorf("not saved: there's note %d, %s%s. Change that one, or send again: true if they want another", like.Note.ID, like.Note.Title, where)
-		}
+		n, action, err = t.addNote(ctx, t.c.By, d, c, !in.Again)
 	} else {
 		if in.Version == 0 && (in.Title != nil || in.Text != nil) {
 			return "", errors.New("say which version you're changing: read the note with search_notes first")
 		}
-		action, err = t.Edit(ctx, t.c.By, in.Note, in.Version, onto)
+		n, action, err = t.editNote(ctx, t.c.By, in.Note, in.Version, !in.Again, onto)
+	}
+	if like := (*TitleError)(nil); errors.As(err, &like) {
+		where := ""
+		if like.Note.Archived {
+			where = ", in the archive"
+		}
+		return "", fmt.Errorf("not saved: there's note %d, %s%s. Change that one, or send again: true if they want another", like.Note.ID, like.Note.Title, where)
 	}
 	if errors.Is(err, house.ErrChanged) {
 		return "", errors.New("refused: someone has changed the note since. Read it again with search_notes, and make the change on that")
@@ -185,18 +182,12 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 	if action == 0 {
 		return "Nothing changed: it was already so.", nil
 	}
-	return web.Saved(ctx, action, func(ctx context.Context) (string, error) {
-		n, err := t.Note(ctx, in.Note, 0)
-		if err != nil {
-			return "", err
-		}
-		out := fmt.Sprintf("%s note %d, %s, for %s: version %d", verb, n.ID, n.Title, t.c.Name, n.Number)
-		if n.Pinned {
-			out += ", pinned"
-		}
-		if n.Archived {
-			out += ", archived"
-		}
-		return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
-	}), nil
+	out := fmt.Sprintf("%s note %d, %s, for %s: version %d", verb, n.ID, n.Title, t.c.Name, n.Number)
+	if n.Pinned {
+		out += ", pinned"
+	}
+	if n.Archived {
+		out += ", archived"
+	}
+	return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
 }

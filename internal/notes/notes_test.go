@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -167,6 +169,10 @@ func TestDetails(t *testing.T) {
 			t.Errorf("%+v", n)
 		}
 	}
+	action, err := s.Edit(t.Context(), alex, id, 1, func(d *Details, c *Content) { d.Pinned, c.Text = false, "Two ferns." })
+	if got := s.kind(t, action, err); got != "note.edit Plants" {
+		t.Errorf("with a new text: %s", got)
+	}
 	refuses(t, "error.choice", func() error {
 		_, err := s.Edit(t.Context(), alex, id, 0, func(d *Details, _ *Content) { d.Colour = "red" })
 		return err
@@ -196,6 +202,8 @@ func TestNoTitle(t *testing.T) {
 		{"3. Pack & go\n4. Eat", "Pack & go", "3. Pack & go\n4. Eat"},
 		{"**Paint** <the> shed\nGreen", "Paint <the> shed", "Green"},
 		{"---\nx", "---", "x"},
+		{"[Oven *manual*](https://example.com/oven)", "Oven manual", "[Oven *manual*](https://example.com/oven)"},
+		{"See [the manual](https://example.com/oven)\nPage 12", "See the manual", "See [the manual](https://example.com/oven)\nPage 12"},
 		{exact + "é", exact + "…", exact + "é"},
 		{"The spare key is under the ugly gnome that we got from the neighbours\nx", "The spare key is under the ugly gnome that we got from the…", "The spare key is under the ugly gnome that we got from the neighbours\nx"},
 	} {
@@ -257,6 +265,35 @@ func TestExcerpt(t *testing.T) {
 	}
 }
 
+// An answer has the version its own change left, whatever someone else
+// saves right after.
+func TestAnswerIsOwn(t *testing.T) {
+	s := newStore(t)
+	id := s.add(t, Details{}, "Plants", "0")
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 40 {
+			if _, err := s.Edit(t.Context(), sam, id, i+1, func(_ *Details, c *Content) { c.Text = strconv.Itoa(i + 1) }); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	for i := range 40 {
+		n, action, err := s.editNote(t.Context(), alex, id, 0, true, func(d *Details, _ *Content) { d.Pinned = i%2 == 0 })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var by int // how many of Sam's were saved before
+		if err := s.House.DB.QueryRow(`SELECT count(DISTINCT action_id) FROM change_log WHERE table_name = 'notes_versions' AND action_id < ?`, action).Scan(&by); err != nil {
+			t.Fatal(err)
+		}
+		if n.Number != by || n.Pinned != (i%2 == 0) {
+			t.Errorf("version %d of %d, pinned %v", n.Number, by, n.Pinned)
+		}
+	}
+	wg.Wait()
+}
+
 func TestTools(t *testing.T) {
 	s := newStore(t)
 	call := func(tool, args string) (string, error) {
@@ -312,6 +349,14 @@ func TestTools(t *testing.T) {
 		}
 	}
 	fails("save_note", `{"title": "🪴"}`, "not saved: there's note 4, 🪴. Change that one, or send again: true if they want another")
+	fails("save_note", `{"note": 2, "version": 1, "title": "PLANTS"}`, "not saved: there's note 3, Plants. Change that one, or send again: true if they want another")
+	for _, args := range []string{ // its own, though another has it too; and once they say so
+		`{"note": 3, "version": 1, "title": "plants"}`, `{"note": 3, "pinned": true}`, `{"note": 2, "version": 1, "title": "Plants", "again": true}`,
+	} {
+		if _, err := call("save_note", args); err != nil {
+			t.Error(err)
+		}
+	}
 	// The day it was written is the household's.
 	s.House.Now = func() time.Time { return time.Date(2026, 3, 2, 0, 30, 0, 0, time.FixedZone("CET", 3600)) }
 	if _, err := s.Edit(t.Context(), sam, 4, 0, func(d *Details, _ *Content) { d.Pinned = true }); err != nil {
