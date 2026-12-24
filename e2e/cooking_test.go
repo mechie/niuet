@@ -98,14 +98,17 @@ func TestScaleAndGo(t *testing.T) {
 		}
 		step(s, "tap quickly", chromedp.Evaluate[bool](strings.Join(keys, "; ")+"; true"))
 	}
+	// The page may be on its way out as it's asked. The next has to be
+	// loaded too, or its links are plain ones.
+	loaded := func(path string) func(context.Context) bool {
+		return func(ctx context.Context) bool {
+			done, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.readyState === "complete" && location.pathname + location.search === "`+path+`"`))
+			return err == nil && done
+		}
+	}
 	s.open("/cooking/r/2")
 	quickly("more", "more", "start")
-	s.eventually("the first step for 8", func(ctx context.Context) bool {
-		// Loaded too, or its links are plain ones.
-		done, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.readyState === "complete" &&
-			location.pathname + location.search === "/cooking/r/2-smoky-black-bean-chili/steps?for=8&version=2"`))
-		return err == nil && done
-	})
+	s.eventually("the first step for 8", loaded("/cooking/r/2-smoky-black-bean-chili/steps?for=8&version=2"))
 	quickly("more", "next", "next", "fewer", "fewer")
 	s.eventually("the second step for 7", func(context.Context) bool {
 		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2"
@@ -113,9 +116,7 @@ func TestScaleAndGo(t *testing.T) {
 	// One that's gone by then doesn't take those after it along.
 	s.open("/cooking/r/2?for=2")
 	quickly("fewer", "fewer", "start")
-	s.eventually("the first step for 1", func(context.Context) bool {
-		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=1&version=2"
-	})
+	s.eventually("the first step for 1", loaded("/cooking/r/2-smoky-black-bean-chili/steps?for=1&version=2"))
 }
 
 // A filter tapped before the list has followed keeps what was typed.
