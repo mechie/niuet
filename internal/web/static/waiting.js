@@ -14,7 +14,15 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   var mine = {}; // what the browser wouldn't store: gone with this page
   var last = 0, going = null;
   var w = {
-    sent: 0, // how many were sent, for telling an answer from before
+    sent: 0, // goes up as they're sent, for telling an answer from before
+  };
+
+  // elsewhere is told of each change to what's stored that another page
+  // makes, by its key (null: all of it): it may have sent one.
+  w.elsewhere = function (key) {
+    if (key !== null && key.indexOf(PREFIX) !== 0) return;
+    w.sent++;
+    delete mine[key]; // what it made of one is newer
   };
 
   // all are those waiting, oldest first.
@@ -29,11 +37,11 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   // Each is stored by itself, under a key no other page can come up with,
   // so two pages adding at once don't lose one another's.
   function stored() {
-    var found = Object.keys(mine).map(function (k) { return [k, mine[k]]; });
+    var found = Object.keys(mine).map(function (k) { return [k, mine[k]]; }); // which is newer than what's stored
     try {
       for (var i = 0; i < how.storage.length; i++) {
         var k = how.storage.key(i);
-        if (k.indexOf(PREFIX) === 0) found.push([k, how.storage.getItem(k)]);
+        if (k.indexOf(PREFIX) === 0 && !mine[k]) found.push([k, how.storage.getItem(k)]);
       }
     } catch (e) {}
     return found.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (f) {
@@ -52,7 +60,15 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   };
 
   // lasting is whether they'd all still be here after closing the app.
-  w.lasting = function () { return !w.all().some(function (e) { return mine[e.key]; }); };
+  w.lasting = function () { return !w.all().some(function (e) { return !isStored(e.key); }); };
+
+  function isStored(key) {
+    try {
+      return how.storage.getItem(key) !== null;
+    } catch (e) {
+      return false;
+    }
+  }
 
   // put leaves something to be sent. It says what url should be, rather
   // than to change it: it goes instead of what waits for the same url, and
@@ -86,17 +102,19 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   };
 
   // note stores more about one. With no room for that, this page alone
-  // remembers it: as it was, it would be sent over and over.
+  // remembers it, and what's stored goes unless it's still to be sent: it
+  // would be sent over and over. One that was dropped meanwhile isn't
+  // brought back.
   function note(e, more) {
+    if (!mine[e.key] && !isStored(e.key)) return;
     var text = JSON.stringify(Object.assign({}, e, more, { key: undefined }));
-    if (!mine[e.key]) {
-      try {
-        how.storage.setItem(e.key, text);
-        return;
-      } catch (err) {}
-      w.drop(e);
+    try {
+      how.storage.setItem(e.key, text);
+      delete mine[e.key];
+    } catch (err) {
+      if (!more.tried) w.drop(e);
+      mine[e.key] = text;
     }
-    mine[e.key] = text;
   }
 
   // send sends them, one at a time and one page at a time, and says

@@ -200,3 +200,52 @@ test("what else is stored is left alone", async () => {
   equal(await p.w.send(), true, "sent");
   equal([p.asked.length, p.storage.getItem("timers")], [0, "[]"], "after");
 });
+
+test("sending one with no room left doesn't forget it", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/a", { on: "yes" });
+  const set = p.storage.setItem;
+  p.storage.setItem = () => { throw new Error("full"); };
+  equal([await p.w.send(), p.w.all().length, p.w.lasting()], [false, 1, true], "without signal");
+  const next = phone({ storage: p.storage });
+  equal(next.w.all().length, 1, "after opening the app again");
+  const key = p.storage.key(0);
+  equal([await next.w.send(), p.w.all().length], [true, 1], "sent by another page");
+  p.w.elsewhere(key);
+  equal(p.w.all().length, 0, "once that's known");
+  p.storage.setItem = set;
+  p.w.put("/a", { on: "yes" });
+  p.storage.setItem = () => { throw new Error("full"); };
+  await p.w.send();
+  p.answer = yes;
+  equal([await p.w.send(), p.w.all().length, p.storage.length], [true, 0, 0], "with signal");
+  // Room again, it's stored as any other.
+  p.w.put("/b", { on: "yes" });
+  equal(p.w.lasting(), false, "not stored");
+  p.storage.setItem = set;
+  p.answer = () => Promise.reject(new TypeError("no signal"));
+  equal([await p.w.send(), p.w.all().length, p.w.lasting()], [false, 1, true], "with room");
+});
+
+test("what's sent as something newer goes in its place isn't brought back", async () => {
+  const first = later();
+  const p = phone({ answer: () => first });
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  const sent = p.w.send();
+  p.clock -= 5000; // the phone's clock is put right
+  const next = phone({ storage: p.storage, clock: p.clock });
+  next.w.put("/l/1/items/2", { on: "no" }, "/l/1");
+  p.answer = () => Promise.reject(new TypeError("no signal"));
+  first.done(yes());
+  equal(await sent, false, "all sent");
+  equal([p.w.last("/l/1/items/2"), p.w.behind().length], [{ on: "no" }, 0], "what it should be");
+});
+
+test("a change made by another page counts as sent", async () => {
+  const p = phone();
+  p.w.elsewhere("timer 1");
+  equal(p.w.sent, 0, "something else");
+  p.w.elsewhere("waiting:1:x");
+  p.w.elsewhere(null);
+  equal(p.w.sent, 2, "one of these, and all");
+});
