@@ -7,6 +7,7 @@ package web
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -38,7 +39,7 @@ func init() {
 // Config is what the shell needs from the app.
 type Config struct {
 	House         *house.House
-	Photos        *photos.Files // nil: people can add none
+	Photos        *photos.Files // where the pictures people add are kept
 	Sections      []Section
 	AllowedLogins []string
 	Log           *slog.Logger
@@ -70,6 +71,9 @@ type App struct {
 // New builds the app. It fails when two sections clash, or one's
 // templates don't parse.
 func New(cfg Config) (*App, error) {
+	if cfg.Photos == nil {
+		return nil, errors.New("web: there's nowhere to keep photos")
+	}
 	a := &App{Config: cfg, kinds: map[string]bool{}, kept: [][2]string{}, types: pageTypes(cfg.Sections)}
 	catalogs := []i18n.Catalog{Messages}
 	for _, s := range cfg.Sections {
@@ -108,9 +112,7 @@ func New(cfg Config) (*App, error) {
 	}
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", staticFiles(static))))
-	if a.Photos != nil {
-		mux.Handle("GET "+photos.Path, a.Photos)
-	}
+	mux.Handle("GET "+photos.Path, a.Photos)
 	mux.HandleFunc("/", a.NotFound)
 
 	// /healthz is served without identity (the container's healthcheck

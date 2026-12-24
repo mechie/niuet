@@ -9,6 +9,7 @@ import (
 
 	"github.com/mechie/butaca/kit/oauth"
 
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
@@ -172,7 +173,7 @@ func TestConnections(t *testing.T) {
 
 	// With connecting off, what's connected can still be disconnected, and
 	// then there's nothing to say.
-	off, err := web.New(web.Config{House: c.House, AllowedLogins: c.App.AllowedLogins, Log: c.App.Log, Now: c.App.Now})
+	off, err := web.New(web.Config{Photos: &photos.Files{}, House: c.House, AllowedLogins: c.App.AllowedLogins, Log: c.App.Log, Now: c.App.Now})
 	if err != nil {
 		t.Fatal(err)
 	}

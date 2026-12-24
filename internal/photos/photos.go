@@ -64,23 +64,28 @@ func (s *Files) Save(from io.Reader) (File, error) {
 	return f, nil
 }
 
-// put writes a picture under another name and gives it its own once it's
-// all on the disk, so that whoever finds one finds all of it.
+// put writes a picture under another name, of its own, and gives it the
+// one it's to have once it's all on the disk, so that whoever finds one
+// finds all of it, also when two write the same.
 func put(dir, name string, body []byte) error {
-	to := filepath.Join(dir, name)
-	tmp := to + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- a name Save made
+	f, err := os.CreateTemp(dir, name+".*.tmp")
 	if err != nil {
 		return err
 	}
 	_, err = f.Write(body)
 	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
-		err = os.Rename(tmp, to)
+		err = os.Rename(f.Name(), filepath.Join(dir, name))
 	}
 	if err != nil {
-		_ = os.Remove(tmp) // at worst it takes up space
+		_ = os.Remove(f.Name()) // at worst it takes up space
+		return err
 	}
-	return err
+	// Best effort, as for a snapshot: not every filesystem can.
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- the folder they're in
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 // Drop deletes pictures that were saved for something that then wasn't.
