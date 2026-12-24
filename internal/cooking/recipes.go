@@ -102,7 +102,12 @@ func link(source string) string {
 			q.Del(k)
 		}
 	}
-	return strings.TrimPrefix(strings.ToLower(u.Host), "www.") + strings.TrimSuffix(u.Path, "/") + "?" + q.Encode()
+	path := strings.Split(strings.TrimSuffix(u.EscapedPath(), "/"), "/") // a %2F in it isn't a /
+	for i, p := range path {
+		p, _ = url.PathUnescape(p)
+		path[i] = url.PathEscape(p)
+	}
+	return strings.TrimPrefix(strings.ToLower(u.Host), "www.") + strings.Join(path, "/") + "?" + q.Encode()
 }
 
 // Edit changes a recipe: change alters the current details and content in

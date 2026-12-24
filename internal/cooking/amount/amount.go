@@ -71,7 +71,7 @@ var (
 	rangeRE  = regexp.MustCompile(`^(?: ?[-–—] ?| (?:to|or|a|o) )` + number)
 	unitRE   = regexp.MustCompile(`^ ?((?:fl\.? ?)?[\pL·]+)\.?`)
 	// moreRE is an amount that goes on after what was read of it.
-	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—] ?)` + number + `)`)
+	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—] ?)` + number + `|(?i:(?:plus|and) an?|(?:més|más|i|y) una?) )`)
 	oneRE  = regexp.MustCompile(`^(?i:an?|una?) `)
 )
 

@@ -30,7 +30,8 @@ var both = regexp.MustCompile(`^(?: ?[(/=,] ?| or | o )$`)
 // gives text back. One given in both scales is plain.
 func Temperatures(text string) []Part {
 	var out []Part
-	at, last, was := 0, -1, "" // last is the latest temperature, in the scale was
+	// last is the latest temperature, in the scale was, and as °F.
+	at, last, was, wasF := 0, -1, "", 0.
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -70,7 +71,9 @@ func Temperatures(text string) []Part {
 				other += "–" + h
 			}
 		}
-		if last >= 0 && scale != was && both.MatchString(text[at:start]) {
+		inF := fahrenheit(low, scale)
+		// What a recipe gives in both scales is rounded to oven marks.
+		if last >= 0 && scale != was && math.Abs(inF-wasF) <= 25 && both.MatchString(text[at:start]) {
 			out[last].Other, last = "", -1
 			continue
 		}
@@ -79,7 +82,7 @@ func Temperatures(text string) []Part {
 			to = " °F"
 		}
 		plain(start)
-		last, was = len(out), scale
+		last, was, wasF = len(out), scale, inF
 		out = append(out, Part{Text: text[start:m[1]], Other: other + to})
 		at = m[1]
 	}
@@ -87,13 +90,27 @@ func Temperatures(text string) []Part {
 	return out
 }
 
-// degrees converts a temperature, a match of degree. An oven's is rounded to where its dial
-// has marks; one below, as for meat or sugar, only to a whole degree.
-func degrees(n []string, scale string) string {
+// parsed is a match of degree as a number.
+func parsed(n []string) float64 {
 	v, _ := strconv.ParseFloat(n[2]+"."+n[3], 64) // only digits
 	if n[1] != "" {
 		v = -v
 	}
+	return v
+}
+
+func fahrenheit(n []string, scale string) float64 {
+	if scale == "C" {
+		return parsed(n)*1.8 + 32
+	}
+	return parsed(n)
+}
+
+// degrees converts a temperature, a match of degree. An oven's is rounded
+// to where its dial has marks; one below, as for meat or sugar, only to a
+// whole degree.
+func degrees(n []string, scale string) string {
+	v := parsed(n)
 	step := 1.
 	if scale == "F" {
 		if v >= 300 {

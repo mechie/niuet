@@ -198,13 +198,16 @@ func TestDuplicates(t *testing.T) {
 		{"Other", "http://example.com/lentils?id=3#top", true},
 		{"Other", "https://EXAMPLE.com/lentils/?id=3&utm_medium=y", true},
 		{"Other 1", "https://example.com/lentils?id=4", false},
+		{"Other 5", "https://example.com/red%2Flentils", false},
+		{"Other", "https://example.com/red%2flentils/", true},
+		{"Other 6", "https://example.com/red/lentils", false},
 		{"Other 2", "ftp://example.com/lentils?id=3", false},
 		{"Other 3", "Grandma", false}, // she has more than one
 		{"Lentil stews", "", false},
 	} {
 		_, err := s.Add(t.Context(), alex, Details{Title: tc.title, Status: Queued, Source: tc.source}, Content{}, false)
 		var dup *DuplicateError
-		if errors.As(err, &dup) != tc.like || dup != nil && !slices.Equal(dup.Like, []Named{{1, "Lentil stew"}}) {
+		if errors.As(err, &dup) != tc.like || dup != nil && len(dup.Like) != 1 {
 			t.Errorf("%s, %s: %v", tc.title, tc.source, err)
 		}
 	}
