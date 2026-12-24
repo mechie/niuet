@@ -105,7 +105,8 @@ func (s *Store) Versions(ctx context.Context, id int64) ([]Note, error) {
 const longestTitle = 60
 
 // clean is c tidied up. A note needs no title of its own: its first line
-// does, or how it starts, as plain text. A list keeps the item that does.
+// does, or how it starts, as plain text. A list keeps the item that does,
+// and a line with links stays too, for where they lead.
 func (c Content) clean() (Content, error) {
 	c.Title, c.Text = words.Line(c.Title), words.Text(c.Text)
 	if c.Title != "" {
@@ -117,12 +118,12 @@ func (c Content) clean() (Content, error) {
 	first, rest, _ := strings.Cut(c.Text, "\n")
 	c.Title = words.Line(first)
 	shown := string(markdown.Render(c.Title))
-	item := strings.Contains(shown, "<li>")
+	stays := strings.Contains(shown, "<li>") || strings.Contains(shown, "<a ")
 	if plain := words.Line(plain(shown)); plain != "" {
 		c.Title = plain
 	}
 	if utf8.RuneCountInString(c.Title) <= longestTitle {
-		if !item {
+		if !stays {
 			c.Text = words.Text(rest)
 		}
 		return c, nil
@@ -142,23 +143,33 @@ func (d Details) check() error {
 	return nil
 }
 
-// A TitleError is why AddUnlike refuses a note: this one has its title.
+// A TitleError is why a note is refused: this one has its title.
 type TitleError struct{ Note Note }
 
 func (e *TitleError) Error() string { return e.Note.Title + ": there's a note with that title" }
 
 // Add writes a new note.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content) (id, action int64, err error) {
-	return s.addNote(ctx, by, d, c, false)
+	n, action, err := s.addNote(ctx, by, d, c, false)
+	return n.ID, action, err
 }
 
-// AddUnlike is Add, but refused with a TitleError when a note has the
-// title, in the archive or not.
-func (s *Store) AddUnlike(ctx context.Context, by house.By, d Details, c Content) (id, action int64, err error) {
-	return s.addNote(ctx, by, d, c, true)
+// unlike refuses a title with a TitleError when a note other than id has
+// it, in the archive or not.
+func unlike(ctx context.Context, q db.Querier, id int64, title string) error {
+	all, err := load(ctx, q, `WHERE n.id <> ? AND `+newest+`ORDER BY n.archived, n.id`, id)
+	if err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(all, func(n Note) bool { return words.Key(n.Title) == words.Key(title) }); i >= 0 {
+		return &TitleError{all[i]}
+	}
+	return nil
 }
 
-func (s *Store) addNote(ctx context.Context, by house.By, d Details, c Content, unlike bool) (id, action int64, err error) {
+// addNote returns the note as it was saved. With alone, no other may have its
+// title.
+func (s *Store) addNote(ctx context.Context, by house.By, d Details, c Content, alone bool) (n Note, action int64, err error) {
 	action, err = s.House.Do(ctx, by, "note.add", "", func(a *house.Act) error {
 		c, err := c.clean()
 		if err != nil {
@@ -167,25 +178,26 @@ func (s *Store) addNote(ctx context.Context, by house.By, d Details, c Content, 
 		if err := d.check(); err != nil {
 			return err
 		}
-		if unlike {
-			all, err := load(ctx, a, `WHERE `+newest+`ORDER BY n.archived, n.id`)
-			if err != nil {
+		if alone {
+			if err := unlike(ctx, a, 0, c.Title); err != nil {
 				return err
-			}
-			if i := slices.IndexFunc(all, func(n Note) bool { return words.Key(n.Title) == words.Key(c.Title) }); i >= 0 {
-				return &TitleError{all[i]}
 			}
 		}
 		a.Subject = c.Title
+		var id int64
 		if err := a.QueryRowContext(ctx, `INSERT INTO notes_notes (colour, pinned, archived) VALUES (?, ?, ?) RETURNING id`, d.Colour, d.Pinned, d.Archived).Scan(&id); err != nil {
 			return err
 		}
-		return write(ctx, a, id, c)
+		if err := write(ctx, a, id, c); err != nil {
+			return err
+		}
+		n, err = note(ctx, a, id, 0)
+		return err
 	})
 	if err != nil {
-		return 0, 0, err
+		return Note{}, 0, err
 	}
-	return id, action, nil
+	return n, action, nil
 }
 
 // write saves a version of a note, after those it has.
@@ -206,7 +218,14 @@ func write(ctx context.Context, a *house.Act, id int64, c Content) error {
 // house.ErrChanged, unless it says the same as that one (a save sent
 // twice) or as base, and so changes only details. That takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, change func(*Details, *Content)) (int64, error) {
-	return s.House.Do(ctx, by, "note.edit", "", func(a *house.Act) error {
+	_, action, err := s.editNote(ctx, by, id, base, false, change)
+	return action, err
+}
+
+// editNote is Edit, and returns the note as it left it. With alone, it can't
+// take another's title.
+func (s *Store) editNote(ctx context.Context, by house.By, id int64, base int, alone bool, change func(*Details, *Content)) (now Note, action int64, err error) {
+	action, err = s.House.Do(ctx, by, "note.edit", "", func(a *house.Act) error {
 		n, err := note(ctx, a, id, 0)
 		if err != nil {
 			return err
@@ -229,6 +248,11 @@ func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, chang
 			}
 			c = n.Content
 		}
+		if alone && words.Key(c.Title) != words.Key(n.Title) {
+			if err := unlike(ctx, a, id, c.Title); err != nil {
+				return err
+			}
+		}
 		a.Subject = c.Title
 		if d != n.Details {
 			if _, err := a.ExecContext(ctx, `UPDATE notes_notes SET colour = ?, pinned = ?, archived = ? WHERE id = ?`, d.Colour, d.Pinned, d.Archived, id); err != nil {
@@ -239,7 +263,12 @@ func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, chang
 			if base == 0 {
 				return house.ErrChanged
 			}
-			return write(ctx, a, id, c)
+			if err := write(ctx, a, id, c); err != nil {
+				return err
+			}
+		}
+		if now, err = note(ctx, a, id, 0); err != nil || c != n.Content {
+			return err
 		}
 		switch {
 		case d.Archived && !n.Archived:
@@ -253,6 +282,7 @@ func (s *Store) Edit(ctx context.Context, by house.By, id int64, base int, chang
 		}
 		return nil
 	})
+	return now, action, err
 }
 
 // Restore makes an earlier version the current one again, as a new copy
