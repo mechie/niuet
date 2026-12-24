@@ -157,6 +157,19 @@ func TestReadIngredients(t *testing.T) {
 	}
 }
 
+// A copy in another group doesn't take what an untouched line is.
+func TestReadIngredientsCopied(t *testing.T) {
+	was := []Ingredient{{Section: "Sauce", Name: "red, ripe tomatoes"}}
+	got := readIngredients(printer(t, "en"), "red, ripe tomatoes\nSauce:\nred, ripe tomatoes", was)
+	if want := []Ingredient{{Name: "red", Note: "ripe tomatoes"}, was[0]}; !reflect.DeepEqual(got, want) {
+		t.Errorf("copied: %+v", got)
+	}
+	got = readIngredients(printer(t, "en"), "red, ripe tomatoes\nSauce:\nsalt", was)
+	if want := []Ingredient{{Name: "red, ripe tomatoes"}, {Section: "Sauce", Name: "salt"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("moved: %+v", got)
+	}
+}
+
 func TestReadSteps(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ text, want string }{
