@@ -49,7 +49,12 @@ func link(challenge string) url.Values {
 // request the page posts back.
 func open(t *testing.T, c *webtest.Client, challenge string) url.Values {
 	t.Helper()
-	to := c.Get("/oauth/authorize?" + link(challenge).Encode()).OK(http.StatusSeeOther).Header().Get("Location")
+	return follow(t, c, link(challenge))
+}
+
+func follow(t *testing.T, c *webtest.Client, link url.Values) url.Values {
+	t.Helper()
+	to := c.Get("/oauth/authorize?" + link.Encode()).OK(http.StatusSeeOther).Header().Get("Location")
 	u, err := url.Parse(to)
 	if err != nil || u.Path != "/oauth/authorize" || u.Query().Get("started") == "" {
 		t.Fatalf("the link leads to %s", to)
@@ -133,7 +138,7 @@ func TestConsent(t *testing.T) {
 
 	// One on this computer that listens on an IPv6 address.
 	c.Exec(`INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('c6', 'Claude', '["http://[::1]/cb"]', '2026-01-01T00:00:00Z')`)
-	six := c.Get(at + "?" + with(q, "client_id", "c6", "redirect_uri", "http://[::1]:9191/cb").Encode()).OK(200)
+	six := c.Get(at + "?" + follow(t, c, with(link("h"), "client_id", "c6", "redirect_uri", "http://[::1]:9191/cb")).Encode()).OK(200).Has(`value="allow"`)
 	if csp := six.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' http:;") {
 		t.Errorf("the answer can't reach [::1]: %s", csp)
 	}
