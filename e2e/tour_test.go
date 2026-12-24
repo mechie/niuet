@@ -21,7 +21,7 @@ import (
 
 // strictTapTargets turns the tap-target report into failures: every
 // control is at least minTarget square, or has an invisible hit area
-// that is (app.css, "Tap targets").
+// that is.
 const strictTapTargets = true
 
 // minTarget is the smallest comfortable tap target, in CSS pixels.
@@ -292,8 +292,7 @@ var tourScript = `(root => {
 	const name = el => (el.getAttribute("aria-label") || el.textContent || el.name || el.getAttribute("href") || "").trim().replace(/\s+/g, " ").slice(0, 40);
 	// What a tap can land on: the element, or its ::after or ::before
 	// when that is positioned over a larger area (a row's stretched title
-	// link, or the invisible 44px pad around a short link; see app.css
-	// "Tap targets").
+	// link, or an invisible pad around a short one).
 	const hitArea = el => {
 		let r = el.getBoundingClientRect();
 		r = { width: r.width, height: r.height };

@@ -31,7 +31,7 @@ if [ ! -x "$bin" ]; then
 		rm shell.zip
 		exit 1
 	fi
-	rm -rf shell-* unzipped
+	rm -rf unzipped "shell-$version"
 	if command -v unzip >/dev/null; then
 		unzip -q shell.zip -d unzipped
 	else
@@ -93,5 +93,9 @@ EOF
 fi
 chmod +x chrome.new
 mv chrome.new chrome
+# Another checkout may still be testing in the version it asked for: others
+# go a day after that.
+touch "shell-$version"
+find . -maxdepth 1 -name 'shell-*' ! -name "shell-$version" -mmin +1440 -exec rm -rf {} +
 "$dir/chrome" --version
 echo "ready: $dir/chrome (the e2e tests find it there; or set NIUET_E2E_CHROME)"
