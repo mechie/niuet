@@ -21,6 +21,8 @@ func TestPageErrors(t *testing.T) {
 		Rows []row
 		By   map[string]row
 		One  *row
+		Next chan row
+		Big  int64
 	}
 	has := func(id string) bool {
 		return slices.Contains([]string{"yes", "eggs.one", "eggs.other", "ducks.other"}, id)
@@ -36,6 +38,12 @@ func TestPageErrors(t *testing.T) {
 		`{{with .Data.One}}{{else}}{{.Nope}}{{end}}`:                         "Nope",
 		`{{if .Data.One}}{{else}}{{.Nope}}{{end}}`:                           "Nope",
 		`{{(index .Data.Rows 0).Nope}}`:                                      "Nope",
+		`{{(0 | index .Data.Rows).Name}}`:                                    "",
+		`{{(0 | index .Data.Rows).Nope}}`:                                    "Nope",
+		`{{(.Data.Rows | index).Name}}`:                                      "no field Name in []",
+		`{{range .Data.Next}}{{.Name}}{{end}}`:                               "",
+		`{{range .Data.Next}}{{.Nope}}{{end}}`:                               "Nope",
+		`{{range .Data.Big}}{{.Nope}}{{end}}`:                                "Nope",
 		`{{(first .Data.Rows).Nope}}`:                                        "Nope",
 		`{{$x := .Data.One}}{{$x.Nope}}`:                                     "Nope",
 		`{{define "part"}}{{.Nope}}{{end}}{{template "part" .Data.One}}`:     "Nope",

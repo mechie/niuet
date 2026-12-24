@@ -138,8 +138,12 @@ func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope, declare bool) reflect.
 		return nil
 	}
 	var t reflect.Type
-	for _, cmd := range p.Cmds {
-		t = c.command(cmd, s)
+	for i, cmd := range p.Cmds {
+		if i == 0 {
+			t = c.command(cmd, s)
+		} else {
+			t = c.command(cmd, s, t)
+		}
 	}
 	if declare {
 		for _, v := range p.Decl {
@@ -149,11 +153,14 @@ func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope, declare bool) reflect.
 	return t
 }
 
-func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope) reflect.Type {
+// command returns the type a command gives. After a | the last argument is
+// what came before.
+func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope, last ...reflect.Type) reflect.Type {
 	var args []reflect.Type
 	for _, a := range cmd.Args[1:] {
 		args = append(args, c.arg(a, s))
 	}
+	args = append(args, last...)
 	id, ok := cmd.Args[0].(*parse.IdentifierNode)
 	if !ok {
 		return c.arg(cmd.Args[0], s)
@@ -298,7 +305,10 @@ func rangeTypes(t reflect.Type) (key, elem reflect.Type) {
 		return reflect.TypeFor[int](), known(t.Elem())
 	case reflect.Map:
 		return known(t.Key()), known(t.Elem())
-	case reflect.Int:
+	case reflect.Chan:
+		return nil, known(t.Elem())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return t, t
 	}
 	return nil, nil

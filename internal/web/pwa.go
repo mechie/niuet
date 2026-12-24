@@ -54,7 +54,7 @@ const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `
   "/static/favicon.svg", "/static/art/asleep.svg", "/offline"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

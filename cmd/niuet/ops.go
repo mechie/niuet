@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -148,13 +149,17 @@ func healthcheck(ctx context.Context, cfg config) error {
 		}}
 		host = "niuet"
 	} else {
-		addr, port, _ := net.SplitHostPort(cfg.Addr)
+		addr, service, _ := net.SplitHostPort(cfg.Addr)
+		port, err := net.DefaultResolver.LookupPort(ctx, "tcp", service) // "http", say, which a URL can't have
+		if err != nil {
+			return err
+		}
 		if ip := net.ParseIP(addr); addr != "" && (ip == nil || !ip.IsUnspecified()) { // else every address
 			host = addr
 		} else if ip != nil && ip.To4() == nil {
 			host = "::1"
 		}
-		host = net.JoinHostPort(host, port)
+		host = net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/healthz", nil)
 	if err != nil {

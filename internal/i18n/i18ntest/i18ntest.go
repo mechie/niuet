@@ -5,6 +5,7 @@ package i18ntest
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,17 +54,18 @@ func Problems(c i18n.Catalog) []string {
 				problem("%s: %s isn't in the English catalog", lang, id)
 				continue
 			}
-			args, wants := sampleArgs(ref)
+			needs, args := verbs(ref)
 			if len(args) == 0 {
 				continue // printed as is, not as a format
 			}
-			got := fmt.Sprintf(msg, args...)
-			if strings.Contains(got, "%!") {
+			if got := fmt.Sprintf(msg, args...); strings.Contains(got, "%!") {
 				problem("%s: %s: bad format: %q", lang, id, got)
+				continue
 			}
-			for _, w := range wants {
-				if !strings.Contains(got, w) {
-					problem("%s: %s doesn't use argument %s: %q", lang, id, w, got)
+			uses, _ := verbs(msg)
+			for _, n := range needs {
+				if !slices.Contains(uses, n) {
+					problem("%s: %s doesn't print argument %d with %%%s: %q", lang, id, n.arg, n.verb, msg)
 				}
 			}
 		}
@@ -71,40 +73,41 @@ func Problems(c i18n.Catalog) []string {
 	return out
 }
 
-// verb is a flag, a width and a precision, an argument's number, and what
-// it's printed as.
-var verb = regexp.MustCompile(`%([-+# 0]*\d*(?:\.\d*)?)(?:\[(\d+)\])?([a-zA-Z%])`)
+// verb is a flag, a width and a precision, which each language can have
+// its own of, an argument's number, and what it's printed as.
+var verb = regexp.MustCompile(`%[-+# 0]*\d*(?:\.\d*)?(?:\[(\d+)\])?([a-zA-Z%])`)
 
-// sampleArgs builds distinct arguments for the English format ref, and
-// the text each should produce.
-func sampleArgs(ref string) (args []any, wants []string) {
-	next := 0
-	for _, m := range verb.FindAllStringSubmatch(ref, -1) {
-		if m[3] == "%" {
+// A use is an argument printed with a verb.
+type use struct {
+	arg  int // from 1
+	verb string
+}
+
+// verbs is what a format prints, and arguments to try it with.
+func verbs(format string) (uses []use, args []any) {
+	next := 1
+	for _, m := range verb.FindAllStringSubmatch(format, -1) {
+		if m[2] == "%" {
 			continue
 		}
-		i := next
-		if m[2] != "" {
-			i, _ = strconv.Atoi(m[2])
-			i--
+		if m[1] != "" {
+			next, _ = strconv.Atoi(m[1])
 		}
-		next = i + 1
-		for len(args) <= i {
+		uses = append(uses, use{next, m[2]})
+		for len(args) < next {
 			args = append(args, nil)
-			wants = append(wants, "")
 		}
-		switch m[3] {
+		switch m[2] {
 		case "d", "b", "o", "O", "x", "X", "c", "U":
-			args[i] = 9001 + i
+			args[next-1] = 1
 		case "e", "E", "f", "F", "g", "G":
-			args[i] = 9001.5 + float64(i)
+			args[next-1] = 1.5
 		case "t":
-			args[i] = true
+			args[next-1] = true
 		default:
-			args[i] = fmt.Sprintf("<arg%d>", i+1)
+			args[next-1] = "text"
 		}
-		// Without the padding, which each language can have its own of.
-		wants[i] = strings.TrimSpace(fmt.Sprintf("%"+m[1]+m[3], args[i]))
+		next++
 	}
-	return args, wants
+	return uses, args
 }

@@ -379,6 +379,19 @@ func TestHealthcheckHost(t *testing.T) {
 	}
 }
 
+// A port may be a service's name, as for listening.
+func TestHealthcheckPort(t *testing.T) {
+	testEnv(t)
+	t.Setenv("NIUET_ADDR", "127.0.0.1:http")
+	if _, _, errOut := runCmd(t, "healthcheck"); strings.Contains(errOut, "invalid port") {
+		t.Error(errOut)
+	}
+	t.Setenv("NIUET_ADDR", "127.0.0.1:nosuch")
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 1 || !strings.Contains(errOut, "nosuch") {
+		t.Errorf("a port with no such name: %d %s", code, errOut)
+	}
+}
+
 // A port other machines can reach is a login for anyone: refused unless
 // asked for.
 func TestLoadConfigExposedAddr(t *testing.T) {
