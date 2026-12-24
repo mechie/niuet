@@ -40,9 +40,9 @@ func migrateWithSnapshot(ctx context.Context, cfg config, d *sql.DB, log *slog.L
 	for _, m := range applied {
 		log.Info("migration applied", "name", m.Name)
 	}
-	if err != nil && len(applied) == 0 && before != "" {
+	if len(applied) == 0 && before != "" { // it failed, or another did it first
 		if rmErr := os.Remove(before); rmErr != nil {
-			log.Warn("snapshot of a failed migration", "err", rmErr)
+			log.Warn("snapshot of a migration that did nothing", "err", rmErr)
 		}
 	}
 	return applied, err

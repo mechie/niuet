@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/ncruces/go-sqlite3"
@@ -70,16 +71,32 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 	return aside, err
 }
 
-// moveIn puts the copy at tmp in the database's place, which it moves aside.
+// moveIn puts the copy at tmp in the database's place, which it moves aside,
+// or back if the copy can't take its place.
 // Making the copy took a while: the app may have started since.
-func moveIn(ctx context.Context, tmp, dbPath string, force bool, now time.Time) (string, error) {
+func moveIn(ctx context.Context, tmp, dbPath string, force bool, now time.Time) (aside string, err error) {
 	if !force {
 		if err := alone(ctx, dbPath); err != nil {
 			return "", err
 		}
 	}
 	dir := filepath.Dir(dbPath)
-	var aside string
+	var moved []string
+	defer func() {
+		if err == nil || aside == "" {
+			return
+		}
+		// The database goes last: without its -wal it would open as it was
+		// before what that holds.
+		for _, p := range slices.Backward(moved) {
+			if back := os.Rename(filepath.Join(aside, filepath.Base(p)), p); back != nil {
+				err = errors.Join(err, back)
+				return
+			}
+		}
+		os.Remove(aside)
+		aside = ""
+	}()
 	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
 		if _, err := os.Stat(p); err != nil {
 			continue
@@ -93,6 +110,7 @@ func moveIn(ctx context.Context, tmp, dbPath string, force bool, now time.Time) 
 		if err := os.Rename(p, filepath.Join(aside, filepath.Base(p))); err != nil {
 			return aside, fmt.Errorf("move %s aside: %w", p, err)
 		}
+		moved = append(moved, p)
 	}
 	if err := os.Rename(tmp, dbPath); err != nil {
 		return aside, err

@@ -267,6 +267,7 @@ func Keep(snaps []SnapshotFile, r Retention) map[string]bool {
 		}
 	}
 	bucket(r.Daily, day)
+	bucket(r.Monthly, func(t time.Time) string { return t.Format("2006-01") })
 	days := map[string]bool{}
 	for _, s := range snaps {
 		if keep[s.Path] {
@@ -278,6 +279,5 @@ func Keep(snaps []SnapshotFile, r Retention) map[string]bool {
 			keep[s.Path] = true
 		}
 	}
-	bucket(r.Monthly, func(t time.Time) string { return t.Format("2006-01") })
 	return keep
 }

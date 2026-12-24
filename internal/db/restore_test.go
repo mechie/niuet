@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -140,6 +141,29 @@ func TestRestoreAppStarted(t *testing.T) {
 	}
 	if aside, err := moveIn(t.Context(), tmp, path, false, time.Now()); aside != "" || !errors.Is(err, ErrInUse) {
 		t.Errorf("moved over an open database: %q, %v", aside, err)
+	}
+}
+
+// What can't take the database's place leaves it there, with what its -wal
+// holds.
+func TestRestoreMovesBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "niuet.db")
+	for _, ext := range []string{"", "-wal"} {
+		if err := os.WriteFile(path+ext, []byte("theirs"+ext), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aside, err := moveIn(t.Context(), path+".restore.tmp", path, true, time.Now())
+	if aside != "" || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("put a copy that isn't there in place: %q, %v", aside, err)
+	}
+	for _, ext := range []string{"", "-wal"} {
+		if got, err := os.ReadFile(path + ext); string(got) != "theirs"+ext {
+			t.Errorf("%s is %q, %v", path+ext, got, err)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Dir(path)); len(left) != 2 {
+		t.Errorf("left %v", left)
 	}
 }
 

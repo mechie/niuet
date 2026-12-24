@@ -161,6 +161,20 @@ func TestKeep(t *testing.T) {
 	}
 }
 
+// One from before an update stays with its day's also when that's its month's.
+func TestKeepMonthsUpdate(t *testing.T) {
+	at := func(month time.Month, hour int) time.Time { return time.Date(2026, month, 30, hour, 0, 0, 0, time.UTC) }
+	snaps := []SnapshotFile{
+		{Path: "now", Taken: at(10, 3)},
+		{Path: "month's", Taken: at(9, 3)},
+		{Path: "update", Taken: at(9, 1), BeforeUpdate: true},
+		{Path: "same day", Taken: at(9, 0)},
+	}
+	if got := Keep(snaps, Retention{Daily: 1, Monthly: 2}); len(got) != 3 || !got["update"] || got["same day"] {
+		t.Errorf("kept %v", got)
+	}
+}
+
 // The one to go back to outlives that night's, for as long as its day.
 func TestSnapshotBeforeUpdate(t *testing.T) {
 	d, _ := migrated(t)
