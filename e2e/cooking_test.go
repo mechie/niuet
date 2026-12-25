@@ -298,6 +298,7 @@ func TestCookingMode(t *testing.T) {
 	s.tapToLoad(`#start .primary`)
 	s.tap(`[data-key=next]`)
 	s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
+	s.wantText(`body > [aria-live].unseen`, "Step 2 of 4")
 	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2" {
 		t.Errorf("the second step is at %s", got)
 	}

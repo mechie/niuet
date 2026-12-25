@@ -14,8 +14,12 @@ var (
 	saidRE = regexp.MustCompile(`(?i)\b(?:(three quarters of an hour|tres quarts d['’]hora|tres cuartos de hora)|(quarter of an hour|quart d['’]hora|cuarto de hora)|` +
 		`(half an hour|mitja hora|media hora)|(an? hour|una hora)|(half a min[u]te|mig min[u]t|medio min[u]to)|(?:a|un) min[u]t[eo]?)\b`)
 	betweenRE = regexp.MustCompile(`(?i)\b(?:between|entre) ` + number + ` (?:and|i|y) $`)
-	halfRE    = regexp.MustCompile(`^(?i: and a half| i mitja| i mig| y medi[ao])\b`)
-	joinRE    = regexp.MustCompile(`^(?i: | and | i | y |, )?$`)
+	halfRE    = regexp.MustCompile(`^(?i:( and a half| i mitja| i mig| y medi[ao])|( and a quarter| i quart| y cuarto)|(?: and three quarters| i tres quarts| y tres cuartos))\b`)
+	// bareRE is a time whose last number leaves out what it's of, "1 h 30"
+	// and "2 min 30", where nothing else follows that it could be a number
+	// of.
+	bareRE = regexp.MustCompile(`(?i)(\d ?(?:(hours?|hrs?|h|hor(?:a|es|as))|min(?:s|ut[eo]?s?)?)\.? [0-5]\d)($|[.,;:)](?:\D|$)| (?:to|or|a|o|at|in|on|and|i|y|en|with|until|then) | ?[-–—] ?\d+ ?(?:h|min))`)
+	joinRE = regexp.MustCompile(`^(?i: | and (?:an? )?| (?:i|y) (?:un )?|, )?$`)
 	// What's between the ends of a range that both have a unit.
 	toRE = regexp.MustCompile(`(?i)^(?: ?[-–—] ?| (?:to|or|a|o) )$`)
 	// Or, after "between".
@@ -30,6 +34,13 @@ const longest = 4 * 3600
 // shorter end of a range, when to look first. Those over a few hours are
 // left out.
 func Times(text string) []int {
+	text = bareRE.ReplaceAllStringFunc(text, func(s string) string {
+		m := bareRE.FindStringSubmatch(s)
+		if m[2] != "" {
+			return m[1] + " min" + m[3]
+		}
+		return m[1] + " s" + m[3]
+	})
 	type found struct {
 		at, end, seconds, unit int
 		ranged                 bool // of two numbers: what follows is the longer one's
@@ -37,12 +48,19 @@ func Times(text string) []int {
 	var all []found
 	saids := saidRE.FindAllStringSubmatchIndex(text, -1)
 	add := func(f found) {
-		m := halfRE.FindStringIndex(text[f.end:])
+		m := halfRE.FindStringSubmatchIndex(text[f.end:])
 		if m != nil && slices.ContainsFunc(saids, func(s []int) bool { return s[0] > f.end && s[0] < f.end+m[1] }) {
 			m = nil // "1 minute and half a minute": a time of its own
 		}
 		if m != nil && f.unit > 1 {
-			f.seconds += f.unit / 2
+			switch {
+			case m[2] >= 0:
+				f.seconds += f.unit / 2
+			case m[4] >= 0:
+				f.seconds += f.unit / 4
+			default:
+				f.seconds += f.unit * 3 / 4
+			}
 			f.end += m[1]
 		}
 		all = append(all, f)
