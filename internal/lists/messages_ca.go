@@ -50,6 +50,7 @@ var ca = map[string]string{
 	"lists.no_signal":   "No hi ha cobertura. El que marquis o afegeixis s'enviarà quan torni.",
 	"lists.not_added":   "No s'ha pogut afegir. Potser han arxivat o esborrat la llista.",
 	"lists.dont_add":    "No ho afegeixis",
+	"lists.waiting":     "Encara no s'ha enviat",
 	"lists.not_kept":    "Aquest mòbil no desa el que marques ni el que afegeixes: deixa això obert fins que hi hagi cobertura.",
 	"lists.is_archived": "Aquesta llista està arxivada.",
 }

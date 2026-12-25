@@ -37,7 +37,7 @@
   <label class="search">{{icon "plus"}}<span class="unseen">{{t "lists.add_to" $d.List.Name}}</span>
     <input name="text" placeholder="{{t "lists.add_to" $d.List.Name}}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" data-key="add" required></label>
   <button class="unseen">{{t "lists.add"}}</button>
-  <template><li><span class="wait"></span><span data-text></span><button type="button" class="icon-button" aria-label="{{t "lists.dont_add"}}">{{icon "close"}}</button></li></template>
+  <template><li><span class="wait" role="img" aria-label="{{t "lists.waiting"}}"></span><span data-text></span><button type="button" class="icon-button" aria-label="{{t "lists.dont_add"}}">{{icon "close"}}</button></li></template>
 </form>{{end}}</div>
 {{end}}
 {{end}}
