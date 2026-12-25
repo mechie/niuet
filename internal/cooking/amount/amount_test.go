@@ -29,6 +29,17 @@ func TestMessages(t *testing.T) {
 	if got, want := len(Messages["en"]), 2*len(Units()); got != want {
 		t.Errorf("%d messages, want %d", got, want)
 	}
+	// What it shows it can read.
+	for _, lang := range i18n.Locales() {
+		p := printer(t, lang)
+		for _, u := range Units() {
+			for _, n := range []float64{1, 2} {
+				if text := (Amount{Low: n, Unit: u}).Show(p); Parse(text).Unit != u || Parse(text).Low != n {
+					t.Errorf("%s in %s is %+v, want %s", text, lang, Parse(text), u)
+				}
+			}
+		}
+	}
 	// Every name finds its own unit: none is in two.
 	for code, u := range units {
 		for _, n := range u.names {
@@ -131,6 +142,19 @@ func TestCut(t *testing.T) {
 		"un quart de litre de llet":      {"", "", "un quart de litre de llet"},
 		"2 quarts of milk":               {"2 quarts", "quart", "milk"},
 		"2 cups, packed, of spinach":     {"2 cups", "cup", ", packed, of spinach"},
+		"1 lb 4 oz beef":                 {"", "", "1 lb 4 oz beef"},
+		"1 kg 200 g de patates":          {"", "", "1 kg 200 g de patates"},
+		"10 g / 2 tsp salt":              {"", "", "10 g / 2 tsp salt"},
+		"1 tassa i mitja de farina":      {"", "", "1 tassa i mitja de farina"},
+		"1 kg i mig de farina":           {"", "", "1 kg i mig de farina"},
+		"1 taza y media de harina":       {"", "", "1 taza y media de harina"},
+		"1 cup oz-shaped things":         {"1 cup", "cup", "oz-shaped things"},
+		"1 can 400 g tomatoes":           {"1 can", "can", "400 g tomatoes"},
+		"2 cups (480 ml) milk":           {"2 cups", "cup", "(480 ml) milk"},
+		"1 l 2% milk":                    {"1 l", "l", "2% milk"},
+		"2 unces líquides de llet":       {"2 unces líquides", "fl_oz", "llet"},
+		"1 quart de galó de llet":        {"1 quart de galó", "quart", "llet"},
+		"2 galons d'aigua":               {"2 galons", "gallon", "aigua"},
 		"1 cup plus-size olives":         {"1 cup", "cup", "plus-size olives"},
 	} {
 		a, rest := Cut(line)
@@ -331,6 +355,13 @@ func TestTemperatures(t *testing.T) {
 		"63 °C":                              "[63 °C|145 °F]",
 		"350–355 °F":                         "[350–355 °F|180 °C]",
 		"30 C":                               "30 C",
+		"Bake at 180 to 200 °C":              "Bake at [180 to 200 °C|350–400 °F]",
+		"Forn de 180 a 200 °C":               "Forn de [180 a 200 °C|350–400 °F]",
+		"between 350 and 375 °F":             "between [350 and 375 °F|180–190 °C]",
+		"Entre 180 i 200 °C":                 "Entre [180 i 200 °C|350–400 °F]",
+		"for 40, between 1 and 200 °C":       "for 40, between 1 and [200 °C|400 °F]",
+		"Set 2 of 4 and 200 °C":              "Set 2 of 4 and [200 °C|400 °F]",
+		"Steps 1 to 180 °C, or 20 to 180 °C": "Steps 1 to [180 °C|350 °F], or 20 to [180 °C|350 °F]",
 		"At 180 °C (350 °F), covered":        "At 180 °C (350 °F), covered",
 		"180°C/350°F, then 200 °C":           "180°C/350°F, then [200 °C|400 °F]",
 		"180 °C (165 °F inside)":             "[180 °C|350 °F] ([165 °F|74 °C] inside)",

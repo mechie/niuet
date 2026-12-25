@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -18,7 +19,10 @@ type Part struct {
 // temperature is a number or a range in °C or °F, with all the digits,
 // points and signs of each, so that one that isn't a temperature isn't
 // read in part. The degree sign can be missing after three digits: "350F".
-var temperature = regexp.MustCompile(`([-−–]?[\d.,]*\d)(?: ?[-–] ?([-−]?[\d.,]*\d))?(?: ?(?:°|º|degrees|graus) ?([CF])| ?([CF]))\b`)
+var temperature = regexp.MustCompile(`([-−–]?[\d.,]*\d)(?:( ?[-–] ?| (?:to|a|and|i|y) )([-−]?[\d.,]*\d))?(?: ?(?:°|º|degrees|graus) ?([CF])| ?([CF]))\b`)
+
+// ranged is what makes "180 and 200 °C" a range.
+var ranged = regexp.MustCompile(`(?i)\b(?:between|entre) $`)
 
 // degree is a temperature's number: its sign, whole part and decimals.
 var degree = regexp.MustCompile(`^([-−–]?)(\d{2,3})(?:[.,](\d{1,2}))?$`)
@@ -44,26 +48,29 @@ func Temperatures(text string) []Part {
 			}
 			return text[m[2*i]:m[2*i+1]]
 		}
-		start := m[0]
+		start, first, second := m[0], group(1), group(3)
+		if joined := strings.TrimSpace(group(2)); joined != "" && !strings.ContainsAny(joined, "-–") && !wordRange(text[:start], first, joined, second) {
+			start, first, second = m[6], second, "" // "step 2 to 180 °C"
+		}
 		before, _ := utf8.DecodeLastRuneInString(text[:start])
 		word := unicode.IsLetter(before) || unicode.IsDigit(before) || before == '_'
-		low := degree.FindStringSubmatch(group(1))
+		low := degree.FindStringSubmatch(first)
 		if low != nil && low[1] != "" && word {
 			// A dash after a word, "oven-180 °C", is no minus.
 			start += len(low[1])
 			low[1], word = "", false
 		}
-		scale := group(3)
+		scale := group(4)
 		short := scale == ""
 		if short {
-			scale = group(4)
+			scale = group(5)
 		}
 		if low == nil || word || short && len(low[2]) < 3 {
 			continue
 		}
 		other := degrees(low, scale)
-		if group(2) != "" {
-			high := degree.FindStringSubmatch(group(2))
+		if second != "" {
+			high := degree.FindStringSubmatch(second)
 			if high == nil {
 				continue
 			}
@@ -88,6 +95,16 @@ func Temperatures(text string) []Part {
 	}
 	plain(len(text))
 	return out
+}
+
+// wordRange reports whether two numbers joined by a word are a range: "180 to
+// 200", or "between 180 and 200", but not "for 20 to 180 °C".
+func wordRange(before, low, joined, high string) bool {
+	l, h := degree.FindStringSubmatch(low), degree.FindStringSubmatch(high)
+	if l == nil || h == nil || min(parsed(l), parsed(h)) < max(parsed(l), parsed(h))/2 {
+		return false
+	}
+	return joined == "to" || joined == "a" || ranged.MatchString(before)
 }
 
 // parsed is a match of degree as a number.

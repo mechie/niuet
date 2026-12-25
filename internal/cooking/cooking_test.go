@@ -305,6 +305,30 @@ func TestTagSpelling(t *testing.T) {
 	if saved, err := s.Edit(t.Context(), alex, id, 0, "", func(d *Details, _ *Content) { d.Tags[0].Name = "CATALAN" }); err != nil || saved.Action != 0 {
 		t.Errorf("another spelling of a tag it has: %+v, %v", saved, err)
 	}
+	// An accent, or an accented capital, is no other tag.
+	add(t, s, Details{Title: "Hummus", Tags: []Tag{{"cuisine", "Àrab"}, {"other", "arab"}}}, Content{})
+	last := add(t, s, Details{Title: "Falafel", Tags: []Tag{{"other", "àrab"}}}, Content{})
+	for _, r := range []int64{last - 1, last} {
+		if got := recipe(t, s, r, 0).Tags; !slices.Equal(got, []Tag{{"cuisine", "Àrab"}}) {
+			t.Errorf("%v", got)
+		}
+	}
+	// Giving a tag it has another kind gives it to every recipe's.
+	saved, err := s.Edit(t.Context(), alex, last, 0, "", func(d *Details, _ *Content) { d.Tags[0].Kind = "meal" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []int64{last - 1, last} {
+		if got := recipe(t, s, r, 0).Tags; !slices.Equal(got, []Tag{{"meal", "Àrab"}}) {
+			t.Errorf("%v", got)
+		}
+	}
+	if _, err := s.House.Undo(t.Context(), alex, saved.Action); err != nil {
+		t.Fatal(err)
+	}
+	if got := recipe(t, s, last-1, 0).Tags; !slices.Equal(got, []Tag{{"cuisine", "Àrab"}}) {
+		t.Errorf("undone: %v", got)
+	}
 }
 
 func TestVersions(t *testing.T) {
