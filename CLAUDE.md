@@ -50,7 +50,11 @@ data; leave out anything in doubt.
 - **gosec runs in `make lint`.** Fix a finding, or mark a false positive
   with `// #nosec G### -- why` on its line (the rule and reason are
   required).
-- **Checks before a PR**: `make check`, as CI runs.
+- **Checks before a PR**: `make check`, plus `make e2e` for UI changes, as
+  CI runs. Review a UI change in `make qa`'s screenshots.
+- **Keep the demo house complete.** A feature, or a state a page can show,
+  adds invented data showing it to `internal/demo` and a line to
+  `features` in its test.
 - **Mutation-test Go changes.** Once a change to Go code passes its
   tests, run Gremlins on the diff and kill what lives (the `gremlins`
   skill, `.claude/skills/gremlins/SKILL.md`).
@@ -68,5 +72,7 @@ data; leave out anything in doubt.
 - CodeRabbit reviews a repository's PRs once an hour at most, and skips
   those not based on `main`: ask for its review with a comment,
   `@coderabbitai review`. After pushing fixes, reply in each of its
-  threads with what changed and the commit.
+  threads with what changed and the commit. A pull request merges once a
+  review comes back clean; every open one gets a first review before any
+  gets a second, from the bottom of the stack up.
 - Codecov's report is there to spot what no test runs, not a target.

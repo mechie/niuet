@@ -1,0 +1,66 @@
+// Package demo fills a house with invented sample data, for trying the
+// app locally (make demo), for the browser tests' tour of every page (make
+// qa), and for design work on any page. Every person, recipe and note is
+// made up.
+//
+// It is meant to exercise every feature: a change that adds one, or
+// something a page shows, adds data showing it here, and a line to
+// demo_test.go.
+package demo
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/mechie/niuet/internal/house"
+)
+
+// Partner is the login of the household's other person.
+const Partner = "sam@example.com"
+
+// Seed fills h, which must be empty, with a household of two: login, and
+// Partner. Dates are relative to now, so the data looks recent whenever it
+// runs: the same now gives the same house.
+func Seed(ctx context.Context, h *house.House, login string, now time.Time) error {
+	login = strings.TrimSpace(login) // as the app reads who's asking
+	if login == "" {
+		return errors.New("a login is needed, to be let in with")
+	}
+	if strings.EqualFold(login, Partner) {
+		return errors.New(Partner + " is the other person in the demo house; use another login")
+	}
+	if users, err := h.Users(ctx); err != nil {
+		return err
+	} else if len(users) > 0 {
+		return errors.New("the house already has people in it; seed an empty database")
+	}
+	sd := &seeder{ctx: ctx, h: h, now: now}
+	sd.run(login)
+	return sd.err
+}
+
+// seeder keeps the first error and skips every call after it, so run
+// reads as a list of what gets added.
+type seeder struct {
+	ctx       context.Context
+	h         *house.House
+	now       time.Time
+	err       error
+	alex, sam house.User
+}
+
+func (sd *seeder) run(login string) {
+	sd.alex = sd.person(login, "Alex")
+	sd.sam = sd.person(Partner, "Sam")
+}
+
+func (sd *seeder) person(login, name string) house.User {
+	if sd.err != nil {
+		return house.User{}
+	}
+	u, err := sd.h.EnsureUser(sd.ctx, login, name)
+	sd.err = err
+	return u
+}

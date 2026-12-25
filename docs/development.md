@@ -6,9 +6,17 @@ tools (staticcheck, gosec, golangci-lint, govulncheck, actionlint,
 gotestsum, gremlins, gitleaks) are pinned in `tools/` and built by
 `go tool` on first use, so there is nothing else to install.
 
+The browser tests (`make e2e`, `make qa`, `make cover`) run on Linux on
+x86-64. The first run downloads Chrome (`e2e/getchrome.sh`), which takes
+`curl` and either `unzip` or `python3`, and on Debian and Ubuntu any
+library Chrome needs that the system lacks.
+
 ```
 make check   # no tracked file over 1 MB, gofmt, go mod tidy, vet, staticcheck, gosec, golangci-lint, actionlint, tests with -race, govulncheck
-make cover   # coverage of the tests, into coverage/; CI sends it to Codecov
+make e2e     # the browser tests (e2e/, a module of its own), in a pinned Chrome it downloads
+make qa      # screenshots of every page in each setup, and what's wrong with them, into qa-shots/
+make demo    # the app on an invented house, at http://127.0.0.1:8080
+make cover   # coverage of the unit and browser tests, into coverage/; CI sends it to Codecov
 make secrets # secrets in the git history, or in the commits after SINCE=<commit>
 make mutate  # mutation testing: the changes to each MUTATE package's code its tests don't notice
 ```
@@ -22,7 +30,7 @@ the machine has without them.
 
 ## What CI checks
 
-On every pull request and push to `main`: `make check` and the image on
+On every pull request and push to `main`: `make check`, `make e2e`, and the image on
 amd64 and arm64, run as it's deployed (`ci.yml`, `deploy/smoke.sh`), and
 spelling (`typos.yml`; a line misspelt on purpose ends with
 `// typos:ignore-line`). On pull requests, secrets in their commits and
@@ -57,6 +65,8 @@ in `internal/db/audit.go` (a test checks).
 | `internal/i18n` | the message engine, dates and numbers; `i18ntest` checks a catalog |
 | `internal/fuzzy` | dates that may be only a year or a month |
 | `internal/backup` | the nightly snapshot |
+| `internal/demo`, `cmd/niuet-demo` | the invented house `make demo` and the browser tests run on |
+| `e2e` | drives the app in Chrome: flows, and a tour of every page that checks its layout and accessibility |
 | `internal/health` | what `/healthz` checks beyond the database: backups' age, free disk |
 
 ## Pages
@@ -68,13 +78,13 @@ layout's other blocks (`_layout.html`), and has its data's type in
 `Fail` (which knows the house's errors), `FormError` and `Toast`. They
 redirect with `web.Redirect`.
 
-To look at it, run it and send the header Tailscale Serve would:
-
-```
-NIUET_DATA_DIR=/tmp/niuet NIUET_BACKUP_DIR=/tmp/niuet/backups \
-  NIUET_ALLOWED_LOGINS=alex@example.com go run ./cmd/niuet serve
-curl -H 'Tailscale-User-Login: alex@example.com' http://127.0.0.1:8080/settings
-```
+To look at it, run `make demo`, or `make qa` and read the screenshots.
+The tour finds pages by following links on the demo house, and fails on a
+route no link leads to: a feature adds data that shows it to
+`internal/demo`, and a line to `features` in its test. Where the browser
+tests need a handle that no `href`, `name` or `value` gives, the template
+has a `data-hook`. In a container without user namespaces, set
+`NIUET_E2E_NO_SANDBOX=1`.
 
 The app's icons (`internal/web/static/icon-*.png`) are renders of the
 design system's SVGs.
