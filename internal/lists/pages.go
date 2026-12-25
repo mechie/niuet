@@ -54,7 +54,6 @@ const home = "/lists"
 type pages struct {
 	*web.App
 	*Store
-	sent web.SentForms
 }
 
 func routes(a *web.App, mux web.Router) {
@@ -246,17 +245,9 @@ func (s *pages) act(do func(*Store, context.Context, house.By, int64) (int64, er
 // add puts something on a list. That it's there is all there is to say.
 func (s *pages) add(w http.ResponseWriter, r *http.Request) {
 	id, _ := ids(r)
-	// One sent again because its answer was lost may have been ticked off
-	// and cleared by now, or corrected.
-	sent := s.sent.Of(r)
-	sent.Lock()
-	defer sent.Unlock()
-	if !sent.Saved {
-		if _, err := s.LateAdd(r.Context(), s.By(r), id, r.PostForm.Get("text"), ago(r)); err != nil {
-			s.open(w, r, id, err)
-			return
-		}
-		sent.Saved = true
+	if _, err := s.LateAdd(r.Context(), s.By(r), id, r.PostForm.Get("key"), r.PostForm.Get("text"), ago(r)); err != nil {
+		s.open(w, r, id, err)
+		return
 	}
 	web.SeeOther(w, r, listURL(id)+"#add")
 }

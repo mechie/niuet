@@ -317,13 +317,35 @@ test("with no room left a refusal is kept by the page, and sent no more", async 
 test("one that's dropped while it's being sent isn't brought back", async () => {
   const slow = later();
   const p = phone({ answer: () => slow });
-  p.w.trying = () => { p.sending = p.w.sending; };
+  p.w.trying = () => { p.open = p.w.open(p.w.all()[0].key); };
   p.w.add("/items", { text: "Milk" }, "That list is gone", "/l/1");
-  const [e] = p.w.all(), sent = p.w.send();
-  equal(p.sending, e.key, "being sent");
+  const [e] = p.w.all();
+  equal(p.w.open(e.key), true, "before");
+  const sent = p.w.send();
+  equal(p.open, false, "being sent");
   p.w.drop(e);
   slow.done(new Response("", { status: 404 }));
-  equal([await sent, p.w.refused(), p.storage.length, p.w.sending], [true, [], 0, null], "after");
+  equal([await sent, p.w.refused(), p.storage.length, p.w.open(e.key)], [true, [], 0, false], "after");
+});
+
+test("one on its way can't be taken back from another page", async () => {
+  for (const [end, sent] of [[() => Promise.reject(new TypeError("no signal")), false], [() => new Response("", { status: 502 }), false], [yes, true]]) {
+    const slow = later();
+    const a = phone({ answer: () => slow }), b = phone({ storage: a.storage });
+    a.w.add("/items", { text: "Milk" }, "lost", "/l/1");
+    const { key } = b.w.all()[0], sending = a.w.send();
+    equal([a.w.open(key), b.w.open(key)], [false, false], "on its way");
+    b.clock += 10000;
+    equal(b.w.open(key), true, "if the page that sent it was closed");
+    b.clock -= 10000;
+    slow.done(end());
+    equal([await sending, a.w.open(key), b.w.open(key)], [sent, !sent, !sent], "after");
+  }
+});
+
+test("names are the same but for accents, capitals and punctuation", async () => {
+  const { w } = phone();
+  equal(["Crème  fraîche!", " Oat-milk", "🍋 "].map(w.fold), ["creme fraiche", "oat milk", "🍋"], "folded");
 });
 
 test("one that's too long doesn't hold the rest up", async () => {
@@ -335,17 +357,18 @@ test("one that's too long doesn't hold the rest up", async () => {
   equal([p.asked.length, p.w.refused().length], [2, 1], "after");
 });
 
-test("what's added while a tick on the same page hangs is from after it", async () => {
+test("what's added while a tick of the same thing hangs is from after it", async () => {
   const slow = later();
   const p = phone({ answer: () => slow });
-  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1", "Eggs");
   const sent = p.w.send();
   p.clock += 5000;
-  p.w.add("/l/1/items", { text: "Eggs" }, "lost", "/l/1");
-  p.w.add("/l/2/items", { text: "Figs" }, "lost", "/l/2");
+  p.w.add("/l/1/items", { text: "eggs" }, "lost", "/l/1", "eggs");
+  p.w.add("/l/2/items", { text: "Eggs" }, "lost", "/l/2", "Eggs");
+  p.w.add("/l/1/items", { text: "Figs" }, "lost", "/l/1", "Figs");
   p.clock += 9100;
   slow.done(yes());
   p.answer = yes;
   equal(await sent, true, "sent");
-  equal(p.asked.slice(1), ["/l/1/items text=Eggs ago=4", "/l/2/items text=Figs ago=9"], "asked");
+  equal(p.asked.slice(1), ["/l/1/items text=eggs ago=4", "/l/2/items text=Eggs ago=9", "/l/1/items text=Figs ago=9"], "asked");
 });

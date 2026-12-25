@@ -230,24 +230,35 @@ func about(text, list string) string { return text + " (" + list + ")" }
 // AddItem puts something on a list. One that's there already isn't added
 // again: ticked, it's put back.
 func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.LateAdd(ctx, by, id, text, 0)
+	return s.LateAdd(ctx, by, id, "", text, 0)
 }
 
 // LateAdd is AddItem for one written that long ago, on a phone without
 // signal. If it was ticked since, it stays so, or stays off the list once
-// it's cleared: they have it.
-func (s *Store) LateAdd(ctx context.Context, by house.By, id int64, text string, ago time.Duration) (int64, error) {
-	return s.add(ctx, by, "item.add", id, text, max(ago, 0))
+// it's cleared: they have it. With a key, one that has arrived before does
+// nothing, whatever has become of it since: ticked off, corrected or gone.
+func (s *Store) LateAdd(ctx context.Context, by house.By, id int64, key, text string, ago time.Duration) (int64, error) {
+	return s.add(ctx, by, "item.add", id, key, text, max(ago, 0))
 }
 
 // PutItem is AddItem for what the house ran out of: Shopping goes by
 // where it went.
 func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.add(ctx, by, "item.put", id, text, 0)
+	return s.add(ctx, by, "item.put", id, "", text, 0)
 }
 
-func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string, ago time.Duration) (int64, error) {
+func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, key, text string, ago time.Duration) (int64, error) {
 	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
+		if key != "" {
+			res, err := a.ExecContext(ctx, `INSERT INTO lists_received (key) VALUES (?) ON CONFLICT DO NOTHING`, key)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
+				return err
+			}
+			a.Keep = true
+		}
 		l, err := list(ctx, a, id)
 		if err != nil {
 			return err

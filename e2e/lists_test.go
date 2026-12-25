@@ -170,6 +170,14 @@ func TestListsOffline(t *testing.T) {
 		s.open("/lists/1")
 		s.eventually("it's ticked still", s.shows(`#items [aria-label="Untick Carrots"]`))
 		s.eventually("it says the list may be old", s.shows(`[data-unsent]:not([hidden])`))
+		// One that was added and the page already has isn't shown twice.
+		step(s, "something sent as the app was closed", chromedp.Evaluate[bool](`localStorage.setItem("waiting:1:x", JSON.stringify(
+			{url: "/lists/1/items", body: {text: "Tomatoes"}, about: "tomatoes", page: "/lists/1", at: 1, done: true})), true`))
+		s.open("/lists/1")
+		s.eventually("it says so again", s.shows(`[data-unsent]:not([hidden])`))
+		if twice := step(s, "what waits", chromedp.Evaluate[bool](`[...document.querySelectorAll("[data-late]")].some(l => l.textContent.includes("Tomatoes"))`)); twice {
+			t.Error("what was added is there twice")
+		}
 	})
 	other.eventually("what was added is there", other.shows(`#open [aria-label="Tick Figs"]`))
 	if n := other.count(`#open [aria-label="Tick Oat milk"]`) + 2*other.count(`#open [aria-label="Tick Fgis"]`); n != 1 {

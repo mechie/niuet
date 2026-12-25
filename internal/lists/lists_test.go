@@ -187,7 +187,7 @@ func TestLateAdd(t *testing.T) {
 	id := s.with(t, "Market", "Milk")
 	late := func(want bool, text string, ago time.Duration) {
 		t.Helper()
-		if action, err := s.LateAdd(t.Context(), alex, id, text, ago); err != nil || (action != 0) != want {
+		if action, err := s.LateAdd(t.Context(), alex, id, "", text, ago); err != nil || (action != 0) != want {
 			t.Errorf("action %d, %v", action, err)
 		}
 	}
@@ -203,7 +203,7 @@ func TestLateAdd(t *testing.T) {
 	did(t)(s.Clear(t.Context(), sam, id))
 	late(false, "eggs", 3*time.Minute) // they had it by then
 	other := s.with(t, "Hardware")
-	if action, err := s.LateAdd(t.Context(), alex, other, "Eggs", 2*time.Minute); err != nil || action == 0 {
+	if action, err := s.LateAdd(t.Context(), alex, other, "", "Eggs", 2*time.Minute); err != nil || action == 0 {
 		t.Errorf("on another list: action %d, %v", action, err)
 	}
 	late(true, "Eggs", 0)
@@ -212,9 +212,32 @@ func TestLateAdd(t *testing.T) {
 
 	did(t)(s.Archive(t.Context(), sam, id))
 	var refused *house.ValidationError
-	if _, err := s.LateAdd(t.Context(), alex, id, "Bread", time.Minute); !errors.As(err, &refused) {
+	if _, err := s.LateAdd(t.Context(), alex, id, "", "Bread", time.Minute); !errors.As(err, &refused) {
 		t.Errorf("on an archived list: %v", err)
 	}
+}
+
+// One sent again because its answer was lost does nothing, whatever has
+// become of it since.
+func TestAddReceived(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market")
+	did(t)(s.LateAdd(t.Context(), alex, id, "k1", "Egs", 0))
+	did(t)(s.EditItem(t.Context(), sam, id, s.find(t, id, "Egs"), "Eggs", id))
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "k1", "Egs", time.Hour))
+	s.want(t, id, "Eggs Alex |")
+	// Nor when it had nothing to add the first time, or was refused.
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "k2", "eggs", time.Hour))
+	did(t)(s.Tick(t.Context(), sam, id, s.find(t, id, "Eggs"), true))
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "k2", "eggs", 0))
+	s.want(t, id, "| Eggs Alex")
+	did(t)(s.Archive(t.Context(), sam, id))
+	if _, err := s.LateAdd(t.Context(), alex, id, "k3", "Milk", 0); err == nil {
+		t.Error("added to an archived list")
+	}
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "k1", "Egs", 0))
+	did(t)(s.Unarchive(t.Context(), sam, id))
+	did(t)(s.LateAdd(t.Context(), alex, id, "k3", "Milk", 0))
 }
 
 // What waited is in the order it was done in, not the one it came in.
@@ -227,10 +250,10 @@ func TestLateTogether(t *testing.T) {
 	}
 	did(t)(s.LateTick(t.Context(), alex, id, milk, true, time.Hour))
 	s.want(t, id, "| Milk Alex")
-	if action, err := s.LateAdd(t.Context(), sam, id, "Milk", 90*time.Minute); err != nil || action != 0 {
+	if action, err := s.LateAdd(t.Context(), sam, id, "", "Milk", 90*time.Minute); err != nil || action != 0 {
 		t.Errorf("wanted before it was ticked: action %d, %v", action, err)
 	}
-	did(t)(s.LateAdd(t.Context(), sam, id, "Milk", 30*time.Minute))
+	did(t)(s.LateAdd(t.Context(), sam, id, "", "Milk", 30*time.Minute))
 	s.want(t, id, "Milk Sam |")
 }
 
@@ -246,7 +269,7 @@ func TestLateFromTwoPhones(t *testing.T) {
 	did(t)(s.LateTick(t.Context(), alex, id, eggs, true, 5*time.Hour))
 
 	// Needed again, then bought: the later one comes last.
-	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 4*time.Hour))
+	did(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 4*time.Hour))
 	s.want(t, id, "Eggs Alex |")
 	did(t)(s.LateTick(t.Context(), sam, id, eggs, true, 3*time.Hour))
 	s.want(t, id, "| Eggs Alex")
@@ -257,20 +280,20 @@ func TestLateFromTwoPhones(t *testing.T) {
 
 	// The later one comes first, on what's ticked already.
 	unchanged(t)(s.LateTick(t.Context(), sam, id, eggs, true, time.Hour))
-	if action, err := s.LateAdd(t.Context(), alex, id, "Eggs", 2*time.Hour); err != nil || action != 0 {
+	if action, err := s.LateAdd(t.Context(), alex, id, "", "Eggs", 2*time.Hour); err != nil || action != 0 {
 		t.Errorf("needed before it was bought: action %d, %v", action, err)
 	}
 	if action, err := s.LateTick(t.Context(), sam, id, eggs, true, 2*time.Hour); err != nil || action != 0 {
 		t.Errorf("ticked before it was: action %d, %v", action, err)
 	}
 	s.want(t, id, "| Eggs Alex")
-	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 30*time.Minute))
+	did(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 30*time.Minute))
 	s.want(t, id, "Eggs Alex |")
 
 	// So does one with signal, from a page that hadn't kept up.
 	did(t)(s.LateTick(t.Context(), alex, id, eggs, true, 20*time.Minute))
 	unchanged(t)(s.Tick(t.Context(), sam, id, eggs, true))
-	if action, err := s.LateAdd(t.Context(), alex, id, "Eggs", 10*time.Minute); err != nil || action != 0 {
+	if action, err := s.LateAdd(t.Context(), alex, id, "", "Eggs", 10*time.Minute); err != nil || action != 0 {
 		t.Errorf("needed before it was bought with signal: action %d, %v", action, err)
 	}
 	s.want(t, id, "| Eggs Alex")
@@ -298,10 +321,10 @@ func unchanged(t *testing.T) func(int64, error) {
 func TestLateWanted(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market")
-	added := did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 9*time.Hour))
+	added := did(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 9*time.Hour))
 	eggs := s.find(t, id, "Eggs")
-	unchanged(t)(s.LateAdd(t.Context(), alex, id, "eggs", 7*time.Hour))
-	unchanged(t)(s.LateAdd(t.Context(), alex, id, "eggs", 9*time.Hour)) // which doesn't make it any earlier
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "", "eggs", 7*time.Hour))
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "", "eggs", 9*time.Hour)) // which doesn't make it any earlier
 	unchanged(t)(s.LateTick(t.Context(), sam, id, eggs, true, 8*time.Hour))
 	unchanged(t)(s.LateTick(t.Context(), alex, id, eggs, false, 5*time.Hour))
 	unchanged(t)(s.LateTick(t.Context(), sam, id, eggs, true, 6*time.Hour))
@@ -310,7 +333,7 @@ func TestLateWanted(t *testing.T) {
 	// None of which is in the way of an undo.
 	s.undo(t, added)
 	s.want(t, id, "|")
-	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 5*time.Hour))
+	did(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 5*time.Hour))
 	eggs = s.find(t, id, "Eggs")
 
 	did(t)(s.LateTick(t.Context(), sam, id, eggs, true, 4*time.Hour))
@@ -318,7 +341,7 @@ func TestLateWanted(t *testing.T) {
 	if err != nil || action != 0 || len(done) != 1 || done[0].Kind != "" {
 		t.Errorf("ticked again by an assistant: %+v, action %d, %v", done, action, err)
 	}
-	unchanged(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 3*time.Hour))
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 3*time.Hour))
 	s.want(t, id, "| Eggs Alex")
 	var left int
 	if err := s.House.DB.QueryRow(`SELECT count(*) FROM actions a WHERE NOT EXISTS (SELECT 1 FROM change_log WHERE action_id = a.id)`).Scan(&left); err != nil || left != 0 {
@@ -327,7 +350,7 @@ func TestLateWanted(t *testing.T) {
 
 	// Nor once it's cleared.
 	cleared := did(t)(s.Clear(t.Context(), sam, id))
-	unchanged(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 3*time.Hour))
+	unchanged(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 3*time.Hour))
 	s.want(t, id, "|")
 	s.undo(t, cleared)
 
@@ -336,7 +359,7 @@ func TestLateWanted(t *testing.T) {
 	s.undo(t, clear)
 	did(t)(s.Tick(t.Context(), sam, id, eggs, false))
 	did(t)(s.RemoveItem(t.Context(), sam, id, eggs))
-	did(t)(s.LateAdd(t.Context(), alex, id, "Eggs", 3*time.Hour))
+	did(t)(s.LateAdd(t.Context(), alex, id, "", "Eggs", 3*time.Hour))
 }
 
 func TestAddItem(t *testing.T) {

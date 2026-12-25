@@ -15,8 +15,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   var last = 0, going = null;
   var w = {
     sent: 0, // goes up as they're sent, for telling an answer from before
-    sending: null, // the key of the one that's being sent
-    trying: function () {}, // called when that starts
+    trying: function () {}, // called when one starts being sent
   };
 
   // elsewhere is told of each change to what's stored that another page
@@ -83,31 +82,47 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   // than to change it: it goes instead of what waits for the same url, and
   // sending it twice does no harm. If one of those was being sent, it may
   // have arrived, whether or not an answer comes back, and this has to count
-  // as from after it, and after any other on the same page, which can be
-  // about the same thing: after is the latest that can have been. page is
-  // the address of a page that shows it: what was sent stays until that's
-  // seen again (behind). room is for what note adds, which other pages have to see
+  // as from after it, and after any other on the same page about the same
+  // thing: after is the latest that can have been. page is the address of a
+  // page that shows it: what was sent stays until that's seen again
+  // (behind). room is for what note adds, which other pages have to see
   // also when there's no room for more.
-  w.put = function (url, body, page) {
+  w.put = function (url, body, page, about) {
     var before = stored().filter(function (e) { return e.url === url; });
-    w.add(url, body, undefined, page);
+    leave(url, body, undefined, page, about, true);
     before.forEach(w.drop);
   };
 
   // add leaves something to be sent besides what waits for the same url.
   // lost is what to say if the app won't take it.
-  w.add = function (url, body, lost, page) {
+  w.add = function (url, body, lost, page, about) { leave(url, body, lost, page, about, false); };
+
+  function leave(url, body, lost, page, about, instead) {
+    about = about && w.fold(about);
     last = Math.max(last + 1, how.now());
     var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
     var after = w.all().reduce(function (t, e) {
-      return e.url === url || (page && e.page === page) ? Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0) : t;
+      return (instead && e.url === url) || (about && e.about === about && e.page === page) ? Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0) : t;
     }, 0);
-    var text = JSON.stringify({ url: url, body: body, page: page, at: last, lost: lost, after: after, room: "-".repeat(50) });
+    var text = JSON.stringify({ url: url, body: body, page: page, about: about, at: last, lost: lost, after: after, room: "-".repeat(50) });
     try {
       how.storage.setItem(key, text);
     } catch (e) { // full, or not allowed
       mine[key] = text;
     }
+  }
+
+  // fold is a name as the app tells two apart: but for accents, capitals
+  // and punctuation.
+  w.fold = function (s) {
+    var plain = s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    return (plain.match(/[\p{L}\p{N}]+/gu) || [plain.trim()]).join(" ");
+  };
+
+  // open is whether one still waits and isn't on its way, from this page or
+  // another. A page that was closed as it sent one doesn't hold it for long.
+  w.open = function (key) {
+    return w.all().some(function (e) { return e.key === key && !(e.leaving && how.now() - e.tried < PATIENCE); });
   };
 
   // drop forgets one.
@@ -140,7 +155,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     if (going) return going;
     if (!w.all().length) return Promise.resolve(true);
     going = alone(drain).catch(function () { return false; }).then(function (all) {
-      going = w.sending = null;
+      going = null;
       return all ? w.send() : false; // more may have come meanwhile
     });
     return going;
@@ -156,25 +171,32 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
 
   function drain() {
     var e = w.all()[0];
-    w.sending = e ? e.key : null;
     if (!e) return Promise.resolve(true);
     // How long ago, since this clock and the server's may not agree. No
     // more than it is: what's done here before it would count as since.
     var from = Math.max(e.at, e.after || 0);
     var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - from) / 1000)) }, e.body));
-    note(e, { tried: how.now() }); // for add
+    var tried = how.now(); // for add
+    var stays = function () { note(e, { tried: tried, leaving: false }); };
+    note(e, { tried: tried, leaving: true });
     w.trying();
     return how.fetch(e.url, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
     }).then(function (r) {
       // Refused, or on something that's gone, it won't do better later. An
       // answer that isn't the app's (a café's sign-in page) doesn't count.
-      if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 413, 422].indexOf(r.status) < 0) return false;
+      if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 413, 422].indexOf(r.status) < 0) {
+        stays();
+        return false;
+      }
       if (r.ok && e.page) note(e, { done: true });
       else if (!r.ok && e.lost) note(e, { refused: true });
       else w.drop(e);
       w.sent++;
       return drain();
+    }, function (err) {
+      stays();
+      throw err;
     });
   }
 

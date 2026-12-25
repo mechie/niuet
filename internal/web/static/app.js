@@ -505,8 +505,13 @@
     each(document.querySelectorAll("form[data-adds]"), function (f) {
       var list = document.getElementById(f.dataset.adds);
       if (!list) return;
-      // Those sent stay until the page is drawn with them.
-      var late = waiting.behind().concat(waiting.all()).filter(function (e) { return e.url === f.getAttribute("action"); });
+      // Those sent stay until the page is drawn with them, which one that
+      // was opened since may be already.
+      var has = Array.from(list.querySelectorAll("li:not([data-late])")).filter(function (l) {
+        return l.querySelector("button").value === "yes";
+      }).map(function (l) { return waiting.fold(l.querySelector("a").textContent); });
+      var late = waiting.behind().filter(function (e) { return has.indexOf(e.about) < 0; }).concat(waiting.all())
+        .filter(function (e) { return e.url === f.getAttribute("action"); });
       var is = Array.from(list.querySelectorAll("[data-late]"));
       if (late.map(function (e) { return e.key; }).join() !== is.map(function (l) { return l.dataset.late; }).join()) {
         is.forEach(function (l) { l.remove(); });
@@ -518,7 +523,7 @@
           not.setAttribute("aria-label", not.getAttribute("aria-label") + ": " + e.body.text);
           not.addEventListener("click", function () {
             var keys = not.matches(":focus-visible");
-            waiting.drop(e);
+            if (waiting.open(e.key)) waiting.drop(e);
             showWaiting();
             if (keys) f.querySelector("input[name=text]").focus();
           });
@@ -527,7 +532,7 @@
       }
       // What's on its way can't be taken back.
       each(list.querySelectorAll("[data-late]"), function (l) {
-        l.querySelector("button").hidden = !waiting.all().some(function (e) { return e.key === l.dataset.late && e.key !== waiting.sending; });
+        l.querySelector("button").hidden = !waiting.open(l.dataset.late);
       });
       list.hidden = !list.children.length;
     });
@@ -645,7 +650,8 @@
     if (ev.defaultPrevented) return;
     if (form.dataset.tick !== undefined) {
       ev.preventDefault();
-      waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value }, document.querySelector("[data-poll]").dataset.poll);
+      waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value }, document.querySelector("[data-poll]").dataset.poll,
+        form.parentNode.querySelector("a").textContent);
       showWaiting();
       send();
       return;
@@ -657,7 +663,7 @@
       if (!form.reportValidity()) return; // only spaces
       // The key is for the app to know it by if it's sent twice.
       var adds = Object.assign(Object.fromEntries(new FormData(form)), { key: Date.now() + Math.random().toString(36).slice(2) });
-      waiting.add(form.getAttribute("action"), adds, form.dataset.lost, document.querySelector("[data-poll]").dataset.poll);
+      waiting.add(form.getAttribute("action"), adds, form.dataset.lost, document.querySelector("[data-poll]").dataset.poll, adds.text);
       form.reset();
       showWaiting();
       var list = document.getElementById(form.dataset.adds);
