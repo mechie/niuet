@@ -18,7 +18,16 @@ import (
 // kept and their changes can be undone. Each has an
 // id INTEGER PRIMARY KEY AUTOINCREMENT: undoing a deletion brings a row
 // back under its ID, which no other may have taken since.
-var audited = map[string]bool{}
+var audited = map[string]bool{
+	"cooking_recipes":      true,
+	"cooking_revisions":    true,
+	"cooking_ingredients":  true,
+	"cooking_cooks":        true,
+	"cooking_cook_people":  true,
+	"cooking_ratings":      true,
+	"cooking_recipe_notes": true,
+	"cooking_tags":         true,
+}
 
 // unaudited tables are left out of change_log. A test fails on any table
 // in neither list, so each new table gets a decision.
