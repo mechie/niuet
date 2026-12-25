@@ -109,6 +109,11 @@ func TestReadIngredients(t *testing.T) {
 		{"en", "bread (day-old)", "|bread (day-old)||"},
 		{"en", "(optional)", "|||optional"},
 		{"en", "optional)", "|optional)||"},
+		{"en", "4 cloves", "4|cloves||"},
+		{"en", "2-3 ribs, sliced (optional)", "2-3|ribs|sliced|optional"},
+		{"en", "2 cloves (whole)", "2|cloves (whole)||"},
+		{"en", "2 cloves of garlic", "2 cloves|garlic||"},
+		{"en", "300 g", "300 g|||"},
 		{"ca", "2 ous (opcional)", "2|ous||optional"},
 		{"ca", "1,5 kg de patates, a daus", "1,5 kg|patates|a daus|"},
 	} {
@@ -213,6 +218,10 @@ func TestReadTags(t *testing.T) {
 	t.Parallel()
 	r := Recipe{Details: Details{Tags: []Tag{{"meal", "Lunch"}, {"cuisine", "Thai"}}}}
 	if err := (written{Tags: "lunch, Thai, new"}).read(printer(t, "en"), &r); err != nil || fmt.Sprint(r.Tags) != "[{meal lunch} {cuisine Thai} { new}]" {
+		t.Errorf("%v, %v", r.Tags, err)
+	}
+	r.Tags = []Tag{{"season", "Tardor càlida"}}
+	if err := (written{Tags: "tardor calida"}).read(printer(t, "ca"), &r); err != nil || r.Tags[0].Kind != "season" {
 		t.Errorf("%v, %v", r.Tags, err)
 	}
 	if _, err := (Details{Title: "Pie", Status: Queued, Tags: []Tag{{"meal", "Lunch, late"}}}).clean(); err == nil {

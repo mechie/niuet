@@ -138,10 +138,6 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal([]byte(d.Was), &was) != nil {
 		d.Was = wasOf(was)
 	}
-	if d.Base != rec.Current && !d.Recipe.saysAs(write(s.Printer(r), rec)) {
-		s.writeForm(w, r, rec, d, house.ErrChanged)
-		return
-	}
 	to := rec
 	if err = d.Recipe.read(s.Printer(r), &to); err != nil {
 		s.writeForm(w, r, rec, d, err)
@@ -163,7 +159,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 			det.Status = to.Status
 		}
 	})
-	if errors.Is(err, house.ErrChanged) { // since it was read above
+	if errors.Is(err, house.ErrChanged) { // it may have since it was read above
 		if rec, err = s.Recipe(r.Context(), rec.ID, 0); err != nil {
 			s.Fail(w, r, err)
 			return
@@ -289,17 +285,26 @@ func (s *pages) dishSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *pages) noteAdd(w http.ResponseWriter, r *http.Request) {
-	action, err := s.AddNote(r.Context(), s.By(r), recipeID(r), r.PostForm.Get("text"))
-	if err != nil {
-		s.Fail(w, r, err)
-		return
+	sent := s.sent.of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if !sent.saved {
+		action, err := s.AddNote(r.Context(), s.By(r), recipeID(r), r.PostForm.Get("text"))
+		if err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		sent.saved, sent.action = true, action
 	}
-	s.toast(w, r, action)
+	s.toast(w, r, sent.action)
 	web.SeeOther(w, r, Path(recipeID(r), ""))
 }
 
 // notePage is a comment on a recipe, to change it.
-type notePage struct{ URL, Text string }
+type notePage struct {
+	URL, Was, Text string // Was: what the form started from
+	Newer          bool   // someone changed it meanwhile, to Was
+}
 
 // noteOf is the comment an address names, and where its recipe is.
 func (s *pages) noteOf(r *http.Request) (n Note, of web.Link, err error) {
@@ -308,15 +313,19 @@ func (s *pages) noteOf(r *http.Request) (n Note, of web.Link, err error) {
 	return n, web.Link{URL: Path(rec.ID, rec.Title), Label: rec.Title}, err
 }
 
+func (s *pages) noteForm(w http.ResponseWriter, r *http.Request, status int, of web.Link, d notePage) {
+	s.Render(w, r, status, "cooking/note", &web.Page{
+		Title: s.Printer(r).T("cooking.edit_note"), Tab: home, Back: &of, Data: d,
+	})
+}
+
 func (s *pages) noteOpen(w http.ResponseWriter, r *http.Request) {
 	n, of, err := s.noteOf(r)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
-	s.Render(w, r, http.StatusOK, "cooking/note", &web.Page{
-		Title: s.Printer(r).T("cooking.edit_note"), Tab: home, Back: &of, Data: notePage{URL: noteURL(n.ID), Text: n.Text},
-	})
+	s.noteForm(w, r, http.StatusOK, of, notePage{URL: noteURL(n.ID), Was: n.Text, Text: n.Text})
 }
 
 func noteURL(note int64) string { return fmt.Sprintf("/cooking/notes/%d", note) }
@@ -332,7 +341,20 @@ func (s *pages) noteSave(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Has("remove") {
 		to = ""
 	}
-	action, err := s.EditNote(r.Context(), s.By(r), n.ID, to)
+	was := n.Text
+	if r.PostForm.Has("was") {
+		was = text(r.PostForm.Get("was"))
+	}
+	action, err := s.EditNote(r.Context(), s.By(r), n.ID, was, to)
+	if errors.Is(err, house.ErrChanged) {
+		if n, of, err = s.noteOf(r); err == nil {
+			if to == "" { // to remove, not one to write
+				to = n.Text
+			}
+			s.noteForm(w, r, http.StatusConflict, of, notePage{URL: noteURL(n.ID), Was: n.Text, Text: to, Newer: true})
+			return
+		}
+	}
 	if err != nil {
 		s.Fail(w, r, err)
 		return

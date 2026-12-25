@@ -495,16 +495,16 @@ func TestNotes(t *testing.T) {
 	if _, err := s.AddNote(ctx, sam, 9, "x"); err != house.ErrNotFound {
 		t.Error(err)
 	}
-	if a, err := s.EditNote(ctx, alex, 1, "With bread "); err != nil || a == 0 || kind(t, s) != "recipe.note.edit Lentil stew" {
+	if a, err := s.EditNote(ctx, alex, 1, "Try it\nwith rice", "With bread "); err != nil || a == 0 || kind(t, s) != "recipe.note.edit Lentil stew" {
 		t.Errorf("%d, %v", a, err)
 	}
-	if a, err := s.EditNote(ctx, alex, 2, ""); err != nil || a == 0 || kind(t, s) != "recipe.note.delete Lentil stew" {
+	if a, err := s.EditNote(ctx, alex, 2, "From before", ""); err != nil || a == 0 || kind(t, s) != "recipe.note.delete Lentil stew" {
 		t.Errorf("%d, %v", a, err)
 	}
 	if r := recipe(t, s, id, 0); len(r.Notes) != 1 || r.Notes[0].Text != "With bread" || r.Notes[0].Who != "Sam" {
 		t.Errorf("%+v", r.Notes)
 	}
-	if _, err := s.EditNote(ctx, alex, 2, "x"); err != house.ErrNotFound {
+	if _, err := s.EditNote(ctx, alex, 2, "", "x"); err != house.ErrNotFound {
 		t.Error(err)
 	}
 }

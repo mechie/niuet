@@ -125,6 +125,9 @@ func TestCut(t *testing.T) {
 		"Salt, to taste":          {"", "", "Salt, to taste"},
 		"15-bean soup mix":        {"", "", "15-bean soup mix"},
 		"7up":                     {"", "", "7up"},
+		"4 cloves":                {"4", "", "cloves"},
+		"2-3 ribs, sliced":        {"2-3", "", "ribs, sliced"},
+		"300 g, sifted":           {"300 g", "g", ", sifted"},
 		"4 cloves garlic, minced": {"4 cloves", "clove", "garlic, minced"},
 		"":                        {"", "", ""},
 		// Reading the first piece would leave the rest as it was when the

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mechie/niuet/internal/cooking/amount"
 	"github.com/mechie/niuet/internal/i18n"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // A written recipe is one as the form has it: each part as text, the
@@ -31,16 +32,6 @@ func write(p *i18n.Printer, r Recipe) written {
 		Ingredients: writeIngredients(p, v.Ingredients), Steps: strings.Join(v.Steps, "\n\n"), Tips: v.Tips,
 		Source: r.Source, Tags: strings.Join(tags, ", "), Status: r.Status,
 	}
-}
-
-// saysAs reports whether two say the same but for the details, which have
-// no versions.
-func (t written) saysAs(o written) bool {
-	t.Title, t.Source, t.Tags, t.Status = o.Title, o.Source, o.Tags, o.Status
-	for _, f := range []*string{&t.Ingredients, &t.Steps, &t.Tips, &o.Ingredients, &o.Steps, &o.Tips} {
-		*f = text(*f)
-	}
-	return t == o
 }
 
 // read puts what t says in r. Whatever t has as write gave it stays
@@ -70,7 +61,7 @@ func (t written) read(p *i18n.Printer, r *Recipe) error {
 	r.Tags = nil
 	for _, name := range strings.Split(t.Tags, ",") {
 		tag := Tag{Name: line(name)}
-		if i := slices.IndexFunc(had, func(h Tag) bool { return strings.EqualFold(h.Name, tag.Name) }); i >= 0 {
+		if i := slices.IndexFunc(had, func(h Tag) bool { return words.Key(h.Name) == words.Key(tag.Name) }); i >= 0 {
 			tag.Kind = had[i].Kind
 		}
 		r.Tags = append(r.Tags, tag)

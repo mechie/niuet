@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/url"
 	"reflect"
+	"regexp"
 	"testing"
 
 	"github.com/mechie/niuet/internal/web/webtest"
@@ -109,9 +110,19 @@ func TestEditRecipe(t *testing.T) {
 		t.Errorf("then saved %+v", now)
 	}
 
+	// Also in words it isn't kept in.
 	f.Set("base", "3")
+	f.Set("steps", "1. Chop.\n2. Boil.")
+	f.Set("ingredients", "- 2 onions")
+	b.Post(at, f).To("/cooking/r/1-bean-stew")
+	b.Post(at, f).To("/cooking/r/1-bean-stew")
+	if now = b.recipe(t, id); now.Current != 4 || len(now.Version.Steps) != 2 {
+		t.Errorf("sent again in other words: %+v", now)
+	}
+
+	f.Set("base", "4")
 	f.Set("total", "10")
-	b.Post(at, f).OK(422).Has("in minutes", `name="total" value="10"`, `value="Bland"`, `name="base" value="3"`)
+	b.Post(at, f).OK(422).Has("in minutes", `name="total" value="10"`, `value="Bland"`, `name="base" value="4"`)
 	f.Set("total", "x")
 	b.Post(at, f).OK(422).Has("in minutes")
 	b.Get(to + "?version=1").OK(200).Lacks("/edit\"")
@@ -223,4 +234,25 @@ func TestRecipeNotes(t *testing.T) {
 	b.Get(at).OK(200).Has("Removed a note from Stew").Lacks("Good hot")
 	b.Get(note).OK(404)
 	b.Post(note, url.Values{"text": {"x"}}).OK(404)
+
+	// Sent twice, it's one note.
+	key := regexp.MustCompile(`name="key" value="([^"]+)"`).FindStringSubmatch(b.Get(at).Body.String())
+	twice := url.Values{"text": {"More salt"}, "key": {key[1]}}
+	b.Post(at+"/notes", twice).To("/cooking/r/1")
+	b.Post(at+"/notes", twice).To("/cooking/r/1")
+	if n := b.recipe(t, 1).Notes; len(n) != 1 {
+		t.Errorf("sent twice: %+v", n)
+	}
+	b.Get(at).OK(200).Has("Added a note to Stew")
+
+	// Two people with it open don't undo each other.
+	const second = "/cooking/notes/2"
+	b.Get(second).OK(200).Has(`name="was" value="More salt"`)
+	b.Post(second, url.Values{"was": {"More salt"}, "text": {"Less salt"}}).To(at)
+	b.Post(second, url.Values{"was": {"More salt"}, "text": {"Less salt"}}).To(at)
+	b.As(webtest.Sam).Post(second, url.Values{"was": {"More salt"}, "text": {"No salt"}}).OK(409).
+		Has("Someone has changed this", "Note: Less salt", `name="was" value="Less salt"`, ">No salt</textarea>")
+	b.Post(second, url.Values{"was": {"More salt"}, "remove": {"1"}}).OK(409).Has(">Less salt</textarea>")
+	b.Post(second, url.Values{"was": {"Less salt"}, "text": {"No\r\nsalt"}}).To(at)
+	b.Post(second, url.Values{"was": {"No\r\nsalt"}, "remove": {"1"}}).To(at)
 }

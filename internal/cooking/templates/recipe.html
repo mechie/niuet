@@ -104,6 +104,7 @@
   <details data-hook="add-note">
     <summary class="button">{{icon "plus"}}{{t "cooking.add_note"}}</summary>
     <form method="post" action="{{$d.URL}}/notes" class="stack">
+      <input type="hidden" name="key" value="{{$d.Key}}">
       <label class="field">{{t "cooking.note_text"}}<textarea name="text" rows="3" required></textarea></label>
       <button class="primary">{{t "action.save"}}</button>
     </form>
