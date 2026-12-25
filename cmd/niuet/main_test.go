@@ -6,16 +6,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/web"
+	"github.com/mechie/niuet/internal/web/webtest"
 )
 
 // testEnv points the config at temp folders and returns them.
@@ -41,7 +49,8 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (config{DataDir: "/data", BackupDir: "/backups", LogLevel: slog.LevelInfo}); c != want {
+	if want := (config{DataDir: "/data", BackupDir: "/backups", Addr: "127.0.0.1:8080", SnapshotHour: 3, SnapshotMin: 30, LogLevel: slog.LevelInfo,
+		HealthBackupAge: 36 * time.Hour, HealthMinFree: 256 << 20}); !reflect.DeepEqual(c, want) {
 		t.Errorf("defaults: %+v", c)
 	}
 	env["NIUET_LOG_LEVEL"] = " debug "
@@ -51,6 +60,25 @@ func TestLoadConfig(t *testing.T) {
 	env["NIUET_LOG_LEVEL"] = "loud"
 	if _, err := loadConfig(getenv); err == nil {
 		t.Error("NIUET_LOG_LEVEL=loud accepted")
+	}
+	for key, values := range map[string]map[string]bool{
+		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
+		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
+		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
+		"NIUET_ADDR":                {"[::1]:80": true, "8080": false},
+	} {
+		for v, ok := range values {
+			env = map[string]string{key: v}
+			if _, err := loadConfig(getenv); (err == nil) != ok {
+				t.Errorf("%s=%s: %v", key, v, err)
+			}
+		}
+	}
+	env = map[string]string{"NIUET_ALLOWED_LOGINS": " alex@example.com ,, sam@github", "NIUET_HEALTH_BACKUP_HOURS": "2", "NIUET_HEALTH_MIN_FREE_MB": "3", "NIUET_SNAPSHOT_TIME": "04:15"}
+	c, err = loadConfig(getenv)
+	if err != nil || !slices.Equal(c.AllowedLogins, []string{"alex@example.com", "sam@github"}) || c.HealthBackupAge != 2*time.Hour || c.HealthMinFree != 3<<20 ||
+		c.SnapshotHour != 4 || c.SnapshotMin != 15 {
+		t.Errorf("%+v %v", c, err)
 	}
 }
 
@@ -78,7 +106,7 @@ func TestMigrateSnapshotSQL(t *testing.T) {
 	}
 
 	// Asking for help, or a mistake, runs nothing.
-	for _, args := range [][]string{{"migrate", "-h"}, {"migrate", "now"}, {"migrate", "-force"}, {"snapshot", "-h"}, {"snapshot", "x"}} {
+	for _, args := range [][]string{{"serve", "-h"}, {"healthcheck", "-h"}, {"migrate", "-h"}, {"migrate", "now"}, {"migrate", "-force"}, {"snapshot", "-h"}, {"snapshot", "x"}} {
 		if code, out, errOut := runCmd(t, args...); code != 2 || out != "" || !strings.Contains(errOut, "usage: niuet "+args[0]) {
 			t.Errorf("%v: %d %q %q", args, code, out, errOut)
 		}
@@ -276,4 +304,302 @@ func TestRunLosesOutput(t *testing.T) {
 	}
 	lost("niuet: no space left", "sql", "SELECT 1")
 	lost(written, "restore", filepath.Base(snaps[0].Path))
+}
+
+func TestLoadConfigHealthBackupHoursCap(t *testing.T) {
+	// Past a year, hours overflow a Duration toward negative, which would
+	// turn the check off without a word.
+	for _, v := range []string{"8761", "9999999999999"} {
+		if _, err := loadConfig(func(k string) string {
+			if k == "NIUET_HEALTH_BACKUP_HOURS" {
+				return v
+			}
+			return ""
+		}); err == nil {
+			t.Errorf("NIUET_HEALTH_BACKUP_HOURS=%s accepted", v)
+		}
+	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := http.StatusOK
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+			return
+		}
+		if status != http.StatusOK {
+			http.Error(w, "unhealthy: backups", status)
+		}
+	}))
+	srv.Listener = ln
+	srv.Start()
+	defer srv.Close()
+
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	testEnv(t)
+	t.Setenv("NIUET_ADDR", "127.0.0.1:"+port)
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+		t.Errorf("healthy: %d %s", code, errOut)
+	}
+	status = http.StatusServiceUnavailable
+	// Docker's health log keeps what the command prints: which check.
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 1 || !strings.Contains(errOut, "503 Service Unavailable: unhealthy: backups (") {
+		t.Errorf("unhealthy: %d %q", code, errOut)
+	}
+	srv.Close()
+	if code, _, _ := runCmd(t, "healthcheck"); code != 1 {
+		t.Errorf("down: %d", code)
+	}
+}
+
+// The health check asks where the app listens.
+func TestHealthcheckHost(t *testing.T) {
+	testEnv(t)
+	for _, tc := range [][2]string{{"127.0.0.1:0", "127.0.0.1"}, {"127.0.0.2:0", "127.0.0.2"}, {"[::1]:0", "::1"}, {"[::1%lo]:0", "::1%lo"}, {"[::1]:0", "::"}, {"127.0.0.1:0", "0.0.0.0"}, {"127.0.0.1:0", ""}} {
+		listens, addr := tc[0], tc[1]
+		ln, err := net.Listen("tcp", listens)
+		if err != nil {
+			t.Logf("no %s here: %v", listens, err)
+			continue
+		}
+		srv := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
+		go srv.Serve(ln)
+		_, port, _ := net.SplitHostPort(ln.Addr().String())
+		t.Setenv("NIUET_INSECURE_TCP", "1")
+		t.Setenv("NIUET_ADDR", net.JoinHostPort(addr, port))
+		if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+			t.Errorf("listening on %s for %q: %s", ln.Addr(), addr, errOut)
+		}
+		srv.Close()
+	}
+}
+
+// A port may be a service's name, as for listening.
+func TestHealthcheckPort(t *testing.T) {
+	testEnv(t)
+	t.Setenv("NIUET_ADDR", "127.0.0.1:http")
+	if _, _, errOut := runCmd(t, "healthcheck"); strings.Contains(errOut, "invalid port") {
+		t.Error(errOut)
+	}
+	t.Setenv("NIUET_ADDR", "127.0.0.1:nosuch")
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 1 || !strings.Contains(errOut, "nosuch") {
+		t.Errorf("a port with no such name: %d %s", code, errOut)
+	}
+}
+
+// A port other machines can reach is a login for anyone: refused unless
+// asked for.
+func TestLoadConfigExposedAddr(t *testing.T) {
+	env := map[string]string{"NIUET_ADDR": ":8080"}
+	getenv := func(k string) string { return env[k] }
+	if _, err := loadConfig(getenv); err == nil || !strings.Contains(err.Error(), "NIUET_INSECURE_TCP") {
+		t.Errorf(":8080 without NIUET_INSECURE_TCP: %v", err)
+	}
+	env["NIUET_INSECURE_TCP"] = "1"
+	if c, err := loadConfig(getenv); err != nil || c.Addr != ":8080" {
+		t.Errorf("with NIUET_INSECURE_TCP=1: %v", err)
+	}
+	env["NIUET_INSECURE_TCP"] = "maybe"
+	if _, err := loadConfig(getenv); err == nil {
+		t.Error("NIUET_INSECURE_TCP=maybe accepted")
+	}
+	env["NIUET_ADDR"] = "127.0.0.1:8080"
+	if _, err := loadConfig(getenv); err == nil {
+		t.Error("an invalid NIUET_INSECURE_TCP is an error whatever the address")
+	}
+}
+
+func TestLoadConfigUnixAddr(t *testing.T) {
+	for addr, ok := range map[string]bool{
+		"unix:/run/niuet/niuet.sock": true,
+		"unix:niuet.sock":            false,
+		"127.0.0.1:8080":             true,
+	} {
+		_, err := loadConfig(func(k string) string {
+			if k == "NIUET_ADDR" {
+				return addr
+			}
+			return ""
+		})
+		if (err == nil) != ok {
+			t.Errorf("%s: err %v", addr, err)
+		}
+	}
+}
+
+func TestExposedTCP(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"unix:/run/niuet/niuet.sock": false,
+		"127.0.0.1:8080":             false,
+		"[::1]:8080":                 false,
+		"localhost:8080":             false,
+		":8080":                      true,
+		"0.0.0.0:8080":               true,
+		"[::]:8080":                  true,
+		"192.0.2.10:8080":            true,
+		"niuet.example:8080":         true,
+	} {
+		if got := exposedTCP(addr); got != want {
+			t.Errorf("exposedTCP(%q) = %v", addr, got)
+		}
+	}
+}
+
+func TestListenUnix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "niuet.sock")
+	// A socket left behind by a crash.
+	stale, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.(*net.UnixListener).SetUnlinkOnClose(false)
+	stale.Close()
+
+	ln, err := listen("unix:" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	fi, err := os.Stat(path)
+	if err != nil || fi.Mode().Perm() != 0o660 {
+		t.Errorf("socket mode %v, err %v", fi.Mode(), err)
+	}
+	testEnv(t)
+	t.Setenv("NIUET_ADDR", "unix:"+path)
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+		t.Errorf("healthcheck over the socket: %d %s", code, errOut)
+	}
+
+	// Another one starting leaves this one its socket.
+	if _, err := listen("unix:" + path); err == nil || !strings.Contains(err.Error(), "already listening") {
+		t.Errorf("listened where something does: %v", err)
+	}
+	if code, _, errOut := runCmd(t, "healthcheck"); code != 0 {
+		t.Errorf("the first one lost its socket: %d %s", code, errOut)
+	}
+
+	// A socket it can't connect to, for another reason than that nothing
+	// listens: it may be in use.
+	other := filepath.Join(t.TempDir(), "other.sock")
+	pc, err := net.ListenPacket("unixgram", other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if _, err := listen("unix:" + other); err == nil {
+		t.Error("listened over a socket in use")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("a socket in use was removed: %v", err)
+	}
+
+	// Not a socket: refuse rather than delete someone's file.
+	file := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(file, []byte("keep"), 0o644)
+	if _, err := listen("unix:" + file); err == nil {
+		t.Error("listened over a regular file")
+	}
+	if b, _ := os.ReadFile(file); string(b) != "keep" {
+		t.Error("regular file was replaced")
+	}
+}
+
+func TestHealthChecks(t *testing.T) {
+	cfg := config{DataDir: t.TempDir(), BackupDir: t.TempDir(), HealthBackupAge: time.Hour, HealthMinFree: 1}
+	log := slog.New(slog.DiscardHandler)
+	names := func(c config) (out []string) {
+		for _, ch := range healthChecks(c, log).Checks {
+			out = append(out, ch.Name)
+		}
+		return out
+	}
+	if got := names(cfg); !slices.Equal(got, []string{"backups", "disk"}) {
+		t.Errorf("both on: %q", got)
+	}
+	cfg.HealthBackupAge, cfg.HealthMinFree = 0, 0
+	if got := names(cfg); got != nil {
+		t.Errorf("thresholds 0: %q", got)
+	}
+}
+
+// The app as the container runs it: on a socket, asked by a proxy, then
+// told to stop.
+func TestServe(t *testing.T) {
+	dataDir, backupDir := testEnv(t)
+	dataDir, backupDir = filepath.Join(dataDir, "new"), filepath.Join(backupDir, "new") // which it makes
+	t.Setenv("NIUET_DATA_DIR", dataDir)
+	t.Setenv("NIUET_BACKUP_DIR", backupDir)
+	path := filepath.Join(t.TempDir(), "niuet.sock")
+	t.Setenv("NIUET_ADDR", "unix:"+path)
+	t.Setenv("NIUET_ALLOWED_LOGINS", "sam@example.com, alex@example.com")
+	ctx, stop := context.WithCancel(t.Context())
+	var logs bytes.Buffer
+	done := make(chan int)
+	go func() { done <- run(ctx, []string{"serve"}, io.Discard, &logs) }()
+	defer stop()
+
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if code, _, _ := runCmd(t, "healthcheck"); code == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			stop()
+			<-done
+			t.Fatalf("never healthy: %s", &logs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "unix", path)
+	}}}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://niuet/settings", nil)
+	req.Header.Set("Tailscale-User-Login", "alex@example.com")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "Settings") {
+		t.Errorf("settings: %d %s", resp.StatusCode, b)
+	}
+	client.CloseIdleConnections()
+
+	// The first start takes the first snapshot, beside serving.
+	for {
+		if snaps, _ := db.ListSnapshots(backupDir, time.Local); len(snaps) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Error("no snapshot")
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	stop()
+	if code := <-done; code != 0 {
+		t.Errorf("stopped with %d: %s", code, &logs)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "niuet.db")); err != nil {
+		t.Error(err)
+	}
+}
+
+// Everything the binary's sections bring fits together.
+func TestSections(t *testing.T) {
+	app, err := web.New(web.Config{Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	webtest.CheckPages(t, app)
 }

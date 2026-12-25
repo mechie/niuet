@@ -51,8 +51,32 @@ in `internal/db/audit.go` (a test checks).
 | `cmd/niuet` | the subcommands (`niuet help` lists them) |
 | `internal/db` | open, read-only hardening, migrations, change-log triggers, snapshots, restore |
 | `internal/house` | what sections share: people, actions, history, undo |
+| `internal/web` | the shell: identity, headers, layout, components, Settings, history, the installable app |
+| `internal/web/webtest` | runs the app for tests, and checks every page's templates against their data (`CheckPages`) |
+| `internal/i18n` | the message engine, dates and numbers; `i18ntest` checks a catalog |
+| `internal/fuzzy` | dates that may be only a year or a month |
 | `internal/backup` | the nightly snapshot |
 | `internal/health` | what `/healthz` checks beyond the database: backups' age, free disk |
+
+## Pages
+
+A section is a `web.Section`, listed in `cmd/niuet/serve.go`. Each page is
+a file in its `templates/` that defines `content`, may replace the
+layout's other blocks (`_layout.html`), and has its data's type in
+`Pages`. Handlers answer through the `*web.App` they're given: `Render`,
+`Fail` (which knows the house's errors), `FormError` and `Toast`. They
+redirect with `web.Redirect`.
+
+To look at it, run it and send the header Tailscale Serve would:
+
+```
+NIUET_DATA_DIR=/tmp/niuet NIUET_BACKUP_DIR=/tmp/niuet/backups \
+  NIUET_ALLOWED_LOGINS=alex@example.com go run ./cmd/niuet serve
+curl -H 'Tailscale-User-Login: alex@example.com' http://127.0.0.1:8080/settings
+```
+
+The app's icons (`internal/web/static/icon-*.png`) are renders of the
+design system's SVGs.
 
 ## Contributing
 

@@ -66,3 +66,22 @@ can forget to take part: a write to its tables outside an action fails.
   recipe" must fail, not delete the notes others left on it.
 - Personal settings aren't actions: nobody wants them in the shared
   history.
+
+## The interface
+
+### A shell the sections plug into (2026-12-22)
+`internal/web` is the shell: who is asking, the layout and its shared
+parts, Settings, the history, the installable app. A section gives it a
+`web.Section` (its pages, their data types, messages, tabs and kinds of
+action), and `cmd/niuet` lists the sections. The shell checks at startup
+that they fit together, and never names one.
+
+### English and Catalan from the first screen (2026-12-22)
+Templates hold no text of their own: they ask for a message by ID, and
+tests fail on one missing from either language. What people write is
+never translated.
+
+### One undo everywhere (2026-12-22)
+The toast after a tap, the history and assistants all undo by action ID,
+through one route. A section only says, once per kind of action, how it
+reads: "Added %s".

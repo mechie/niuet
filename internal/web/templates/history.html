@@ -1,0 +1,25 @@
+{{define "content"}}
+{{range .Data.Days}}
+<section class="group">
+  <h2>{{.Label}}</h2>
+  <ol class="card acts" data-hook="actions">
+    {{range .Actions}}
+    <li{{if .Undone}} class="undone"{{end}}>
+      <span class="who" aria-hidden="true">{{initial (or .Who "Niuet")}}</span>
+      <div>
+        <p class="what">{{.Text}}</p>
+        <p class="meta">{{if .Through}}{{t "history.through" (or .Who "Niuet") .Through}}{{else}}{{or .Who "Niuet"}}{{end}} · <time datetime="{{.At}}">{{.Time}}</time></p>
+      </div>
+      {{if .Undone}}<span class="meta">{{t "history.undone"}}</span>{{else}}<form method="post" action="/history/{{.ID}}/undo">
+        <input type="hidden" name="back" value="{{$.URL.RequestURI}}">
+        <button class="plain" aria-label="{{t "history.undo"}}: {{.Text}}">{{icon "undo"}}</button>
+      </form>{{end}}
+    </li>
+    {{end}}
+  </ol>
+</section>
+{{else}}
+{{template "empty" dict "Art" "nest" "Text" (t "history.empty") "Head" false "URL" "" "Action" ""}}
+{{end}}
+{{with .Data.Older}}<p class="more"><a class="button" href="/history?before={{.}}">{{t "history.older"}}</a></p>{{end}}
+{{end}}

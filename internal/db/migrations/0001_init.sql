@@ -87,7 +87,7 @@ CREATE TABLE actions (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id   INTEGER REFERENCES users(id),        -- NULL: the app itself (an import)
     grant_id  INTEGER REFERENCES oauth_grants(id), -- the assistant it was done through; NULL: the app
-    kind      TEXT NOT NULL,                       -- what was done, e.g. 'recipe.edit'
+    kind      TEXT NOT NULL,                       -- what was done, e.g. 'recipe.edit'; 'undo:recipe.edit' for its undo
     subject   TEXT NOT NULL,                       -- to what: a title, as it was then
     at        TEXT NOT NULL,
     undoes    INTEGER REFERENCES actions(id),

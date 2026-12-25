@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="group">
+  <h2>{{t "settings.appearance"}}</h2>
+  <form method="post" action="/settings" class="card" data-autosave>
+    <fieldset class="setting">
+      <legend>{{t "settings.theme"}}</legend>
+      <span class="seg">
+        {{$theme := .User.Theme}}
+        {{range $v := list "" "light" "dark"}}<label><input type="radio" name="theme" value="{{$v}}"{{if eq $v $theme}} checked{{end}}><span>{{t (printf "settings.theme_%s" (or $v "system"))}}</span></label>
+        {{end}}
+      </span>
+    </fieldset>
+    <fieldset class="setting">
+      <legend>{{t "settings.language"}}</legend>
+      <span class="seg">
+        {{$locale := .User.Locale}}
+        <label><input type="radio" name="locale" value=""{{if eq $locale ""}} checked{{end}}><span>{{t "settings.language_auto"}}</span></label>
+        {{range .Data.Locales}}<label><input type="radio" name="locale" value="{{.}}"{{if eq . $locale}} checked{{end}}><span lang="{{.}}">{{t (printf "locale.%s" .)}}</span></label>
+        {{end}}
+      </span>
+    </fieldset>
+    <div class="setting" data-save><button class="primary">{{t "action.save"}}</button></div>
+  </form>
+</section>
+<section class="group">
+  <h2>{{t "settings.data"}}</h2>
+  <div class="card">
+    <a class="setting-row" href="/history"><span>{{t "history.title"}}</span>{{icon "chevron"}}</a>
+  </div>
+</section>
+<section class="group">
+  <h2>{{t "settings.about"}}</h2>
+  <div class="card">
+    <a class="setting-row" href="https://github.com/mechie/niuet" target="_blank" rel="noreferrer"><span>Niuet</span><span class="muted" data-hook="version">{{.Version}}</span></a>
+  </div>
+</section>
+{{end}}

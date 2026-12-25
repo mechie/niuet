@@ -37,6 +37,16 @@ data; leave out anything in doubt.
   audited or not in `internal/db/audit.go`, and if audited has
   `id INTEGER PRIMARY KEY AUTOINCREMENT` and no cascading foreign keys
   (tests check).
+- **No text in templates.** Call `t "id"` or `tn "id" n`, and add the
+  message in English and Catalan to the section's catalog.
+- **Each kind of action has a message** `act.KIND` and a place in its
+  section's `Kinds`; the toast and the history show it.
+- **Page data is typed**: a page and its data's type go in the section's
+  `Pages` (`webtest.CheckPages` reads the templates against it).
+- **The CSP allows no inline script or style**, and no HTML made in
+  JavaScript: scripts build elements.
+- **Redirect with `web.SeeOther` or `web.Redirect`**, never
+  `http.Redirect`.
 - **gosec runs in `make lint`.** Fix a finding, or mark a false positive
   with `// #nosec G### -- why` on its line (the rule and reason are
   required).

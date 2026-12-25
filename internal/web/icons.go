@@ -1,0 +1,27 @@
+package web
+
+import (
+	"fmt"
+	"html/template"
+)
+
+// icons are the interface's line icons: 24-unit paths drawn with a 2px
+// round stroke in the text colour (app.css, svg.icon). An icon is
+// decoration: the button or link around it carries the label.
+var icons = map[string]string{
+	"back":     "M14.5 5.5L8 12l6.5 6.5",
+	"chevron":  "M9.5 5.5L16 12l-6.5 6.5",
+	"settings": "M10.300 3h3.400l.6 2.600 1.900 1.100 2.500-.8 1.700 2.900-1.900 1.900v2.600l1.900 1.900-1.700 2.900-2.500-.8-1.900 1.100-.6 2.600h-3.400l-.6-2.600-1.900-1.100-2.500.8-1.700-2.900 1.900-1.900v-2.600L3.600 8.800l1.700-2.900 2.500.8 1.900-1.100zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+	"history":  "M4 12a8 8 0 1 0 2.600-5.900M4 4.500v4h4M12 8v4.300l2.800 1.700",
+	"undo":     "M8.500 5L4 9.500 8.500 14M4 9.500h10a5 5 0 0 1 0 10h-3",
+}
+
+// icon draws one of icons, or fails the page on an unknown name.
+func icon(name string) (template.HTML, error) {
+	d, ok := icons[name]
+	if !ok {
+		return "", fmt.Errorf("no icon %q", name)
+	}
+	// #nosec G203 -- d comes from the constant table above.
+	return template.HTML(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="` + d + `"/></svg>`), nil
+}

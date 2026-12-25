@@ -1,0 +1,89 @@
+package web
+
+import (
+	"encoding/base64"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/i18n"
+)
+
+// A toast says what a tap just did, with the way back. The handler sets
+// it before redirecting and the next page shows it once: app.js floats
+// it above the tab bar for a few seconds; without JavaScript it's a
+// notice at the top of the page.
+type toast struct {
+	Text   string
+	Action int64 // what Undo undoes
+}
+
+const toastCookie = "toast"
+
+// Toast has the next page say what the action id did, with its Undo.
+// House.Do gives 0 for an action that changed nothing: no toast.
+func (a *App) Toast(w http.ResponseWriter, id int64, kind, subject string) {
+	if id == 0 {
+		return
+	}
+	v := url.Values{"a": {strconv.FormatInt(id, 10)}, "k": {kind}, "s": {clip(subject, 200)}}
+	http.SetCookie(w, &http.Cookie{Name: toastCookie, Value: base64.RawURLEncoding.EncodeToString([]byte(v.Encode())),
+		Path: "/", MaxAge: 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+}
+
+// clip shortens s to n runes, so that a long title still fits the cookie.
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+// takeToast reads the toast left for this page and clears it. Only a
+// page load takes it: a page app.js fetches (a sheet, a redraw) leaves it.
+func (a *App) takeToast(w http.ResponseWriter, r *http.Request) *toast {
+	c, err := r.Cookie(toastCookie)
+	if err != nil {
+		return nil
+	}
+	if m := r.Header.Get("Sec-Fetch-Mode"); m == "cors" || m == "same-origin" {
+		return nil
+	}
+	http.SetCookie(w, &http.Cookie{Name: toastCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return nil
+	}
+	v, err := url.ParseQuery(string(raw))
+	if err != nil {
+		return nil
+	}
+	id, _ := strconv.ParseInt(v.Get("a"), 10, 64)
+	text := a.describe(a.Printer(r), v.Get("k"), v.Get("s"))
+	if id < 1 || text == "" {
+		return nil
+	}
+	return &toast{Text: text, Action: id}
+}
+
+// describe says what an action of kind did to subject; "" for a kind no
+// section has.
+func (a *App) describe(p *i18n.Printer, kind, subject string) string {
+	was, redo := house.Undone(kind)
+	if was == "" {
+		was = kind
+	}
+	if !a.kinds[was] {
+		return ""
+	}
+	text := p.T("act."+was, subject)
+	switch {
+	case redo:
+		return p.T("history.redid", text)
+	case was != kind:
+		return p.T("history.undid", text)
+	}
+	return text
+}
