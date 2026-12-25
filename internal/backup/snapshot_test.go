@@ -228,6 +228,16 @@ func TestNightlyPhotos(t *testing.T) {
 	if err := os.Remove(broken); err != nil {
 		t.Fatal(err)
 	}
+	// One that's still being made may name it too.
+	making := broken + ".tmp"
+	if err := os.WriteFile(making, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	night(true)
+	logged("")
+	if err := os.Remove(making); err != nil {
+		t.Fatal(err)
+	}
 	night(false)
 	logged("\"photos copied\" files=0 deleted=1\n")
 	night(false)

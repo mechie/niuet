@@ -225,15 +225,11 @@ func Prune(dir string, r Retention, now time.Time) ([]string, error) {
 		removed = append(removed, s.Path)
 	}
 
-	entries, err := os.ReadDir(dir)
+	making, err := unfinished(dir)
 	if err != nil {
 		return removed, err
 	}
-	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".tmp")
-		if !ok || !snapshotName.MatchString(name) {
-			continue
-		}
+	for _, e := range making {
 		info, err := e.Info()
 		if err != nil || now.Sub(info.ModTime()) < staleTmpAge {
 			continue
@@ -280,4 +276,20 @@ func Keep(snaps []SnapshotFile, r Retention) map[string]bool {
 		}
 	}
 	return keep
+}
+
+// Making reports whether a snapshot in dir is being made, or was when
+// something crashed less than a day ago: it may name what the database no
+// longer does.
+func Making(dir string) (bool, error) {
+	making, err := unfinished(dir)
+	return len(making) > 0, err
+}
+
+func unfinished(dir string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	return slices.DeleteFunc(entries, func(e os.DirEntry) bool {
+		name, ok := strings.CutSuffix(e.Name(), ".tmp")
+		return !ok || !snapshotName.MatchString(name)
+	}), err
 }

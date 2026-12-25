@@ -159,8 +159,8 @@ thing says which it's on already. It's an offer: the kitchen and the lists stay
 separate, so ticking "Rice" off a list says nothing about the kitchen.
 - **Which list**: the one the last such thing is on now. Moving one to the
   right list teaches it, without a setting or a question on every tap. At
-  first it's the oldest list, and again once the last time is longer ago than
-  can be undone: it's read from the log.
+  first it's the oldest list, and again once the log has forgotten where the
+  last such thing was put and moved to since.
 - The kitchen and the lists still don't know each other: a section can say
   which of its actions mean that something ran out, another where the
   shopping goes (`web.Shopping`), and the shell connects them.
@@ -196,7 +196,9 @@ can forget to take part: a write to its tables outside an action fails.
   Butaca's `deleted_at` on every table, which every query must remember.
 - **Undo ends after 180 days** (`NIUET_UNDO_DAYS`; 0: never), so that what
   was thrown away doesn't pile up: the log forgets which rows older actions
-  wrote. The history still says what was done, without the button.
+  wrote. They're counted back from the last action, so in a house where
+  nobody does anything it all stays. The history still says what was done,
+  without the button.
 - **Foreign keys never cascade between audited tables**: undoing "added a
   recipe" must fail, not delete the notes others left on it.
 - Personal settings aren't actions: nobody wants them in the shared
