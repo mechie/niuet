@@ -179,6 +179,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     var tried = how.now(); // for add
     var stays = function () { note(e, { tried: tried, leaving: false }); };
     note(e, { tried: tried, leaving: true });
+    if (!mine[e.key] && !isStored(e.key)) return drain(); // another page took it back since
     w.trying();
     return how.fetch(e.url, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),

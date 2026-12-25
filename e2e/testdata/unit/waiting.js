@@ -343,6 +343,24 @@ test("one on its way can't be taken back from another page", async () => {
   }
 });
 
+test("one that's taken back from another page just before it goes isn't sent", async () => {
+  const a = phone(), b = phone({ storage: a.storage }), get = a.storage.getItem;
+  a.w.add("/items", { text: "Milk" }, "lost", "/l/1");
+  a.w.add("/items", { text: "Figs" }, "lost", "/l/1");
+  const [milk] = b.w.all();
+  a.locks = { request: async (_, how, f) => {
+    let reads = 0;
+    a.storage.getItem = (k) => {
+      const was = get(k);
+      if (k === milk.key && !reads++) b.w.drop(milk); // as soon as it's read
+      return was;
+    };
+    return f();
+  } };
+  equal(await a.w.send(), true, "sent");
+  equal(a.asked, ["/items text=Figs ago=0"], "asked");
+});
+
 test("names are the same but for accents, capitals and punctuation", async () => {
   const { w } = phone();
   equal(["Crème  fraîche!", " Oat-milk", "🍋 "].map(w.fold), ["creme fraiche", "oat milk", "🍋"], "folded");
