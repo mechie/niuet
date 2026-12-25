@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mechie/niuet/internal/photos"
 )
@@ -13,8 +14,10 @@ func TestExportMarkdownLists(t *testing.T) {
 	c := Content{Ingredients: ingredients("200 g lentils", "salt", "pepper"), Steps: slices.Repeat([]string{"Stir.\n\nWait."}, 10)}
 	c.Ingredients[0].Section = "Stew"
 	c.Ingredients[1].Section = "Stew"
-	got := recipeMarkdown(Recipe{}, []Version{{Content: c}})
-	for _, want := range []string{"- salt\n\nOther:\n\n- pepper\n", "\n9. Stir.\n\n   Wait.\n10. Stir.\n\n    Wait.\n"} {
+	// Late in the evening it's the next day somewhere.
+	late, east := time.Date(2026, 3, 1, 23, 30, 0, 0, time.UTC), time.FixedZone("", 3600)
+	got := recipeMarkdown(Recipe{Notes: []Note{{Text: "Good", At: late}}}, []Version{{Content: c, At: late}}, east)
+	for _, want := range []string{"- salt\n\nOther:\n\n- pepper\n", "Written 2026-03-02", "- 2026-03-02: Good", "\n9. Stir.\n\n   Wait.\n10. Stir.\n\n    Wait.\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%q", want, got)
 		}

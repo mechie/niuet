@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
@@ -26,6 +27,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 		return err
 	}
 	slices.SortFunc(all, func(a, b Summary) int { return int(a.ID - b.ID) })
+	zone := s.House.Today().Location()
 	for _, sum := range all {
 		r, err := s.Recipe(ctx, sum.ID, 0)
 		if err != nil {
@@ -35,7 +37,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 		if err != nil {
 			return err
 		}
-		if err := file("recipes/"+export.FileName(r.ID, r.Title)+".md", recipeMarkdown(r, versions)); err != nil {
+		if err := file("recipes/"+export.FileName(r.ID, r.Title)+".md", recipeMarkdown(r, versions, zone)); err != nil {
 			return err
 		}
 	}
@@ -93,7 +95,10 @@ func kitchenMarkdown(k Kitchen) string {
 	return b.String()
 }
 
-func recipeMarkdown(r Recipe, versions []Version) string {
+// recipeMarkdown is a recipe with its versions, and days as they are in
+// zone.
+func recipeMarkdown(r Recipe, versions []Version, zone *time.Location) string {
+	day := func(at time.Time) string { return at.In(zone).Format("2006-01-02") }
 	var b strings.Builder
 	fmt.Fprintf(&b, "# R%d %s\n\n- Status: %s\n", r.ID, r.Title, statusText(r.Status))
 	if r.Source != "" {
@@ -104,7 +109,7 @@ func recipeMarkdown(r Recipe, versions []Version) string {
 	}
 	shots(&b, "", r.Photos)
 	for _, v := range versions {
-		fmt.Fprintf(&b, "\n## Version %d\n\nWritten %s%s", v.Number, v.At.Format("2006-01-02"), comma(v.Author))
+		fmt.Fprintf(&b, "\n## Version %d\n\nWritten %s%s", v.Number, day(v.At), comma(v.Author))
 		if v.Reason != "" {
 			fmt.Fprintf(&b, ": %s", v.Reason)
 		}
@@ -159,7 +164,7 @@ func recipeMarkdown(r Recipe, versions []Version) string {
 		if i == 0 {
 			b.WriteString("\n## Notes\n\n")
 		}
-		fmt.Fprintf(&b, "- %s%s: %s\n", n.At.Format("2006-01-02"), comma(n.Who), indent(n.Text, 2))
+		fmt.Fprintf(&b, "- %s%s: %s\n", day(n.At), comma(n.Who), indent(n.Text, 2))
 	}
 	return b.String()
 }
