@@ -99,6 +99,22 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 	})
 }
 
+// Latest is now, or when the last action was if that's earlier: what's to
+// be let go of for good is counted from it, so that a server that starts
+// with its clock ahead doesn't let go of everything.
+func (h *House) Latest(ctx context.Context) (time.Time, error) {
+	now := h.now()
+	var last sql.NullString
+	if err := h.DB.QueryRowContext(ctx, `SELECT max(at) FROM actions`).Scan(&last); err != nil || !last.Valid {
+		return now, err
+	}
+	at, err := time.Parse(db.TimeLayout, last.String)
+	if err != nil || at.After(now) {
+		return now, err
+	}
+	return at, nil
+}
+
 // Forget lets go of what the actions before a time changed, so that what
 // was deleted by then is really gone. That they were done stays in the
 // history. It returns how many can no longer be undone.

@@ -787,13 +787,13 @@ func TestChoresConnections(t *testing.T) {
 
 // The chores forget what can no longer be undone, unless it's for ever.
 func TestChoresForget(t *testing.T) {
-	for days, want := range map[int]int{0: 2, 180: 1} {
+	for days, want := range map[int]int{0: 3, 180: 2} {
 		d := dbtest.Migrated(t)
 		h := &house.House{DB: d}
 		if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
 			t.Fatal(err)
 		}
-		for _, ago := range []int{179, 181} {
+		for _, ago := range []int{181, 179, 0} {
 			h.Now = func() time.Time { return time.Now().AddDate(0, 0, -ago) }
 			if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
 				_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, ago)
@@ -812,9 +812,42 @@ func TestChoresForget(t *testing.T) {
 		chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
 		stop()
 		var left int
-		if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != want || strings.Contains(logs.String(), "actions=1") != (want == 1) {
+		if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != want || strings.Contains(logs.String(), "actions=1") != (days > 0) {
 			t.Errorf("%d days: %d left (%v), want %d: %s", days, left, err, want, logs)
 		}
+	}
+}
+
+// A server that starts with its clock ahead lets go of nothing.
+func TestChoresClockAhead(t *testing.T) {
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	add := func() error {
+		_, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+			_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+			return err
+		})
+		return err
+	}
+	if err := add(); err != nil {
+		t.Fatal(err)
+	}
+	h.Now = func() time.Time { return time.Now().AddDate(1, 0, 0) }
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), UndoDays: 180, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	logs := &bytes.Buffer{}
+	chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+	var left int
+	if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != 1 || logs.Len() > 0 {
+		t.Errorf("%d left, %v: %s", left, err, logs)
 	}
 }
 

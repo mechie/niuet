@@ -110,7 +110,8 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   from the app and from every snapshot kept.
 
 What's deleted in the app can be undone for 180 days, or as many as
-`NIUET_UNDO_DAYS` says (0: always). After that it's gone from the database,
+`NIUET_UNDO_DAYS` says (0: always), counted back from the last thing anyone
+did in it. After that it's gone from the database,
 photos included, and from the backups as the snapshots that had it go: a
 year later, with those of the last 12 months. With only a few days, a phone
 that was without signal for longer can bring back to a list what someone else
