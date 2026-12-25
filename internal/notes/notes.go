@@ -286,15 +286,19 @@ func (s *Store) editNote(ctx context.Context, by house.By, id int64, base int, a
 }
 
 // Restore makes an earlier version the current one again, as a new copy
-// of it.
+// of it. One it's the same as already changes nothing.
 func (s *Store) Restore(ctx context.Context, by house.By, id int64, version int) (int64, error) {
 	return s.House.Do(ctx, by, "note.restore", "", func(a *house.Act) error {
 		n, err := note(ctx, a, id, version)
 		if err != nil {
 			return err
 		}
+		now, err := note(ctx, a, id, 0)
+		if err != nil {
+			return err
+		}
 		a.Subject = n.Title
-		if n.Number == n.Current {
+		if n.Content == now.Content {
 			return nil
 		}
 		return write(ctx, a, id, n.Content)

@@ -89,6 +89,9 @@ func TestVersions(t *testing.T) {
 		t.Error(got)
 	}
 	s.want(t, id, 3, "Plants", "Fern every two days.", "Alex")
+	if same, err := s.Restore(t.Context(), alex, id, 1); same != 0 || err != nil {
+		t.Errorf("restoring it twice did %d, %v", same, err)
+	}
 	if same, err := s.Restore(t.Context(), alex, id, 3); same != 0 || err != nil {
 		t.Errorf("the newest again: %d, %v", same, err)
 	}
