@@ -232,4 +232,6 @@ var en = map[string]string{
 	"cooking.error.rating":     "Ratings go from half a star to five, one per person.",
 	"cooking.error.name":       "Give it a name.",
 	"cooking.error.taken":      "%s is already there.",
+	"cooking.error.gone":       "%s isn't in the kitchen any more. Saving this adds it.",
+	"cooking.error.rewritten":  "Someone has changed this since you opened it. Saving now goes over that. It says: %s",
 }

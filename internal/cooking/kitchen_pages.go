@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"crypto/rand"
 	"errors"
 	"maps"
 	"net/http"
@@ -169,6 +170,7 @@ func itemURL(part, name string, who int64) string {
 // itemPage is the form for one thing in the kitchen.
 type itemPage struct {
 	Part, URL string
+	Key       string // tells the form from another, for sentForms
 	// Was is what it's called, "" for a new one: its place in the kitchen,
 	// along with Who.
 	Was                        string
@@ -203,7 +205,7 @@ func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now
 		s.Fail(w, r, err)
 		return
 	}
-	d.URL = kitchenTab + "/" + d.Part
+	d.URL, d.Key = kitchenTab+"/"+d.Part, rand.Text()
 	d.Field, d.Choices = choices(p, d.Part, now)
 	title := d.Was
 	if title == "" {
@@ -346,7 +348,7 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 	if f.Has("text") && text(f.Get("text")) == "" {
 		return nil, invalid("text", "cooking.error.note")
 	}
-	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text"), Only: only}, nil
+	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text"), Was: field("shown_text"), Only: only}, nil
 }
 
 // knows is nil if a form's person is one of the house's, or the whole
@@ -373,27 +375,38 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	var action int64
+	sent := s.sent.of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.saved {
+		s.kitchenDone(w, r, part, sent.action, nil)
+		return
+	}
 	c, err := kitchenSent(part, f)
 	if err == nil {
-		_, action, err = s.UpdateKitchen(r.Context(), s.By(r), c)
+		_, sent.action, err = s.UpdateKitchen(r.Context(), s.By(r), c)
+		sent.saved = err == nil
+	}
+	shown, was := map[string]string{}, f.Get("was")
+	for _, k := range shownFields {
+		if f.Has("shown_" + k) {
+			shown[k] = f.Get("shown_" + k)
+		}
+	}
+	if gone := (*UnknownError)(nil); errors.As(err, &gone) && f.Has("name") {
+		shown, was, err = nil, "", invalid("name", "cooking.error.gone", f.Get("was"))
+	}
+	if other := (*RewrittenError)(nil); errors.As(err, &other) {
+		shown["text"], err = other.Now, invalid("text", "cooking.error.rewritten", other.Now)
 	}
 	if v := (*house.ValidationError)(nil); errors.As(err, &v) && f.Has("name") {
-		d := itemPage{Part: part, Was: f.Get("was"), Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
+		d := itemPage{Part: part, Was: was, Shown: shown, Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
 		d.Who, _ = strconv.ParseInt(f.Get("who"), 10, 64)
-		for _, k := range shownFields {
-			if f.Has("shown_" + k) {
-				if d.Shown == nil {
-					d.Shown = map[string]string{}
-				}
-				d.Shown[k] = f.Get("shown_" + k)
-			}
-		}
 		field, _ := choices(s.Printer(r), part, "")
 		s.itemForm(w, r, d, f.Get(field), err)
 		return
 	}
-	s.kitchenDone(w, r, part, action, err)
+	s.kitchenDone(w, r, part, sent.action, err)
 }
 
 func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {

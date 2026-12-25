@@ -232,4 +232,6 @@ var ca = map[string]string{
 	"cooking.error.rating":     "Les valoracions van de mitja estrella a cinc, una per persona.",
 	"cooking.error.name":       "Posa-hi un nom.",
 	"cooking.error.taken":      "%s ja hi és.",
+	"cooking.error.gone":       "%s ja no és a la cuina. Si ho deses, s'hi torna a afegir.",
+	"cooking.error.rewritten":  "Algú ho ha canviat des que ho has obert. Si deses ara, hi passes per sobre. Ara diu: %s",
 }
