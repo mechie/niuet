@@ -1,10 +1,13 @@
 package cooking
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
+	"time"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
 )
@@ -18,6 +21,9 @@ type CookLog struct {
 	Notes   string
 	// What each person thought of it. Nobody has two.
 	Ratings []Rating
+	// before is, when nobody gave the day, the one it would have been a
+	// moment ago: the same told again after midnight.
+	before fuzzy.Date
 }
 
 func (l CookLog) clean() (CookLog, error) {
@@ -39,17 +45,37 @@ func (l CookLog) clean() (CookLog, error) {
 // becomes a keeper if it was rated four stars or more, and one to retry
 // otherwise.
 func (s *Store) LogCook(ctx context.Context, by house.By, recipe int64, l CookLog) (cook, action int64, err error) {
+	done, err := s.logCook(ctx, by, recipe, l, false)
+	return done.cook.ID, done.action, err
+}
+
+// logged is what logging a cook did: the cook, and its recipe just before
+// and after.
+type logged struct {
+	action   int64
+	cook     Cook
+	was, now Recipe
+}
+
+// logCook is LogCook. With once, one that's there already is left as it is,
+// for the same said again: action is 0, and cook is that one.
+func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLog, once bool) (out logged, err error) {
 	if l, err = l.clean(); err != nil {
-		return 0, 0, err
+		return logged{}, err
 	}
-	action, err = s.House.Do(ctx, by, "cook.log", "", func(a *house.Act) error {
+	out.action, err = s.House.Do(ctx, by, "cook.log", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
 		if err != nil {
 			return err
 		}
-		a.Subject = r.Title
+		a.Subject, out.was = r.Title, r
 		if l.Version == 0 {
 			l.Version = r.Current
+		}
+		if once {
+			if out.cook, err = told(ctx, a, recipe, l); out.cook.ID != 0 || err != nil {
+				return err
+			}
 		}
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_cooks (revision_id, created_at) SELECT id, ? FROM cooking_revisions WHERE recipe_id = ? AND number = ?`,
 			stamp(a), recipe, l.Version)
@@ -59,26 +85,52 @@ func (s *Store) LogCook(ctx context.Context, by house.By, recipe int64, l CookLo
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return cmpErr(err, house.ErrNotFound)
 		}
-		if cook, err = res.LastInsertId(); err != nil {
+		cook, err := res.LastInsertId()
+		if err != nil {
 			return err
 		}
 		if err := saveCook(ctx, a, cook, l); err != nil {
 			return err
 		}
-		if r.Status != Queued {
-			return nil
+		if r.Status == Queued {
+			status := ToRetry
+			if average(l.Ratings) >= 8 {
+				status = Keeper
+			}
+			if _, err := a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, status, recipe); err != nil {
+				return err
+			}
 		}
-		status := ToRetry
-		if average(l.Ratings) >= 8 {
-			status = Keeper
+		if out.cook, err = loadCook(ctx, a, cook); err != nil {
+			return err
 		}
-		_, err = a.ExecContext(ctx, `UPDATE cooking_recipes SET status = ? WHERE id = ?`, status, recipe)
+		out.now, err = load(ctx, a, recipe, 0)
 		return err
 	})
 	if err != nil {
-		return 0, 0, err
+		return logged{}, err
 	}
-	return cook, action, nil
+	return out, nil
+}
+
+// retry is how long after a call the same one is taken for it again.
+const retry = 10 * time.Minute
+
+// told finds the cook that l tells of again, if any. Two in one month can be
+// two, unless they're told together.
+func told(ctx context.Context, a *house.Act, recipe int64, l CookLog) (Cook, error) {
+	same, err := cooks(ctx, a, `v.recipe_id = ?1 AND v.number = ?2 AND (coalesce(c.cooked_on, '') = ?3 AND length(c.cooked_on) = 10
+			OR coalesce(c.cooked_on, '') IN (?3, ?4) AND c.created_at >= ?5)`,
+		recipe, l.Version, string(l.On), string(cmp.Or(l.before, l.On)), db.Time(a.At.Add(-retry)))
+	if err != nil {
+		return Cook{}, err
+	}
+	for _, c := range same {
+		if c.Changes == l.Changes && c.Notes == l.Notes && c.by(l.By) {
+			return c, nil
+		}
+	}
+	return Cook{}, nil
 }
 
 func cmpErr(err, otherwise error) error {

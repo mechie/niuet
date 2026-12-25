@@ -37,6 +37,7 @@ var en = map[string]string{
 	"cooking.error.dish":       "That dish can't be drawn: pick from the words it knows.",
 	"cooking.error.yield":      "How much it makes has to be a number, or a range that goes up.",
 	"cooking.error.time":       "The time has to be in minutes, and the active part no longer than the total.",
+	"cooking.error.long":       "That's too long for a recipe: it can have %d ingredients and as many steps.",
 	"cooking.error.ingredient": "Every ingredient needs a name.",
 	"cooking.error.note":       "Write something first.",
 	"cooking.error.date":       "That isn't a date.",

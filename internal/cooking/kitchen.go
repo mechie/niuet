@@ -3,6 +3,7 @@ package cooking
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 
@@ -102,6 +103,9 @@ type KitchenChange interface {
 type Changed struct {
 	Kind     string // of action: "stock.move"; "" when there was nothing to change
 	Name     string // what it did it to, as it's kept
+	Was      string // what it was called, if that changed
+	Who      string // whose taste, or "everyone"
+	Out      bool   // it was added, but they're out of it
 	From, To string // the tier or the strength it moved between
 	// Like are other things whose name has this one's words, when it added
 	// one: "miso" beside "white miso".
@@ -230,6 +234,14 @@ func to(was, now string) string {
 	return was
 }
 
+// renamed is the old name, if the new one is another.
+func renamed(was, now string) string {
+	if was == now {
+		return ""
+	}
+	return was
+}
+
 func toPtr(was string, now *string) string {
 	if now == nil {
 		return was
@@ -257,10 +269,27 @@ func (d *Changed) change(ctx context.Context, a *house.Act, kind string, same bo
 	return err
 }
 
+// whose names who a taste is of, by ID or 0, to assistants.
+func whose(ctx context.Context, a *house.Act, user int64) (string, error) {
+	if user == 0 {
+		return "everyone", nil
+	}
+	var name string
+	err := a.QueryRowContext(ctx, `SELECT display_name FROM users WHERE id = ?`, user).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = house.ErrNotFound
+	}
+	return name, err
+}
+
 const tasteNames = `SELECT id, subject FROM cooking_tastes WHERE coalesce(user_id, 0) = ? ORDER BY id`
 
 func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	id, name, like, err := named(ctx, a, c.Subject, tasteNames, c.User)
+	if err != nil {
+		return Changed{}, err
+	}
+	who, err := whose(ctx, a, c.User)
 	if err != nil {
 		return Changed{}, err
 	}
@@ -271,7 +300,7 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		if c.Strength == "" || c.Rename != "" {
 			return Changed{}, &UnknownError{name, like}
 		}
-		d := Changed{Kind: "taste.add", Name: name, To: c.Strength, Like: like}
+		d := Changed{Kind: "taste.add", Name: name, Who: who, To: c.Strength, Like: like}
 		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, strength, subject, folded, note) VALUES (?, ?, ?, ?, ?)`, null(c.User), c.Strength, d.Name, words.Key(d.Name), toPtr("", c.Note))
 		return d, err
 	}
@@ -283,7 +312,7 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	if err := taken(ctx, a, id, now.Subject, tasteNames, c.User); err != nil {
 		return Changed{}, err
 	}
-	d := Changed{Name: now.Subject}
+	d := Changed{Name: now.Subject, Was: renamed(was.Subject, now.Subject), Who: who}
 	if now.Strength != was.Strength {
 		d.From, d.To = was.Strength, now.Strength
 	}
@@ -292,7 +321,13 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 }
 
 func (c RemoveTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
-	return remove(ctx, a, "taste.remove", c.Subject, `DELETE FROM cooking_tastes WHERE id = ?`, tasteNames, c.User)
+	who, err := whose(ctx, a, c.User)
+	if err != nil {
+		return Changed{}, err
+	}
+	d, err := remove(ctx, a, "taste.remove", c.Subject, `DELETE FROM cooking_tastes WHERE id = ?`, tasteNames, c.User)
+	d.Who = who
+	return d, err
 }
 
 // remove deletes the row that has name.
@@ -322,9 +357,9 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		if c.Tier == "" || c.Rename != "" {
 			return Changed{}, &UnknownError{name, like}
 		}
-		d := Changed{Kind: "stock.add", Name: name, To: c.Tier, Like: like}
+		d := Changed{Kind: "stock.add", Name: name, To: c.Tier, Out: c.Out != nil && *c.Out, Like: like}
 		_, err := a.ExecContext(ctx, `INSERT INTO cooking_stock (name, folded, category, tier, note, out) VALUES (?, ?, ?, ?, ?, ?)`,
-			d.Name, words.Key(d.Name), toPtr("", c.Category), c.Tier, toPtr("", c.Note), c.Out != nil && *c.Out)
+			d.Name, words.Key(d.Name), toPtr("", c.Category), c.Tier, toPtr("", c.Note), d.Out)
 		return d, err
 	}
 	var was StockItem
@@ -338,7 +373,7 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	if err := taken(ctx, a, id, now.Name, stockNames); err != nil {
 		return Changed{}, err
 	}
-	d := Changed{Name: now.Name}
+	d := Changed{Name: now.Name, Was: renamed(was.Name, now.Name)}
 	kind := "stock.edit"
 	if now.Tier != was.Tier {
 		kind, d.From, d.To = "stock.move", was.Tier, now.Tier
@@ -383,7 +418,7 @@ func (c SetEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	if err := taken(ctx, a, id, now.Name, equipmentNames); err != nil {
 		return Changed{}, err
 	}
-	d := Changed{Name: now.Name}
+	d := Changed{Name: now.Name, Was: renamed(was.Name, now.Name)}
 	return d, d.change(ctx, a, "equipment.edit", now == was, `UPDATE cooking_equipment SET name = ?, folded = ?, have = ?, note = ? WHERE id = ?`, now.Name, words.Key(now.Name), now.Have, now.Note, id)
 }
 
@@ -417,7 +452,7 @@ func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	if err := taken(ctx, a, id, now.Topic, noteTopics); err != nil {
 		return Changed{}, err
 	}
-	d := Changed{Name: now.Topic}
+	d := Changed{Name: now.Topic, Was: renamed(was.Topic, now.Topic)}
 	if id == 0 {
 		d.Kind, d.Like = "house_note.add", like
 		_, err := a.ExecContext(ctx, `INSERT INTO cooking_house_notes (topic, folded, text) VALUES (?, ?, ?)`, now.Topic, words.Key(now.Topic), now.Text)

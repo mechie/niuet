@@ -110,6 +110,34 @@ can forget to take part: a write to its tables outside an action fails.
 - Personal settings aren't actions: nobody wants them in the shared
   history.
 
+## Assistants
+
+### Assistants are told the hard limits every time (2026-12-22)
+A connector's context isn't loaded by itself: an assistant has to call
+`kitchen_context`, which the server's instructions and the tool's
+description both ask it to. In case it doesn't, every answer about a
+recipe, read or written, ends with what someone must never be given.
+Stock and tastes left unread make a poor suggestion; an allergy left
+unread makes a dangerous one.
+
+### Tools speak as people do (2026-12-22)
+Recipes by number, everything else by name, ratings in stars, amounts as
+written. Every change answers with what it did, for whom, and an action
+number that undoes it. Something not found is answered with what's close,
+so the assistant asks instead of guessing. An edit says which version it
+started from and is refused if there's a newer one. Deleting a recipe for
+good is only in the app; assistants can archive.
+A cook with the same day, version, words and cooks as one that's there is
+the same call sent again: the answer shows that one, stars included, and
+says nothing changed. Other stars don't make it another cook, since they
+are more often a correction, which is made in the app.
+
+### A section brings its own tools (2026-12-22)
+A `web.Section` has `Tools`, made for one caller, and `Instructions` for
+when to use them; the shell joins them into one MCP server and adds
+`undo_action`. A tool without annotations only reads, and those are all a
+read-only connection gets.
+
 ## The interface
 
 ### A shell the sections plug into (2026-12-22)

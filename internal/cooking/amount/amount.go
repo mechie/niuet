@@ -29,7 +29,7 @@ const most = 1e6
 // part, stays as text, which neither scales nor converts.
 func Parse(text string) Amount {
 	text = strings.Join(strings.Fields(text), " ")
-	if a, rest := cut(text); rest == "" {
+	if a, rest := cut(text, whole); rest == "" {
 		a.Text = text
 		return a
 	}
@@ -40,7 +40,7 @@ func Parse(text string) Amount {
 // soy sauce" is 2 tbsp and "soy sauce".
 func Cut(line string) (a Amount, rest string) {
 	line = strings.Join(strings.Fields(line), " ")
-	a, rest = cut(line)
+	a, rest = cut(line, whole)
 	if a.Low == 0 {
 		return Amount{}, line
 	}
@@ -90,7 +90,9 @@ var (
 	unitRE = regexp.MustCompile(`^ ?((?:fl\.? ?)?[\pL·]+)\.?`)
 	// moreRE is an amount that goes on after what was read of it.
 	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—/] ?)` + number + `|(?i:(?:plus|and) an?|(?:més|más|i|y) una?) |(?i:(?:i|y) (?:mitj[aà]?|mig|medi[ao])(?: |$)))`)
-	oneRE  = regexp.MustCompile(`^(?i:an?|una?) `)
+	// hyphenRE is the rest of a word that a unit's name starts: "T-bone".
+	hyphenRE = regexp.MustCompile(`^-\pL`)
+	oneRE    = regexp.MustCompile(`^(?i:an?|una?) `)
 )
 
 var vulgar = map[string]float64{
@@ -99,11 +101,12 @@ var vulgar = map[string]float64{
 }
 
 // cut is Cut without the words between the amount and what it's of. With
-// no number at the start, it returns the zero Amount and all of s.
-func cut(s string) (Amount, string) {
+// no number at the start, it returns the zero Amount and all of s. ends says
+// whether a unit does where the rest starts.
+func cut(s string, ends func(rest string) bool) (Amount, string) {
 	if m := oneRE.FindString(s); m != "" {
 		// "a pinch", but not "a chicken".
-		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" && whole(rest) {
+		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" && ends(rest) {
 			return Amount{Low: 1, Unit: unit}, strings.TrimSpace(rest)
 		}
 		return Amount{}, s
@@ -118,7 +121,7 @@ func cut(s string) (Amount, string) {
 		rest = rest[len(second[0]):]
 	}
 	unit, after := cutUnit(rest)
-	if unit != "" && !whole(after) { // "1 kg-2 kg", "2 cups/480 ml", "2 T-bones"
+	if unit != "" && !ends(after) { // "1 kg-2 kg", "2 cups/480 ml", "2 T-bones"
 		return Amount{}, s
 	}
 	a := Amount{Low: value(first, unit), Unit: unit}
@@ -227,4 +230,22 @@ func between(low, high float64, unit string) Amount {
 		high = 0
 	}
 	return Amount{Low: low, High: high, Unit: unit}
+}
+
+// CutNumber is Cut for a number of things that aren't measured: "12
+// muffins" is 12 and "muffins", and so are "2 pots" and "a pot", and "2
+// T-bone steaks", where the T is no tablespoon.
+func CutNumber(s string) (Amount, string) {
+	s = strings.Join(strings.Fields(s), " ")
+	a, rest := cut(s, func(rest string) bool { return whole(rest) || hyphenRE.MatchString(rest) })
+	if a.Unit != "" {
+		// The unit's word, or what's between the number and the rest.
+		m := oneRE.FindString(s)
+		if m == "" {
+			m = numberRE.FindString(s)
+			m += rangeRE.FindString(s[len(m):])
+		}
+		a.Unit, rest = "", strings.TrimSpace(s[len(m):])
+	}
+	return a, rest
 }

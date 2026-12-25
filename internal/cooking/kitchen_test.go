@@ -66,7 +66,7 @@ func TestStock(t *testing.T) {
 		{SetStock{Name: "white miso", Out: new(false)}, Changed{Kind: "stock.back", Name: "white miso"}, StockItem{Name: "white miso", Tier: "usually", Note: "in the door"}},
 		{SetStock{Name: "white miso", Tier: "always", Out: new(true)}, Changed{Kind: "stock.out", Name: "white miso", From: "usually", To: "always"}, StockItem{Name: "white miso", Tier: "always", Note: "in the door", Out: true}},
 		{SetStock{Name: "white miso", Tier: "usually", Out: new(false)}, Changed{Kind: "stock.back", Name: "white miso", From: "always", To: "usually"}, StockItem{Name: "white miso", Tier: "usually", Note: "in the door"}},
-		{SetStock{Name: "white miso", Rename: "White miso", Category: new("Pastes"), Note: new("")}, Changed{Kind: "stock.edit", Name: "White miso"}, StockItem{Name: "White miso", Category: "Pastes", Tier: "usually"}},
+		{SetStock{Name: "white miso", Rename: "White miso", Category: new("Pastes"), Note: new("")}, Changed{Kind: "stock.edit", Name: "White miso", Was: "white miso"}, StockItem{Name: "White miso", Category: "Pastes", Tier: "usually"}},
 	} {
 		did, _ := update(t, s, tc.c)
 		if !reflect.DeepEqual(did, []Changed{tc.want}) || !slices.Contains(kitchen(t, s).Stock, tc.now) {
@@ -284,11 +284,11 @@ func TestTastes(t *testing.T) {
 	}
 
 	did, _ := update(t, s, SetTaste{User: 1, Subject: "Coriander", Strength: "never"})
-	if !reflect.DeepEqual(did[0], Changed{Kind: "taste.edit", Name: "coriander", From: "avoid", To: "never"}) || kind(t, s) != "taste.edit coriander" {
+	if !reflect.DeepEqual(did[0], Changed{Kind: "taste.edit", Name: "coriander", Who: "Alex", From: "avoid", To: "never"}) || kind(t, s) != "taste.edit coriander" {
 		t.Errorf("%+v", did)
 	}
 	did, _ = update(t, s, SetTaste{User: 1, Subject: "coriander", Rename: "Fresh coriander", Note: new("cooked is fine")})
-	if !reflect.DeepEqual(did[0], Changed{Kind: "taste.edit", Name: "Fresh coriander"}) {
+	if !reflect.DeepEqual(did[0], Changed{Kind: "taste.edit", Name: "Fresh coriander", Was: "coriander", Who: "Alex"}) {
 		t.Errorf("%+v", did)
 	}
 	if _, action := update(t, s, SetTaste{User: 1, Subject: "Fresh coriander", Strength: "never"}); action != 0 {
