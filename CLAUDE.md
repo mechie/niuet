@@ -11,7 +11,9 @@ packages it imports and whose structure it follows.
 
 - `docs/decisions.md`: what has been decided and why. Check it before
   re-deciding anything.
-- `docs/development.md`: the checks, and what CI runs.
+- `docs/schema.md`: the tables in plain words. Keep it in step with the
+  migrations.
+- `docs/development.md`: the checks, what CI runs, and the packages.
 
 ## No personal data
 
@@ -30,6 +32,11 @@ data; leave out anything in doubt.
   first; each direct dependency is justified in the README.
 - **No Node, no npm, no build step** for the frontend. Pages must work
   without JavaScript.
+- **Every change to shared data is an action.** Write through `house.Do`;
+  the audit triggers refuse a write outside one. A new table is listed as
+  audited or not in `internal/db/audit.go`, and if audited has
+  `id INTEGER PRIMARY KEY AUTOINCREMENT` and no cascading foreign keys
+  (tests check).
 - **gosec runs in `make lint`.** Fix a finding, or mark a false positive
   with `// #nosec G### -- why` on its line (the rule and reason are
   required).

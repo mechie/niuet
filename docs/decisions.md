@@ -47,3 +47,22 @@ at the version that was made, so a rating stays with what it rated.
 ### Ratings are half stars (2026-12-22)
 Stored as whole numbers from 1 to 10; shown, entered and spoken as half
 stars, so "a 4" can't be read as 4 out of 10.
+
+### Every change is an action (2026-12-22)
+Whatever someone does (save a recipe, tick an item) is one action: who did
+it, through which assistant if any, what it's called and when, with every
+row it wrote (`house.Do`, triggers in `internal/db/audit.go`). The history
+and the undo of every section come from that, and nothing a section adds
+can forget to take part: a write to its tables outside an action fails.
+- **Undo is whole or not at all.** It puts every row back as it was, and
+  refuses when one has changed since or something new depends on it,
+  rather than taking someone else's later work along. Undo is an action
+  too, so it can be undone.
+- **An assistant undoes only its own connection's actions**; a person,
+  anyone's.
+- **Rows are really deleted**, and the log brings them back. Rejected:
+  Butaca's `deleted_at` on every table, which every query must remember.
+- **Foreign keys never cascade between audited tables**: undoing "added a
+  recipe" must fail, not delete the notes others left on it.
+- Personal settings aren't actions: nobody wants them in the shared
+  history.
