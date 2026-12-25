@@ -21,7 +21,7 @@
 {{define "content"}}
 {{$d := .Data}}
 <div class="stepping" id="step" data-awake>
-  <div class="at" role="img" aria-label="{{t "cooking.step_of" $d.Step $d.Of}}">{{range $d.Dots}}<span{{if .}} class="past"{{end}}></span>{{end}}</div>
+  <div class="at" role="img" data-say="{{t "cooking.step_of" $d.Step $d.Of}}" aria-label="{{t "cooking.step_of" $d.Step $d.Of}}">{{range $d.Dots}}<span{{if .}} class="past"{{end}}></span>{{end}}</div>
   <p class="now">{{range $d.Text}}{{if .Other}}<span data-other="{{.Other}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
   {{with $d.Needs}}<ul class="card needs">{{range .}}<li>{{if .Amount}}<span class="much">{{template "amount" .}}</span>{{end}}<span>{{.Name}}{{with .Note}}<span class="meta">, {{.}}</span>{{end}}</span></li>
   {{end}}</ul>{{end}}

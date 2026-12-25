@@ -24,7 +24,7 @@
 //                  and a tapped link that the swap under way is to redraw
 //   data-top       link whose swap is another page's worth: shown from its
 //                  top, and tapped twice it's followed once
-//   data-say       text read out when a swap changes it
+//   data-say       read out when a swap changes it: what it says, or its text
 //   data-other="…" text that a tap changes for this, and back
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
@@ -178,8 +178,9 @@
         if (!was || !now) return;
         was.replaceWith(now);
         others(now);
-        var say = now.querySelector("[data-say]");
-        if (said && say) said.textContent = say.textContent;
+        var say = now.querySelector("[data-say]"), old = was.querySelector("[data-say]");
+        var says = function (s) { return s && (s.dataset.say || s.textContent); };
+        if (said && say && says(say) !== says(old)) said.textContent = says(say);
         timers(now);
         if (focus && !now.contains(document.activeElement)) {
           // At the last of them there's only the way back, beside what's said.
