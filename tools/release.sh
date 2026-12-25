@@ -97,26 +97,36 @@ fi
 
 # The latest run of each check on a commit: name, status, conclusion, URL.
 checks() {
-	gh api "repos/$REPO/commits/$1/check-runs?per_page=100" --jq '
-		.check_runs | group_by(.name) | map(max_by(.id)) | .[] |
-		[.name, .status, (.conclusion // ""), .html_url] | @tsv'
+	all=$(gh api --paginate "repos/$REPO/commits/$1/check-runs?per_page=100" --jq '
+		.check_runs[] | [.name, .status, (.conclusion // ""), .html_url, .id] | @tsv') || die "can't read the checks of $1"
+	printf '%s\n' "$all" | awk -F '\t' '
+		$5 + 0 > last[$1] { last[$1] = $5 + 0; run[$1] = $1 "\t" $2 "\t" $3 "\t" $4 }
+		END { for (n in run) print run[n] }'
 }
 
-# tested COMMIT WHAT: its tests and e2e tests ran and passed. Skipped, which
-# is enough for a pull request's rules, isn't.
+# What a commit has to pass to be released: the tests, and the image being
+# built for each machine and starting.
+TESTS='test
+e2e
+image (amd64)
+image (arm64)'
+
+# tested COMMIT WHAT: it passed those. Skipped, which is enough for a pull
+# request's rules, isn't.
 tested() {
-	runs=$(checks "$1")
-	for want in test e2e; do
+	runs=$(checks "$1") || exit 1
+	printf '%s\n' "$TESTS" | while IFS= read -r want; do
 		printf '%s\n' "$runs" | awk -F '\t' -v n="$want" '$1 == n && $3 == "success" { ok = 1 } END { exit !ok }' ||
 			die "$2 ($1) has no passing '$want' check: is its CI done and green?"
-	done
+	done || exit 1
 }
 
 # failed COMMIT: one of those ran on it and didn't pass.
 failed() {
-	runs=$(checks "$1")
-	printf '%s\n' "$runs" | awk -F '\t' '
-		($1 == "test" || $1 == "e2e") && $2 == "completed" && $3 != "success" { bad = 1 } END { exit !bad }'
+	runs=$(checks "$1") || exit 1
+	printf '%s\n' "$runs" | awk -F '\t' -v tests="$(printf '%s' "$TESTS" | tr '\n' '|')" '
+		BEGIN { n = split(tests, t, "|"); for (i = 1; i <= n; i++) want[t[i]] = 1 }
+		$1 in want && $2 == "completed" && $3 != "success" { bad = 1 } END { exit !bad }'
 }
 
 # A commit is green when it's tested and no check failed or is still
@@ -132,9 +142,8 @@ $bad"
 # The checks a PR into the branch must pass: its rules', else the tests.
 required() {
 	r=$(gh api "repos/$REPO/rules/branches/$1" --jq '.[] |
-		select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
-	printf '%s\n' "${r:-test
-e2e}"
+		select(.type == "required_status_checks") | .parameters.required_status_checks[].context') || die "can't read the rules of $1"
+	printf '%s\n' "${r:-$TESTS}"
 }
 
 # wait_for COMMIT CHECKS WHAT FIX waits until each check, one a line, has
@@ -143,7 +152,7 @@ e2e}"
 wait_for() {
 	start=$(date +%s)
 	while :; do
-		runs=$(checks "$1")
+		runs=$(checks "$1") || exit 1
 		waiting=
 		missing=
 		while IFS= read -r want; do
@@ -297,7 +306,8 @@ fi
 if [ -z "$SHA" ]; then
 	# Wait for the PR's required checks, then merge it.
 	HEAD_SHA=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
-	wait_for "$HEAD_SHA" "$(required "$BASE")" "PR #$PR_NUMBER" \
+	CHECKS=$(required "$BASE") || exit 1
+	wait_for "$HEAD_SHA" "$CHECKS" "PR #$PR_NUMBER" \
 		"Push a fix to $HEAD_BRANCH and run again, or close the PR and delete that branch to start over."
 	# sha: merge only the head whose checks passed; a newer push makes GitHub refuse.
 	SHA=$(gh api -X PUT "repos/$REPO/pulls/$PR_NUMBER/merge" -f merge_method=merge -f sha="$HEAD_SHA" --jq .sha) ||
@@ -308,8 +318,7 @@ fi
 
 # What's tagged is what the tests ran on: the merge can have in it what
 # landed on the branch since the pull request's own ran.
-wait_for "$SHA" "test
-e2e" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE, and once that's green run this again."
+wait_for "$SHA" "$TESTS" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE, and once that's green run this again."
 tested "$SHA" "$BASE"
 
 git fetch -q origin "refs/heads/$BASE"
