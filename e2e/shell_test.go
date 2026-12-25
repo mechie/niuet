@@ -186,6 +186,15 @@ func TestReopen(t *testing.T) {
 	if at := s.path(); at != "/notes/3" {
 		t.Errorf("with signal again it opens on %s", at)
 	}
+	// The settings aren't one to open on, seen or not.
+	s.offline(func() {
+		s.open("/settings")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+	})
+	s.open("/")
+	if at := s.path(); at != "/notes/3" {
+		t.Errorf("after settings that couldn't be seen it opens on %s", at)
+	}
 	// A form that's refused is still where it was left.
 	s.open("/notes/new")
 	s.expectError(s.base + "/notes/new")
