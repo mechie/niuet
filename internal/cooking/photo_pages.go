@@ -15,11 +15,11 @@ func (s *pages) photoRoutes(mux web.Router) {
 
 func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 	to := Path(recipeID(r), "") + "#photos"
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if sent.saved {
-		s.Did(w, r, sent.action)
+	if sent.Saved {
+		s.Did(w, r, sent.Action)
 		web.SeeOther(w, r, to)
 		return
 	}
@@ -38,7 +38,7 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	sent.saved, sent.action = true, action
+	sent.Saved, sent.Action = true, action
 	s.Did(w, r, action)
 	web.SeeOther(w, r, to)
 }

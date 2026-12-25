@@ -108,6 +108,13 @@ func (s *Store) onPhotos(ctx context.Context, by house.By, kind string, id int64
 }
 
 func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
+	to, sent := noteURL(noteID(r))+"#photos", s.sent.Of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.Saved {
+		s.did(w, r, sent.Action, nil, to)
+		return
+	}
 	files, err := s.SavePhotos(r, "photos")
 	if err == nil && len(files) == 0 {
 		err = house.Invalid("photos", "error.photo_none")
@@ -116,12 +123,11 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	id := noteID(r)
-	action, err := s.AddPhotos(r.Context(), s.By(r), id, files)
-	if err != nil {
+	sent.Action, err = s.AddPhotos(r.Context(), s.By(r), noteID(r), files)
+	if sent.Saved = err == nil; !sent.Saved {
 		s.Photos.Drop(files...)
 	}
-	s.did(w, r, action, err, noteURL(id)+"#photos")
+	s.did(w, r, sent.Action, err, to)
 }
 
 // photoPage is a photo to look at, and what can be done with it.

@@ -386,9 +386,10 @@ func TestNotePages(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())
 	b.Get("/notes").OK(200).Has("No notes yet", `href="/notes/new"`).Lacks("[notes.", `name="q"`)
-	b.Get("/notes/new").OK(200).Has(`action="/notes/new"`, `name="colour" value="" checked`).Lacks(`name="base"`)
+	b.Get("/notes/new").OK(200).Has(`action="/notes/new"`, `name="key" value="`, `name="colour" value="" checked`).Lacks(`name="base"`)
 	b.Post("/notes/new", url.Values{"title": {""}, "text": {" "}, "colour": {"teal"}}).OK(422).Has("Write something first.", `value="teal" checked`)
-	b.Post("/notes/new", url.Values{"title": {"Plants"}, "text": {"Fern & **cactus**"}, "colour": {"teal"}}).To("/notes/1")
+	b.Post("/notes/new", url.Values{"title": {"Plants"}, "text": {"Fern & **cactus**"}, "colour": {"teal"}, "key": {"a"}}).To("/notes/1")
+	b.Post("/notes/new", url.Values{"title": {"Plants"}, "text": {"Fern & **cactus**"}, "colour": {"teal"}, "key": {"a"}}).To("/notes/1") // its answer was lost
 	b.Get("/notes/1").OK(200).Has("<h1>Plants</h1>", "<p>Fern &amp; <strong>cactus</strong></p>", `class="paper reading teal"`, "Wrote the note Plants", "alex · ", `name="pinned" value="yes"`).Lacks("/notes/1/versions")
 	b.Get("/notes").Has(`class="paper teal" href="/notes/1"`, "Fern &amp; cactus", `name="q"`).Lacks(`aria-label="Pinned"`)
 	b.Post("/notes/1", url.Values{"pinned": {"yes"}}).To("/notes/1")

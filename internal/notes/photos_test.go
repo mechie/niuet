@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -52,6 +53,16 @@ func TestPhotos(t *testing.T) {
 	if action, err := s.Caption(t.Context(), alex, id, 2, "", "The tin"); action != 0 || err != nil {
 		t.Errorf("the same caption: %d, %v", action, err)
 	}
+
+	// Sent twice, they're added once.
+	keys := regexp.MustCompile(`name="key" value="([^"]+)"`)
+	twice := url.Values{"key": {keys.FindStringSubmatch(b.Get(noteURL(other)).OK(200).Body.String())[1]}}
+	b.Send(noteURL(other)+"/photos", twice, "photos", picture(t)).To(noteURL(other) + "#photos")
+	b.Send(noteURL(other)+"/photos", twice, "photos", picture(t)).To(noteURL(other) + "#photos")
+	if n, err := s.Note(t.Context(), other, 0); err != nil || len(n.Photos) != 1 {
+		t.Errorf("sent twice: %+v, %v", n.Photos, err)
+	}
+	b.Get(noteURL(other)).Has("Added photos to Plants")
 
 	// What an assistant is told of them, and what the export has.
 	tl := &tools{Store: s, c: web.Caller{URL: "https://niuet.example.ts.net"}}
@@ -117,8 +128,8 @@ func TestPhotos(t *testing.T) {
 	b.Send("/notes/9/photos", nil, "photos", picture(t)).OK(404)
 	b.Send(at+"/photos", nil, "photos", picture(t), []byte("not one")).OK(422).Has("isn&#39;t a photo Niuet can open")
 	b.Send(at+"/photos", nil, "photos", nil).OK(422).Has("Pick a photo first")
-	if n := files(); n != 4 {
-		t.Errorf("%d files, want 4", n)
+	if n := files(); n != 6 {
+		t.Errorf("%d files, want 6", n)
 	}
 
 	// They go with the note, and come back with it.
