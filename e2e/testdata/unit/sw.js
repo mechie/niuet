@@ -376,6 +376,35 @@ swTest("only the app says what to read ahead, and of its own", async () => {
   equal(await near(), [], "kept");
 });
 
+swTest("letting go of an old one doesn't take the new one that's kept meanwhile", async () => {
+  answers["/r/2"] = page("old");
+  answers["/r/3"] = page("another");
+  await tell({ ahead: ["/r/2"] });
+  const now = Date.now, match = Cache.prototype.match, looked = later();
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    let second;
+    Cache.prototype.match = async function (req) {
+      const was = await match.call(this, req);
+      if (req.url && !second) { // the sweep's, which has a request
+        answers["/r/2"] = page("new");
+        second = tell({ ahead: ["/r/2"], again: true });
+        await Promise.race([second, new Promise((r) => setTimeout(r, 200))]);
+        looked.done();
+      }
+      return was;
+    };
+    await tell({ ahead: ["/r/3"] });
+    await looked;
+    await second;
+    answers = {};
+    equal(await open("/r/2"), "new", "the copy");
+  } finally {
+    Date.now = now;
+    Cache.prototype.match = match;
+  }
+});
+
 swTest("what's read ahead isn't shown once it's old", async () => {
   answers["/r/2"] = page("<!doctype html><html lang=en>");
   await tell({ ahead: ["/r/2"] });

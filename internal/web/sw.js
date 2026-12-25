@@ -45,13 +45,26 @@ async function readAhead(addresses, again) {
     const headers = new Headers(res.headers);
     headers.set("Niuet-Until", Date.now() + HOURS * 3600000);
     const copy = new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers });
-    if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
+    await inTurn(async () => {
+      if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
+    });
   }).map((read) => read.catch(() => {}))); // one that's cut short doesn't stop the others
   for (const req of await pages.keys()) {
     const url = new URL(req.url);
     const mine = want.some((w) => w.href === url.href);
-    if ((latest.has(url.pathname) && !wanted(url)) || (!mine && old(await pages.match(req)))) await pages.delete(req);
+    await inTurn(async () => {
+      if ((latest.has(url.pathname) && !wanted(url)) || (!mine && old(await pages.match(req)))) await pages.delete(req);
+    });
   }
+}
+
+// inTurn does what looks at a copy and then writes or deletes it, one after
+// another: what another put there meanwhile would go.
+let turn = Promise.resolve();
+function inTurn(f) {
+  const mine = turn.then(f);
+  turn = mine.catch(() => {});
+  return mine;
 }
 
 const old = (res) => Boolean(res) && Number(res.headers.get("Niuet-Until")) < Date.now();
