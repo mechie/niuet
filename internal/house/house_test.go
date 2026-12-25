@@ -363,6 +363,25 @@ func TestUndoneKinds(t *testing.T) {
 	}
 }
 
+// The latest there is, is never ahead of the clock, nor of what was done.
+func TestLatest(t *testing.T) {
+	h := newHouse(t)
+	now := t0
+	h.Now = func() time.Time { return now }
+	want := func(at time.Time) {
+		t.Helper()
+		if got, err := h.Latest(t.Context()); err != nil || !got.Equal(at) {
+			t.Errorf("%v, %v, want %v", got, err, at)
+		}
+	}
+	want(t0)
+	do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`)
+	now = t0.AddDate(1, 0, 0)
+	want(t0)
+	now = t0.Add(-time.Hour)
+	want(now)
+}
+
 // What was done before a time can't be undone any more, but the history
 // has it, and what was done since goes on as it was.
 func TestForget(t *testing.T) {
