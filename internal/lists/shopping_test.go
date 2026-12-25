@@ -30,8 +30,34 @@ func TestShoppingMoved(t *testing.T) {
 	if on := shopping.On("Rice"); shopping.To.Label != "Market" || on.Label != "Market" {
 		t.Errorf("it goes to %v, and rice is on %v", shopping.To, on)
 	}
-	if _, all, err := s.List(t.Context(), 2); err != nil || len(all) != 1 || all[0].Text != "Rice" || all[0].Ticked {
+	if _, all, err := s.List(t.Context(), 2); err != nil || len(all) != 1 || all[0].Text != "Rice" || all[0].Ticked || all[0].ID != 1 {
 		t.Errorf("%+v, %v", all, err)
+	}
+	// It goes on being followed.
+	b.Post("/lists/new", url.Values{"name": {"Bulk"}})
+	b.Post("/lists/2/items/1", url.Values{"text": {"Rice"}, "list": {"3"}})
+	if shopping, err := b.App.Shopping(t.Context()); err != nil || shopping.To.Label != "Bulk" {
+		t.Errorf("moved again, it goes to %v, %v", shopping.To, err)
+	}
+}
+
+// So does one that was there first, whose ticks still count.
+func TestShoppingMovedOnto(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	for _, name := range []string{"DIY", "Market", "Bulk"} {
+		b.Post("/lists/new", url.Values{"name": {name}})
+	}
+	b.Post("/lists/2/put", url.Values{"text": {"Rice"}})
+	b.Post("/lists/1/items", url.Values{"text": {"rice"}})
+	s := &Store{House: b.House}
+	if _, _, err := s.Update(t.Context(), house.By{User: 1}, Update{Move: []Move{{From: "DIY", To: "Market", Items: []string{"rice"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	b.Post("/lists/2/items/1/tick", url.Values{"on": {"yes"}}).To("/lists/2")
+	b.Post("/lists/2/items/1", url.Values{"text": {"Rice"}, "list": {"3"}})
+	if shopping, err := b.App.Shopping(t.Context()); err != nil || shopping.To.Label != "Bulk" {
+		t.Errorf("it goes to %v, %v", shopping.To, err)
 	}
 }
 

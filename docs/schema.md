@@ -76,7 +76,7 @@ WHERE v.recipe_id = 4 ORDER BY v.number, c.cooked_on;
 | Table | Holds |
 | --- | --- |
 | `lists_lists` | a list, in use or archived. Its number is never given out twice, and `folded` keeps its name unique, as in the kitchen; an item's, what it says, on its list |
-| `lists_items` | what's on it, in the order of `position`; `ticked_at` is empty while it's to do, and has milliseconds (`…:SS.000Z`), as several are ticked in a second. Those ticked show after the rest, the last one ticked first. `added_by` is who added it, or put it back after it was ticked |
+| `lists_items` | what's on it, in the order of `position`; `ticked_at` is empty while it's to do, and has milliseconds (`…:SS.000Z`), as several are ticked in a second. Those ticked show after the rest, the last one ticked first. `added_by` is who added it, or put it back after it was ticked, and `put` the action that put it there because the house ran out of it |
 
 ```sql
 -- What's still to do, list by list

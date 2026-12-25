@@ -248,8 +248,11 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 		if l.Archived && kind == "item.put" { // since it was offered: nobody would find it there
 			return house.ErrNotFound
 		}
-		i, _, err := addItem(ctx, a, l.ID, text)
+		i, isNew, err := addItem(ctx, a, l.ID, text)
 		a.Subject = about(i.Text, l.Name)
+		if err == nil && kind == "item.put" && (isNew || i.Ticked) {
+			_, err = a.ExecContext(ctx, `UPDATE lists_items SET put = ? WHERE id = ?`, a.ID, i.ID)
+		}
 		return err
 	})
 }
