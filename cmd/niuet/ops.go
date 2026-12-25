@@ -344,21 +344,21 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 		if err := app.PruneConnections(ctx); err != nil && ctx.Err() == nil {
 			log.Warn("forgetting expired sign-ins", "err", err)
 		}
-		latest, err := app.House.Latest(ctx)
-		if err != nil {
-			if ctx.Err() == nil {
-				log.Warn("reading when something was last done", "err", err)
-			}
-			latest = time.Time{} // nothing is older
-		}
 		if app.UndoDays > 0 {
-			if n, err := app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays)); err != nil && ctx.Err() == nil {
+			latest, err := app.House.Latest(ctx)
+			n := 0
+			if err == nil {
+				n, err = app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays))
+			}
+			if err != nil && ctx.Err() == nil {
 				log.Warn("forgetting what can no longer be undone", "err", err)
 			} else if n > 0 {
 				log.Info("forgot what can no longer be undone", "actions", n)
 			}
 		}
-		if n, err := app.Photos.Prune(ctx, d, latest); err != nil && ctx.Err() == nil {
+		// Those have nothing to do with what was last done: one shared to the
+		// app and left there is no action.
+		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("deleting photos nothing has", "err", err)
 		} else if n > 0 {
 			log.Info("deleted photos nothing has", "files", n)

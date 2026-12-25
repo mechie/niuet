@@ -818,6 +818,60 @@ func TestChoresForget(t *testing.T) {
 	}
 }
 
+// A picture that nothing ever had goes though nobody has done anything
+// since it came.
+func TestChoresPhotos(t *testing.T) {
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d, Now: func() time.Time { return time.Now().AddDate(0, 0, -9) }}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+		_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	left := filepath.Join(files.Dir, "abcdefghijklmnopqrstuvwxyz.jpg")
+	if err := os.WriteFile(left, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	came := time.Now().AddDate(0, 0, -2)
+	if err := os.Chtimes(left, came, came); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &bytes.Buffer{}
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+	if _, err := os.Stat(left); err == nil || !strings.Contains(logs.String(), "files=1") {
+		t.Errorf("it's still there: %v, %s", err, logs)
+	}
+
+	// What goes wrong is said, unless it's that the app is stopping.
+	app.UndoDays = 180
+	d.Close()
+	for _, stopping := range []bool{false, true} {
+		logs.Reset()
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		if stopping {
+			stop()
+		}
+		chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+		stop()
+		for _, what := range []string{"no longer be undone", "photos nothing has"} {
+			if strings.Contains(logs.String(), what) == stopping {
+				t.Errorf("stopping: %v, about %q: %s", stopping, what, logs)
+			}
+		}
+	}
+}
+
 // A server that starts with its clock ahead lets go of nothing.
 func TestChoresClockAhead(t *testing.T) {
 	d := dbtest.Migrated(t)

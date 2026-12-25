@@ -260,3 +260,21 @@ func TestPrune(t *testing.T) {
 		}
 	}
 }
+
+func TestMaking(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name string
+		want bool
+	}{{"notes.tmp", false}, {"niuet-20261024-033000Z.sqlite3", false}, {"niuet-20261024-033100Z.sqlite3.tmp", true}} {
+		if err := os.WriteFile(filepath.Join(dir, c.name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Making(dir); err != nil || got != c.want {
+			t.Errorf("with %s: %v, %v", c.name, got, err)
+		}
+	}
+	if _, err := Making(filepath.Join(dir, "none")); err == nil {
+		t.Error("no folder is no error")
+	}
+}

@@ -111,11 +111,13 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
 What's deleted in the app can be undone for 180 days, or as many as
 `NIUET_UNDO_DAYS` says (0: always), counted back from the last thing anyone
-did in it. After that it's gone from the database,
-photos included, and from the backups as the snapshots that had it go: a
-year later, with those of the last 12 months. With only a few days, a phone
-that was without signal for longer can bring back to a list what someone else
-took off meanwhile.
+did in it. After that it's gone from the database, photos included, and from
+the backups as the snapshots that had it go: about a year later, with those of
+the last 12 months. That's no promise of a date: where nobody does anything
+undo stays, a month without a snapshot doesn't count as one of the 12, and
+your backup tool keeps its own copies for as long as you tell it.
+With only a few days, a phone that was without signal for longer can bring
+back to a list what someone else took off meanwhile.
 
 ### Restoring
 
