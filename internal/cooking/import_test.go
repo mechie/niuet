@@ -135,6 +135,18 @@ func TestImportDefaults(t *testing.T) {
 	if r, err := s.Recipe(t.Context(), 5, 0); err != nil || r.Version.At.Hour() != 8 {
 		t.Errorf("%+v, %v", r.Version, err)
 	}
+	// Nor is it from before what has no day, and is from now.
+	east := time.FixedZone("", 14*60*60)
+	late := &Store{House: &house.House{DB: s.House.DB, Now: func() time.Time { return time.Date(2026, 12, 25, 20, 0, 0, 0, east) }}}
+	importing(t, late, `{"recipes": [{"title": "Pancakes", "versions": [{}, {"tips": "a", "on": "2026-12-25"}, {"tips": "b"}]}]}`, false)
+	for n := 1; n <= 3; n++ {
+		if r, err := s.Recipe(t.Context(), 6, n); err != nil || !r.Version.At.Equal(late.House.Today()) {
+			t.Errorf("version %d: %+v, %v", n, r.Version, err)
+		}
+	}
+	if _, err := late.Import(t.Context(), strings.NewReader(`{"recipes": [{"title": "Waffles", "versions": [{}, {"tips": "a", "on": "2026-12-24"}]}]}`), true); err == nil {
+		t.Error("a version from the day before the last one's")
+	}
 	// A kitchen that's already so is no action, and one thing has no count.
 	kitchen := `{"kitchen": {"stock": [{"name": "Miso", "tier": "always"}]}}`
 	did = importing(t, s, kitchen, false)
