@@ -37,17 +37,21 @@ func Compare(was, now Content) Comparison {
 		Time:  was.Active != now.Active || was.Total != now.Total,
 		Tips:  was.Tips != now.Tips,
 	}
-	// An ingredient is the same one by its name, in the same group first:
-	// a recipe can have oil in two.
+	// An ingredient is the same one by its name, first what's just as it
+	// was, then in the same group: a recipe can have oil in two, or twice.
 	from := make([]int, len(now.Ingredients)) // where each was, or -1
 	for i := range from {
 		from[i] = -1
 	}
-	for _, sameGroup := range []bool{true, false} {
+	for _, same := range []func(o, g Ingredient) bool{
+		func(o, g Ingredient) bool { return o == g },
+		func(o, g Ingredient) bool { return o.Section == g.Section },
+		func(_, _ Ingredient) bool { return true },
+	} {
 		for i, g := range now.Ingredients {
 			if from[i] < 0 {
 				for at, o := range was.Ingredients {
-					if words.Key(o.Name) == words.Key(g.Name) && (o.Section == g.Section || !sameGroup) && !slices.Contains(from, at) {
+					if words.Key(o.Name) == words.Key(g.Name) && same(o, g) && !slices.Contains(from, at) {
 						from[i] = at
 						break
 					}

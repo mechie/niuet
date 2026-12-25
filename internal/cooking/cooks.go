@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -20,6 +21,9 @@ type CookLog struct {
 	Notes   string
 	// What each person thought of it. Nobody has two.
 	Ratings []Rating
+	// before is, when nobody gave the day, the one it would have been a
+	// moment ago: the same told again after midnight.
+	before fuzzy.Date
 }
 
 func (l CookLog) clean() (CookLog, error) {
@@ -115,8 +119,9 @@ const retry = 10 * time.Minute
 // told finds the cook that l tells of again, if any. Two in one month can be
 // two, unless they're told together.
 func told(ctx context.Context, a *house.Act, recipe int64, l CookLog) (Cook, error) {
-	same, err := cooks(ctx, a, `v.recipe_id = ? AND v.number = ? AND coalesce(c.cooked_on, '') = ? AND (length(c.cooked_on) = 10 OR c.created_at >= ?)`,
-		recipe, l.Version, string(l.On), db.Time(a.At.Add(-retry)))
+	same, err := cooks(ctx, a, `v.recipe_id = ?1 AND v.number = ?2 AND (coalesce(c.cooked_on, '') = ?3 AND length(c.cooked_on) = 10
+			OR coalesce(c.cooked_on, '') IN (?3, ?4) AND c.created_at >= ?5)`,
+		recipe, l.Version, string(l.On), string(cmp.Or(l.before, l.On)), db.Time(a.At.Add(-retry)))
 	if err != nil {
 		return Cook{}, err
 	}
