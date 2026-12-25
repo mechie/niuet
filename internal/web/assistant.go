@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/mechie/butaca/kit/mcp"
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/mechie/niuet/internal/house"
 )
@@ -58,16 +60,21 @@ func (a *App) Assistant(c Caller, write bool) *mcp.Server {
 	for i, t := range s.Tools {
 		s.Tools[i].Call = func(ctx context.Context, args json.RawMessage) (string, error) {
 			out, err := t.Call(ctx, args)
-			return out, a.explain(err)
+			return out, a.explain(t.Name, err)
 		}
 	}
 	return s
 }
 
-// explain puts a refusal in words an assistant can act on.
-func (a *App) explain(err error) error {
+// explain puts a refusal in words an assistant can act on. What isn't one,
+// the database's own errors, goes to the log.
+func (a *App) explain(tool string, err error) error {
 	var v *house.ValidationError
+	var broken *sqlite3.Error
 	switch {
+	case errors.As(err, &broken):
+		a.Log.Error("assistant's tool", "tool", tool, "err", err)
+		return errors.New("something broke in Niuet, and nothing was changed. Its log says what")
 	case errors.As(err, &v):
 		msg := a.English().T(v.Msg, v.Args...)
 		if v.Field != "" {
@@ -90,6 +97,7 @@ func (a *App) explain(err error) error {
 func Saved(ctx context.Context, action int64, say func(context.Context) (string, error)) string {
 	out, err := say(context.WithoutCancel(ctx))
 	if err != nil {
+		slog.Error("reading back an assistant's change", "action", action, "err", err)
 		return fmt.Sprintf("Saved, but it couldn't be read back to say more. Action %d: undo_action takes it back.", action)
 	}
 	return out

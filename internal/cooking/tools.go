@@ -67,7 +67,8 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 			"note":          str(`"crushed", "at room temperature".`),
 			"group":         str(`The part of the recipe it's for: "Sauce".`),
 			"optional":      yes("The dish can do without it."),
-			"fixed_because": str("Only for an amount that mustn't change when the recipe is halved or doubled, such as a pressure cooker's liquid: why."),
+			"fixed":         yes("Only for an amount that mustn't change when the recipe is halved or doubled, such as a pressure cooker's liquid. Without it, or why below, it scales."),
+			"fixed_because": str("Why it's fixed."),
 		}, "name")),
 		"steps": list("One each, in order, without numbers. Give temperatures as 180 °C or 350 °F.", plain),
 		"tips":  str("Anything worth knowing that isn't a step."),
@@ -480,7 +481,7 @@ func (t *tools) text(r Recipe) string {
 		b.WriteString("\nNotes\n")
 	}
 	for _, n := range r.Notes {
-		fmt.Fprintf(&b, "- %s%s: %s\n", n.At.Format("2006-01-02"), comma(n.Who), n.Text)
+		fmt.Fprintf(&b, "- %s%s: %s\n", n.At.In(t.House.Today().Location()).Format("2006-01-02"), comma(n.Who), n.Text)
 	}
 	if len(r.Cooks) > 0 {
 		b.WriteString("\nCooks\n")
@@ -623,7 +624,7 @@ type recipeArgs struct {
 	Total       *int `json:"total_minutes"`
 	Ingredients *[]struct {
 		Name, Amount, Note, Group string
-		Optional                  bool
+		Optional, Fixed           bool
 		FixedBecause              string `json:"fixed_because"`
 	}
 	Steps *[]string
@@ -654,7 +655,7 @@ func (in recipeArgs) onto(d *Details, c *Content) error {
 		for _, g := range *in.Ingredients {
 			c.Ingredients = append(c.Ingredients, Ingredient{
 				Section: g.Group, Name: g.Name, Amount: amount.Parse(g.Amount), Note: g.Note,
-				Optional: g.Optional, WhyFixed: g.FixedBecause,
+				Optional: g.Optional, Fixed: g.Fixed, WhyFixed: g.FixedBecause,
 			})
 		}
 	}

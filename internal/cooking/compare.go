@@ -47,7 +47,7 @@ func Compare(was, now Content) Comparison {
 		for i, g := range now.Ingredients {
 			if from[i] < 0 {
 				for at, o := range was.Ingredients {
-					if words.Fold(o.Name) == words.Fold(g.Name) && (o.Section == g.Section || !sameGroup) && !slices.Contains(from, at) {
+					if words.Key(o.Name) == words.Key(g.Name) && (o.Section == g.Section || !sameGroup) && !slices.Contains(from, at) {
 						from[i] = at
 						break
 					}

@@ -47,9 +47,14 @@ func TestAssistant(t *testing.T) {
 			{Name: "changed", Call: fails(house.ErrChanged)},
 			{Name: "undone", Call: fails(house.ErrUndone)},
 			{Name: "other", Call: fails(errors.New("say more"))},
+			{Name: "broken", Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+				_, err := h.DB.ExecContext(ctx, `DELETE FROM secrets`)
+				return "", err
+			}},
 		}
 	}
-	app, err := web.New(web.Config{House: c.House, Sections: []web.Section{section, {Name: "empty"}}, Log: slog.New(slog.DiscardHandler), Version: "v1"})
+	var log bytes.Buffer
+	app, err := web.New(web.Config{House: c.House, Sections: []web.Section{section, {Name: "empty"}}, Log: slog.New(slog.NewTextHandler(&log, nil)), Version: "v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +84,7 @@ func TestAssistant(t *testing.T) {
 		{"changed", `{}`, "error: refused: it has changed since. Read it again first"},
 		{"undone", `{}`, "error: that was already undone"},
 		{"other", `{}`, "error: say more"},
+		{"broken", `{}`, "error: something broke in Niuet, and nothing was changed. Its log says what"},
 		{"add_shelf", `{}`, "done"},
 		{"undo_action", `{"action": 1}`, "Undone: Added Oils. Action 2."},
 		{"undo_action", `{"action": 1}`, "error: that was already undone"},
@@ -88,6 +94,9 @@ func TestAssistant(t *testing.T) {
 		if got := call(s, tc[0], tc[1]); got != tc[2] {
 			t.Errorf("%s %s: %q, want %q", tc[0], tc[1], got, tc[2])
 		}
+	}
+	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "tool=broken") || !strings.Contains(got, "no such table") {
+		t.Errorf("logged %q", got)
 	}
 	if got := call(s, "undo_action", `{"id": 1}`); !strings.HasPrefix(got, "error: invalid arguments") {
 		t.Error(got)

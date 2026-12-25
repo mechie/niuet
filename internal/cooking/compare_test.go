@@ -20,6 +20,15 @@ func TestCompare(t *testing.T) {
 	if c := Compare(was, was); c.Yield || c.Time || c.Tips || c.Order || c.Ingredients != nil || c.Steps != nil {
 		t.Errorf("the same: %+v", c)
 	}
+	fruit := func(names ...string) (c Content) {
+		for _, n := range names {
+			c.Ingredients = append(c.Ingredients, Ingredient{Name: n})
+		}
+		return c
+	}
+	if c := Compare(fruit("🍋", "🌶"), fruit("🌶")); len(c.Ingredients) != 1 || c.Ingredients[0].From.Name != "🍋" || c.Ingredients[0].To != nil {
+		t.Errorf("names without letters: %+v", c.Ingredients)
+	}
 	now := Content{
 		Yield: Yield{Low: 4}, Active: 10, Total: 35, Tips: "x",
 		Ingredients: []Ingredient{

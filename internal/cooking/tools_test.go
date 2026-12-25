@@ -161,6 +161,24 @@ func TestRecipeWithLittle(t *testing.T) {
 	}
 }
 
+// An amount that's always the same can be sent back without saying why, and
+// a note is from the day it is in the house.
+func TestRecipeSentBack(t *testing.T) {
+	a := newAssistant(t)
+	a.call("add_recipe", `{"title": "Rice", "ingredients": [{"name": "water", "amount": "1 cup", "fixed": true}], "steps": []}`)
+	if out := a.call("edit_recipe", `{"recipe": 1, "version": 1, "ingredients": [{"name": "water", "amount": "1 cup", "fixed": true}]}`); !strings.HasPrefix(out, "Nothing changed") {
+		t.Error(out)
+	}
+	if _, err := a.s.AddNote(t.Context(), alex, 1, "Rinse it"); err != nil {
+		t.Fatal(err)
+	}
+	h, today := a.s.House, a.s.House.Today()
+	h.Now = func() time.Time { return today.In(time.FixedZone("", 14*60*60)) }
+	if out, want := a.call("get_recipe", `{"recipe": 1}`), "- "+h.Now().Format("2006-01-02")+", Alex: Rinse it"; !strings.Contains(out, "- 1 cup water (don't scale)\n") || !strings.Contains(out, want) {
+		t.Errorf("%s\nwant %s", out, want)
+	}
+}
+
 func TestEditRecipeTool(t *testing.T) {
 	a := newAssistant(t)
 	a.call("add_recipe", addStew)
