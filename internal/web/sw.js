@@ -16,9 +16,12 @@ self.addEventListener("activate", (e) => {
 
 // A page says which it will want next, for the recipe being cooked to go on
 // without signal: {ahead: [their addresses], again: whether to read those
-// there are again}.
+// there are again}. Or which a form it sent changed: {changed: [paths]},
+// where it was sent to, which is seen here too, and where that led.
 self.addEventListener("message", (e) => {
-  if (e.origin === location.origin && e.data && e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.changed) e.data.changed.forEach((path) => changed.set(path, ++line));
+  if (e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
 });
 
 // readAhead keeps the pages with these addresses, in place of others with

@@ -275,9 +275,10 @@
   var asking, tapped, parts = "", taps = [];
   var swap = function (url, ids, preview, top) {
     if (asking) asking.abort();
-    var mine = (asking = new AbortController());
+    var mine = (asking = new AbortController()), answered = false;
     root.classList.add("loading");
     fetch(url, { credentials: "same-origin", headers: ahead(url) ? { "Niuet-Ahead": "1" } : {}, signal: mine.signal }).then(function (r) {
+      answered = true;
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {
@@ -298,6 +299,15 @@
       if (next) follow(next);
     }).catch(function (err) {
       if (err.name === "AbortError") return;
+      // Without signal, a page there's a copy of, or that's being cooked
+      // from, is worth more than one that says so.
+      if (!answered && (root.dataset.isCopy !== undefined || document.querySelector("[data-ahead]"))) {
+        root.classList.remove("loading");
+        if (asking === mine) asking = null;
+        taps = [];
+        say(document.body.dataset.offline);
+        return;
+      }
       location.assign(url); // the browser says what's wrong
     });
   };
@@ -846,6 +856,8 @@
   function outdate(paths) {
     var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1") + "/"; };
     if (!window.caches) return Promise.resolve();
+    var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (worker) worker.postMessage({ changed: paths });
     return caches.open("niuet-ahead").then(function (c) {
       return c.keys().then(function (all) {
         return Promise.all(all.map(function (page) {

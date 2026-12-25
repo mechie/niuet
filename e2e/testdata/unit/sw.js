@@ -354,6 +354,19 @@ swTest("what's read ahead isn't from before a change to it", async () => {
   equal(await open("/r/2-stew"), "after", "read since");
 });
 
+swTest("nor from before a change that only its answer says is to it", async () => {
+  const slow = later();
+  answers["/r/2-stew"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());
+  const all = tell({ ahead: ["/r/2-stew", "/r/21-pie"] });
+  await settle();
+  ask("/notes/7", { method: "POST" });
+  await tell({ changed: ["/notes/7", "/r/2"] }, "https://elsewhere.example");
+  await tell({ changed: ["/notes/7", "/r/2"] });
+  slow.done(page("before")());
+  await all;
+  equal(await near(), ["/r/21-pie"], "kept");
+});
+
 swTest("only the app says what to read ahead, and of its own", async () => {
   let n = 0;
   answers["/r/2"] = () => new Response("read " + ++n);

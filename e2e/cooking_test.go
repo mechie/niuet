@@ -465,6 +465,12 @@ func TestCookingWithoutSignal(t *testing.T) {
 	s.offline(func() {
 		s.tap(`[data-key=next]`)
 		s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
+		s.tap(`[data-hook=all-ingredients] summary`)
+		s.tap(`#all [data-key=more]`)
+		s.eventually("it says there's no signal for more servings", s.shows(`[data-hook=toast][role=alert]`))
+		if s.count(`.at .past:nth-of-type(2)`) != 1 || s.count(`:root.loading`) != 0 {
+			t.Error("it isn't where it was")
+		}
 		s.open("/")
 		s.eventually("the step it was at", s.shows(`.at .past:nth-of-type(2)`))
 		s.tapToLoad(`.steps-top a[href="` + at + `?for=7"]`)
