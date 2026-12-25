@@ -10,7 +10,8 @@ Niuet takes who you are from Tailscale, so it must only be reachable
 through Tailscale Serve ([security](security.md)). Build the image from
 the repo (`docker build --tag niuet:<version> --build-arg
 VERSION=<version> .`), then add both services of
-[`compose.example.yml`](../compose.example.yml) to your stack:
+[`compose.example.yml`](../compose.example.yml) to your stack, with the
+logging, volumes and network they name:
 
 1. In the [Tailscale admin console](https://login.tailscale.com/admin),
    turn on MagicDNS and HTTPS Certificates, add a tag such as `tag:niuet`
@@ -78,6 +79,7 @@ happy with the restore.
 Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
 database doesn't answer, the newest snapshot is older than
 `NIUET_HEALTH_BACKUP_HOURS`, or the data or backup folder's disk is short
-of room (`NIUET_HEALTH_MIN_FREE_MB`). The answer names the check, and the
-app's log says why. A restart doesn't fix the disk or whatever keeps
+of room (`NIUET_HEALTH_MIN_FREE_MB`). For an hour after it
+starts it says nothing of the snapshots, so that a late one can be taken
+first. The answer names the check, and the app's log says why. A restart doesn't fix the disk or whatever keeps
 backups from being made, so alert on the state rather than restarting on it.

@@ -53,7 +53,10 @@ until next=$(docker logs "$name" 2>&1 | grep '"snapshot: next run"'); do
 	[ "$i" -lt 30 ] || fail "no nightly snapshot scheduled after 30s"
 	sleep 1
 done
-echo "$next" | grep -Eq '\+0[12]:00' || fail "the nightly snapshot isn't scheduled in TZ's time"
+echo "$next" | python3 -c 'import datetime, json, sys, zoneinfo
+at = datetime.datetime.fromisoformat(json.load(sys.stdin)["at"])
+there = at.astimezone(zoneinfo.ZoneInfo("Europe/Madrid"))
+sys.exit(at.utcoffset() != there.utcoffset())' || fail "the nightly snapshot isn't scheduled in TZ's time"
 echo "smoke: migrated to $migrations, TZ applied"
 
 # A snapshot, as the image's user, into the backups volume.
@@ -79,7 +82,10 @@ docker stop -t 20 "$name" >/dev/null
 # Restore with a one-off container on the same volumes, as docs/self-hosting.md
 # says, then start again on the restored database.
 # shellcheck disable=SC2086
-docker run --rm $vols $flags "$image" restore "$(basename "$snap")" || fail "restore"
+docker run --rm $vols $flags "$image" restore "$(basename "$snap")" || {
+	echo "smoke: restore" >&2 # it said why itself, not the app's log
+	exit 1
+}
 docker start "$name" >/dev/null
 healthy
 docker exec "$name" niuet sql "SELECT x FROM smoke" | grep -qx "from the snapshot" || fail "the database isn't the snapshot's"
