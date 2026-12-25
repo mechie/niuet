@@ -12,10 +12,9 @@ import (
 
 // lastPut is the list that what was last put on one is on, also if it was
 // moved there since, or was on when it was taken off.
-const lastPut = `SELECT (SELECT coalesce(l.after, l.before) ->> 'list_id' FROM change_log l
-		WHERE l.table_name = c.table_name AND l.row_id = c.row_id ORDER BY l.id DESC LIMIT 1)
-	FROM change_log c WHERE c.table_name = 'lists_items' AND c.action_id =
-		(SELECT id FROM actions WHERE kind = 'item.put' AND undone_by IS NULL ORDER BY id DESC LIMIT 1)`
+const lastPut = `WITH p AS (SELECT max(id) AS id FROM actions WHERE kind = 'item.put' AND undone_by IS NULL)
+	SELECT coalesce(c.after, c.before) ->> 'list_id' FROM p JOIN change_log c ON c.action_id >= p.id
+	WHERE c.table_name = 'lists_items' AND coalesce(c.after, c.before) ->> 'put' = p.id ORDER BY c.id DESC LIMIT 1`
 
 // Shopping says where to put what the house has run out of: the list the
 // last such thing went to, so that it's enough to move one to the right

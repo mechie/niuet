@@ -2,6 +2,7 @@ package lists
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 
@@ -189,27 +190,43 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 		if err != nil {
 			return nil, err
 		}
-		// One that's on the other list too takes that one's place and
-		// words, to do if either was. It's the one that stays, for lastPut
-		// to see where it went.
-		is := i.Text
 		if other := pick(there, itemText, i.Text); other.ID != 0 {
-			if err := removeItem(ctx, a, other); err != nil {
-				return nil, err
-			}
-			if !other.Ticked {
-				if err := tick(ctx, a, i, false); err != nil {
-					return nil, err
-				}
-			}
-			i.Text = other.Text
+			err = merge(ctx, a, i, other, to.ID)
+		} else {
+			err = moveItem(ctx, a, i, to.ID)
 		}
-		if err := moveItem(ctx, a, i, to.ID); err != nil {
+		if err != nil {
 			return nil, err
 		}
-		did = append(did, Done{List: to.Name, Kind: "item.move", Item: is, From: from.Name})
+		did = append(did, Done{List: to.Name, Kind: "item.move", Item: i.Text, From: from.Name})
 	}
 	return did, nil
+}
+
+// merge moves an item to a list that has it too. That one stays, since a
+// phone may have a tick for it that's still to be sent, and is to do if
+// either was. It's what was last put there, if the item was.
+func merge(ctx context.Context, a *house.Act, i, other Item, to int64) error {
+	var put sql.NullInt64
+	if err := a.QueryRowContext(ctx, `SELECT put FROM lists_items WHERE id = ?`, i.ID).Scan(&put); err != nil {
+		return err
+	}
+	if err := removeItem(ctx, a, i); err != nil {
+		return err
+	}
+	if other.Ticked && !i.Ticked {
+		if err := tick(ctx, a, other, false); err != nil {
+			return err
+		}
+		if err := moveItem(ctx, a, other, to); err != nil { // to the end, as if added again
+			return err
+		}
+	}
+	if !put.Valid {
+		return nil
+	}
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET put = max(coalesce(put, 0), ?) WHERE id = ?`, put.Int64, other.ID)
+	return err
 }
 
 func itemText(i Item) string { return i.Text }

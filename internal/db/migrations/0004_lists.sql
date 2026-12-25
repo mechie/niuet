@@ -19,6 +19,7 @@ CREATE TABLE lists_items (
     added_by  INTEGER REFERENCES users(id), -- or put back; NULL: the app itself
     ticked_at TEXT, -- to the millisecond, for their order; NULL: still to do
     ticked_by INTEGER REFERENCES users(id),
+    put       INTEGER REFERENCES actions(id), -- that put it here because the house ran out of it
     UNIQUE (list_id, folded),
     CHECK (ticked_by IS NULL OR ticked_at IS NOT NULL)
 ) STRICT;
