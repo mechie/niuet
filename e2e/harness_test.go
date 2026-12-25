@@ -151,8 +151,8 @@ func findChrome() string {
 	if p := os.Getenv("NIUET_E2E_CHROME"); p != "" {
 		return p
 	}
-	if dir, err := os.UserCacheDir(); err == nil {
-		p := filepath.Join(dir, "niuet-e2e", "chrome")
+	if out, err := exec.Command("sh", "getchrome.sh", "path").Output(); err == nil {
+		p := strings.TrimSpace(string(out))
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
