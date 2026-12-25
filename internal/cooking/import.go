@@ -325,8 +325,11 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 		if err != nil {
 			return out, err
 		}
-		if act.At.Before(last) {
+		if day := func(t time.Time) fuzzy.Date { return fuzzy.DayOf(t.In(im.now.Location())) }; day(act.At).Before(day(last)) {
 			return out, errors.New(`it's from before the last one: give each its day in "on", oldest first`)
+		}
+		if act.At.Before(last) { // now, and then noon today
+			act.At = last
 		}
 		last = act.At
 		if err := saveVersion(ctx, act, id, Version{Number: i + 1, Content: c, Reason: line(v.Reason)}); err != nil {

@@ -414,6 +414,7 @@ func TestImportCmd(t *testing.T) {
 	if code := run(t.Context(), []string{"import", file}, fullDisk{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "it was imported, but") {
 		t.Errorf("a report nobody got: %d %q", code, &stderr)
 	}
+	is(1, "", "there's already R2 Peas", file)
 	write(`{"kitchen": {}}`)
 
 	// - is standard input.
