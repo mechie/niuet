@@ -405,6 +405,7 @@ func TestLanding(t *testing.T) {
 	if !eval[bool](t, ctx, `navigator.serviceWorker.getRegistration().then((r) => !!r.installing)`) {
 		t.Fatal("the next release took over before the item was saved: slow its download further")
 	}
+	delay.Store(0) // the rest of it needn't be
 	waitFor(t, ctx, "the next release in charge", `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active !== window.last && r.active?.state === "activated")`)
 	slow.Store(false)
 	open(t, ctx, srv.URL+"/lists/1")
