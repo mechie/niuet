@@ -58,7 +58,7 @@ func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 		"cache": a.shell(),
 		"shell": []string{
 			"/static/app.css" + v, "/static/app.js" + v, "/static/waiting.js" + v, "/static/fonts/figtree-latin.woff2",
-			"/static/favicon.svg", "/static/art/asleep.svg", "/offline",
+			"/static/favicon.svg", "/static/art/asleep.svg", "/static/art/nest.svg", "/static/art/all-done.svg", "/offline",
 		},
 		"kept":     a.kept, // tabs' paths, and what the pages to keep match
 		"patience": 3000,   // in milliseconds, for a page with a copy; without one, three times that

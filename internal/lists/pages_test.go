@@ -146,3 +146,26 @@ func TestArchivedItem(t *testing.T) {
 	b.Post("/lists/2/archive", nil)
 	b.Get("/lists/2/items/1").OK(200).Has(`value="2" checked>Party`, `value="1">Market`)
 }
+
+// A list is kept to read without signal, with what's drawn on it.
+func TestDrawingsKept(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	shell := b.Get("/sw.js").OK(200)
+	b.Post("/lists/new", url.Values{"name": {"Market"}}).To("/lists/1")
+	art := regexp.MustCompile(`<img src="(/static/art/[^"]+)"`)
+	drawn := func() {
+		t.Helper()
+		all := art.FindAllStringSubmatch(b.Get("/lists/1").OK(200).Body.String(), -1)
+		if len(all) == 0 {
+			t.Error("nothing is drawn")
+		}
+		for _, m := range all {
+			shell.Has(`"` + m[1] + `"`)
+		}
+	}
+	drawn()
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}}).To("/lists/1#add")
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}}).To("/lists/1")
+	drawn()
+}
