@@ -36,15 +36,15 @@ var units = map[string]unit{
 	"l":      {metric, true, 1000, hundredths, []string{"l", "liter", "liters", "litre", "litres", "litro", "litros"}},
 	"tsp":    {us, true, cup / 48, spoons, []string{"tsp", "tsps", "t", "teaspoon", "teaspoons", "culleradeta", "culleradetes", "cullereta", "culleretes", "cucharadita", "cucharaditas"}},
 	"tbsp":   {us, true, cup / 16, spoons, []string{"tbsp", "tbsps", "tbs", "tablespoon", "tablespoons", "cullerada", "cullerades", "cucharada", "cucharadas"}},
-	"fl_oz":  {us, true, cup / 8, spoons, []string{"fl oz", "floz", "fl ounce", "fl ounces"}},
+	"fl_oz":  {us, true, cup / 8, spoons, []string{"fl oz", "floz", "fl ounce", "fl ounces", "unca liquida", "unces liquides"}}, // typos:ignore-line
 	"cup":    {us, true, cup, spoons, []string{"cup", "cups", "c", "tassa", "tasses", "taza", "tazas"}},
 	"pint":   {us, true, 2 * cup, spoons, []string{"pint", "pints", "pt", "pinta", "pintes"}},
-	"quart":  {us, true, 4 * cup, spoons, []string{"quart", "quarts", "qt", "qts"}},
-	"gallon": {us, true, 16 * cup, spoons, []string{"gallon", "gallons", "gal"}},
+	"quart":  {us, true, 4 * cup, spoons, []string{"quart", "quarts", "qt", "qts", "quart de galo", "quarts de galo"}},
+	"gallon": {us, true, 16 * cup, spoons, []string{"gallon", "gallons", "gal", "galo", "galons"}},
 	"oz":     {us, false, 28.349523125, spoons, []string{"oz", "ounce", "ounces", "unca", "unces", "onza", "onzas"}},
 	"lb":     {us, false, 453.59237, spoons, []string{"lb", "lbs", "pound", "pounds", "lliura", "lliures", "libra", "libras"}},
 
-	"dash":    {scaled: spoons, names: []string{"dash", "dashes"}},
+	"dash":    {scaled: spoons, names: []string{"dash", "dashes", "polsim", "polsims"}},
 	"pinch":   {scaled: spoons, names: []string{"pinch", "pinches", "pessic", "pessics", "pizca", "pizcas"}},
 	"drop":    {scaled: spoons, names: []string{"drop", "drops", "gota", "gotes", "gotas"}},
 	"splash":  {scaled: spoons, names: []string{"splash", "splashes", "raig", "raigs", "rajoli", "chorrito", "chorritos"}},
@@ -59,7 +59,7 @@ var units = map[string]unit{
 	"can":     {scaled: spoons, names: []string{"can", "cans", "tin", "tins", "llauna", "llaunes", "lata", "latas"}},
 	"jar":     {scaled: spoons, names: []string{"jar", "jars", "pot", "pots", "tarro", "tarros"}},
 	"packet":  {scaled: spoons, names: []string{"packet", "packets", "package", "packages", "pkg", "pack", "packs", "paquet", "paquets", "paquete", "paquetes"}},
-	"stick":   {scaled: spoons, names: []string{"stick", "sticks"}},
+	"stick":   {scaled: spoons, names: []string{"stick", "sticks", "barra", "barres"}},
 }
 
 // cup is the US cup, in ml.

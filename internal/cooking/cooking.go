@@ -13,6 +13,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // A Store reads and changes the section's data.
@@ -216,7 +217,7 @@ func (d Details) clean() (Details, error) {
 	var tags []Tag
 	for _, t := range d.Tags {
 		t.Name = line(t.Name)
-		if t.Name == "" || slices.ContainsFunc(tags, func(u Tag) bool { return strings.EqualFold(u.Name, t.Name) }) {
+		if t.Name == "" || slices.ContainsFunc(tags, func(u Tag) bool { return words.Key(u.Name) == words.Key(t.Name) }) {
 			continue
 		}
 		if t.Kind == "" {

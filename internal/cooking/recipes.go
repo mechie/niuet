@@ -281,6 +281,45 @@ func title(ctx context.Context, q querier, recipe int64) (string, error) {
 	return t, one(q.QueryRowContext(ctx, `SELECT title FROM cooking_recipes WHERE id = ?`, recipe), &t)
 }
 
+// sameTags is want with one spelling and kind for a tag: the one other
+// recipes have. One the recipe had and now has as another kind was put
+// right: the others get that kind too.
+func sameTags(ctx context.Context, a *house.Act, recipe int64, had, want []Tag) ([]Tag, error) {
+	type tag struct {
+		id int64
+		Tag
+	}
+	others, err := collect(ctx, a, func(r *sql.Rows, t *tag) error { return r.Scan(&t.id, &t.Kind, &t.Name) },
+		`SELECT id, kind, name FROM cooking_tags WHERE recipe_id <> ? ORDER BY id`, recipe)
+	if err != nil {
+		return nil, err
+	}
+	var out []Tag
+	for _, t := range want {
+		key := words.Key(t.Name)
+		right := slices.ContainsFunc(had, func(h Tag) bool { return words.Key(h.Name) == key && h.Kind != t.Kind })
+		first := true
+		for _, o := range others {
+			if words.Key(o.Name) != key {
+				continue
+			}
+			if first {
+				first, t.Name = false, o.Name
+				if !right {
+					t.Kind = o.Kind
+				}
+			}
+			if right && o.Kind != t.Kind {
+				if _, err := a.ExecContext(ctx, `UPDATE cooking_tags SET kind = ? WHERE id = ?`, t.Kind, o.id); err != nil {
+					return nil, err
+				}
+			}
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
 // saveDetails writes a recipe's details over what it has.
 func saveDetails(ctx context.Context, a *house.Act, recipe int64, d Details) error {
 	var vessel, food, colour, toppings any
@@ -292,15 +331,11 @@ func saveDetails(ctx context.Context, a *house.Act, recipe int64, d Details) err
 		d.Title, d.Status, d.Source, vessel, food, colour, toppings, recipe); err != nil {
 		return err
 	}
-	// One spelling and kind for a tag: the one other recipes have.
-	want := make([]Tag, len(d.Tags))
-	for i, t := range d.Tags {
-		if err := a.QueryRowContext(ctx, `SELECT kind, name FROM cooking_tags WHERE name = ? AND recipe_id <> ? ORDER BY id LIMIT 1`, t.Name, recipe).Scan(&t.Kind, &t.Name); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		want[i] = t
-	}
 	had, err := tags(ctx, a, recipe)
+	if err != nil {
+		return err
+	}
+	want, err := sameTags(ctx, a, recipe, had, d.Tags)
 	if err != nil {
 		return err
 	}

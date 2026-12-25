@@ -44,7 +44,7 @@ func Cut(line string) (a Amount, rest string) {
 	if a.Low == 0 {
 		return Amount{}, line
 	}
-	if moreRE.MatchString(rest) {
+	if more(a.Unit, rest) {
 		return Amount{}, line
 	}
 	a.Text = strings.TrimSpace(strings.TrimSuffix(line, rest))
@@ -61,6 +61,20 @@ func Cut(line string) (a Amount, rest string) {
 	return a, rest
 }
 
+// more reports whether the amount goes on in rest. A measure can do so
+// without a word between, "1 lb 4 oz", but "1 can 400 g tomatoes" is one
+// can.
+func more(unit, rest string) bool {
+	if moreRE.MatchString(rest) {
+		return true
+	}
+	if units[unit].system == none {
+		return false
+	}
+	u, after := cutUnit(rest[len(numberRE.FindString(rest)):])
+	return numberRE.MatchString(rest) && units[u].system != none && whole(after)
+}
+
 const number = `(?:(\d{1,7})[ -](\d{1,3}) ?[/⁄] ?(\d{1,3})|(\d{1,3}) ?[/⁄] ?(\d{1,3})|(\d{1,7})? ?([½⅓⅔¼¾⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])|(\d{1,7}(?:[.,]\d{1,6})*))`
 
 // groups is how many of a match's groups number has.
@@ -69,9 +83,11 @@ const groups = 8
 var (
 	numberRE = regexp.MustCompile(`^` + number)
 	rangeRE  = regexp.MustCompile(`^(?: ?[-–—] ?| (?:to|or|a|o) )` + number)
-	unitRE   = regexp.MustCompile(`^ ?((?:fl\.? ?)?[\pL·]+)\.?`)
+	// longRE is a unit of more than a word: "unces líquides", "quart de galó".
+	longRE = regexp.MustCompile(`^ ?(\pL+(?: de)? \pL+)`)
+	unitRE = regexp.MustCompile(`^ ?((?:fl\.? ?)?[\pL·]+)\.?`)
 	// moreRE is an amount that goes on after what was read of it.
-	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—] ?)` + number + `|(?i:(?:plus|and) an?|(?:més|más|i|y) una?) )`)
+	moreRE = regexp.MustCompile(`^(?:\+|(?i:(?:plus|and|més|más|i|y) |[-–—/] ?)` + number + `|(?i:(?:plus|and) an?|(?:més|más|i|y) una?) |(?i:(?:i|y) (?:mitj[aà]?|mig|medi[ao])(?: |$)))`)
 	oneRE  = regexp.MustCompile(`^(?i:an?|una?) `)
 )
 
@@ -85,7 +101,7 @@ var vulgar = map[string]float64{
 func cut(s string) (Amount, string) {
 	if m := oneRE.FindString(s); m != "" {
 		// "a pinch", but not "a chicken".
-		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" && ends(rest) {
+		if unit, rest := cutUnit(s[len(m)-1:]); unit != "" && whole(rest) {
 			return Amount{Low: 1, Unit: unit}, strings.TrimSpace(rest)
 		}
 		return Amount{}, s
@@ -100,7 +116,7 @@ func cut(s string) (Amount, string) {
 		rest = rest[len(second[0]):]
 	}
 	unit, after := cutUnit(rest)
-	if unit != "" && !ends(after) { // "1 kg-2 kg", "2 cups/480 ml", "2 T-bones"
+	if unit != "" && !whole(after) { // "1 kg-2 kg", "2 cups/480 ml", "2 T-bones"
 		return Amount{}, s
 	}
 	a := Amount{Low: value(first, unit), Unit: unit}
@@ -117,8 +133,8 @@ func cut(s string) (Amount, string) {
 	return a, strings.TrimSpace(after)
 }
 
-// ends reports whether a unit ends where rest starts.
-func ends(rest string) bool {
+// whole ends a unit where its word does.
+func whole(rest string) bool {
 	return rest == "" || strings.ContainsRune(" ,;:()", rune(rest[0]))
 }
 
@@ -168,6 +184,11 @@ func decimal(s, unit string) float64 {
 // cutUnit takes a unit off the start of s, which may have a space before
 // it.
 func cutUnit(s string) (unit, rest string) {
+	if m := longRE.FindStringSubmatch(s); m != nil {
+		if code, ok := named[words.Fold(m[1])]; ok {
+			return code, s[len(m[0]):]
+		}
+	}
 	m := unitRE.FindStringSubmatch(s)
 	if m == nil {
 		return "", s
