@@ -167,6 +167,21 @@ func TestLateTick(t *testing.T) {
 	late(true, alex, true, -time.Hour)
 }
 
+// What's done now is after all there is, also when the server's clock has
+// been put back.
+func TestClockBack(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Eggs", "Milk")
+	eggs, milk := s.find(t, id, "Eggs"), s.find(t, id, "Milk")
+	did(t)(s.Tick(t.Context(), alex, id, eggs, true))
+	back := s.House.Now().Add(-time.Hour)
+	s.House.Now = func() time.Time { return back }
+	did(t)(s.Tick(t.Context(), alex, id, milk, true))
+	did(t)(s.AddItem(t.Context(), sam, id, "Eggs"))
+	did(t)(s.Tick(t.Context(), sam, id, milk, false))
+	s.want(t, id, "Milk Alex, Eggs Sam |")
+}
+
 func TestLateAdd(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market", "Milk")

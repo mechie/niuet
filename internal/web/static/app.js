@@ -514,9 +514,13 @@
           var line = f.querySelector("template").content.firstElementChild.cloneNode(true);
           line.dataset.late = e.key;
           line.querySelector("[data-text]").textContent = e.body.text;
-          line.querySelector("button").addEventListener("click", function () {
+          var not = line.querySelector("button");
+          not.setAttribute("aria-label", not.getAttribute("aria-label") + ": " + e.body.text);
+          not.addEventListener("click", function () {
+            var keys = not.matches(":focus-visible");
             waiting.drop(e);
             showWaiting();
+            if (keys) f.querySelector("input[name=text]").focus();
           });
           list.append(line);
         });
@@ -651,7 +655,9 @@
       var added = form.querySelector("input[name=text]");
       added.value = added.value.trim();
       if (!form.reportValidity()) return; // only spaces
-      waiting.add(form.getAttribute("action"), Object.fromEntries(new FormData(form)), form.dataset.lost, document.querySelector("[data-poll]").dataset.poll);
+      // The key is for the app to know it by if it's sent twice.
+      var adds = Object.assign(Object.fromEntries(new FormData(form)), { key: Date.now() + Math.random().toString(36).slice(2) });
+      waiting.add(form.getAttribute("action"), adds, form.dataset.lost, document.querySelector("[data-poll]").dataset.poll);
       form.reset();
       showWaiting();
       var list = document.getElementById(form.dataset.adds);

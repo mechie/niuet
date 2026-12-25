@@ -296,9 +296,9 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string, ago tim
 	if !i.Ticked {
 		return i, false, tick(ctx, a, i, false, a.At.Add(-ago))
 	}
-	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND ticked_at <= ?4
-		AND NOT EXISTS (SELECT 1 FROM lists_said WHERE item_id = ?2 AND ticked AND at > ?4)`,
-		list, i.ID, a.By.User, at)
+	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND (?5 OR ticked_at <= ?4
+		AND NOT EXISTS (SELECT 1 FROM lists_said WHERE item_id = ?2 AND ticked AND at > ?4))`,
+		list, i.ID, a.By.User, at, ago == 0) // now is after all there is, even if the clock went back
 	return i, false, err
 }
 
@@ -326,7 +326,10 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 			at = at.Add(-ago)
 			a.Made = at
 		}
-		var since bool
+		var since bool // for now, nothing is, even if the clock went back
+		if ago <= 0 {
+			return tick(ctx, a, i, on, at)
+		}
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
 			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?)
 			OR EXISTS (SELECT 1 FROM lists_said WHERE item_id = ? AND ticked <> ? AND at > ?)`,

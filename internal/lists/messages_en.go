@@ -50,6 +50,7 @@ var en = map[string]string{
 	"lists.no_signal":   "No signal. What you tick or add is sent once there is.",
 	"lists.not_added":   "It couldn't be added. That list may have been archived or deleted.",
 	"lists.dont_add":    "Don't add it",
+	"lists.waiting":     "Not sent yet",
 	"lists.not_kept":    "This phone won't keep what you tick or add: leave this open until there's signal.",
 	"lists.is_archived": "This list is archived.",
 }

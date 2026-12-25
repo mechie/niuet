@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"sync"
@@ -28,7 +29,8 @@ type SentForm struct {
 const sentKept = 500
 
 // Of is the form a request sends, by the key it was drawn with (rand.Text)
-// and what it says: changed since, it's another one. Two of the same wait
+// and what it says, but for how long ago (what waited for signal says):
+// changed since, it's another one. Two of the same wait
 // for each other with its lock.
 func (f *SentForms) Of(r *http.Request) *SentForm {
 	key := r.PostForm.Get("key")
@@ -43,7 +45,9 @@ func (f *SentForms) Of(r *http.Request) *SentForm {
 			}
 		}
 	}
-	key = r.URL.Path + " " + r.PostForm.Encode() + " " + says.Encode()
+	form := maps.Clone(r.PostForm)
+	form.Del("ago")
+	key = r.URL.Path + " " + form.Encode() + " " + says.Encode()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if s := f.saved[key]; s != nil {

@@ -20,6 +20,12 @@ func TestSentForms(t *testing.T) {
 	if sent("0") != first || sent("") == none {
 		t.Error("a form isn't itself, or one without a key is another")
 	}
+	first.Saved = true
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.PostForm = url.Values{"key": {"0"}, "ago": {"60"}}
+	if f.Of(r) != first || r.PostForm.Get("ago") != "60" {
+		t.Error("one sent again later is another")
+	}
 	for i := range sentKept {
 		sent(fmt.Sprint(i + 1))
 	}

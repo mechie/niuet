@@ -146,6 +146,9 @@ func TestListsOffline(t *testing.T) {
 			step(s, "add "+text, chromedp.SendKeys(chromedp.CSS(`#add input`), text+kb.Enter))
 		}
 		s.wantText(`#open li:last-child [data-text]`, "Figs")
+		if n := s.count(`#open li:last-child .wait[aria-label="Not sent yet"] ~ button[aria-label="Don't add it: Figs"]`); n != 1 {
+			t.Error("a screen reader isn't told what waits")
+		}
 		s.tap(`#open li:nth-last-child(2) button`) // no, not that either
 		s.open("/lists/1")
 		if n := s.count(`#open [data-late]`); n != 2 {
