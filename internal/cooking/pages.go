@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"crypto/rand"
 	"embed"
 	"fmt"
 	"html/template"
@@ -214,7 +215,8 @@ func rounded(stars float64) Score { return Score(math.Round(stars)) }
 type recipePage struct {
 	Recipe
 	URL    string
-	Old    bool // not the newest version
+	Key    string // tells a new note's form from another, for sentForms
+	Old    bool   // not the newest version
 	Rating Score
 	Rated  int // the version Rating is of
 	// How much it makes, or how many times over it's made when it doesn't
@@ -259,7 +261,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Old: rec.Version.Number != rec.Current}
+	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Key: rand.Text(), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
 	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
 

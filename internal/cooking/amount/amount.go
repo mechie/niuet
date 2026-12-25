@@ -37,7 +37,8 @@ func Parse(text string) Amount {
 }
 
 // Cut takes the amount off the start of an ingredient's line: "2 tbsp of
-// soy sauce" is 2 tbsp and "soy sauce".
+// soy sauce" is 2 tbsp and "soy sauce". A count of nothing else is of its
+// own word: "2 ribs" is 2 and "ribs".
 func Cut(line string) (a Amount, rest string) {
 	line = strings.Join(strings.Fields(line), " ")
 	a, rest = cut(line, whole)
@@ -46,6 +47,9 @@ func Cut(line string) (a Amount, rest string) {
 	}
 	if more(a.Unit, rest) {
 		return Amount{}, line
+	}
+	if units[a.Unit].system == none && (rest == "" || strings.ContainsRune(",(", rune(rest[0]))) {
+		a, rest = CutNumber(line)
 	}
 	a.Text = strings.TrimSpace(strings.TrimSuffix(line, rest))
 	if a.Unit != "" {
