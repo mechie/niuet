@@ -109,9 +109,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    ps` shows it healthy, and open the app.
 
 A snapshot brings back the connections it had: if one was disconnected
-since, disconnect it again in Settings. An assistant used since the
-snapshot can't renew what the snapshot remembers of it: disconnect the one
-Settings lists and connect it anew.
+since, disconnect it again in Settings. An assistant that renewed its
+access since the snapshot, as one in use does now and then, will ask to
+connect again: disconnect the one Settings lists and connect it anew.
 
 Niuet never removes the `replaced-*` folders; delete them once you're
 happy with the restore.
