@@ -91,14 +91,16 @@ func TestRecipesPage(t *testing.T) {
 	lentils := add(t, b.s, stew, stewText)
 	quick := add(t, b.s, Details{Title: "Quick eggs", Status: Keeper, Tags: []Tag{{"meal", "Dinner"}}}, Content{Total: 10, Ingredients: ingredients("2 eggs")})
 	b.cook(t, quick, CookLog{Ratings: []Rating{{User: 1, Score: 7}, {User: 2, Score: 8}}})
+	add(t, b.s, Details{Title: "5 minute rice"}, Content{Total: 20})
 	b.edit(t, quick, 1, "", func(_ *Details, c *Content) { c.Ingredients = ingredients("3 eggs") })
 
 	for path, want := range map[string]string{
-		"/cooking":                               "Quick eggs, Lentil stew",
+		"/cooking":                               "5 minute rice, Quick eggs, Lentil stew",
 		"/cooking?q=lentil":                      "Lentil stew",
 		"/cooking?q=+EGGS+":                      "Quick eggs",
 		"/cooking?q=15+minutes":                  "Quick eggs",
 		"/cooking?q=dinner,+90+min":              "Quick eggs, Lentil stew",
+		"/cooking?q=5+minute+rice":               "5 minute rice",
 		"/cooking?q=9+min":                       "",
 		"/cooking?q=10+min":                      "Quick eggs",
 		"/cooking?tag=catalan":                   "Lentil stew",
@@ -142,6 +144,13 @@ func TestTyped(t *testing.T) {
 		"stew 1 h 15 min":            {Text: "stew  ", Within: 75},
 		"1 hour and 5 minutes":       {Text: " ", Within: 65},
 		"2 hores":                    {Text: " ", Within: 120},
+		"stew 1.5 hours":             {Text: "stew  ", Within: 90},
+		"stew 1,5 h":                 {Text: "stew  ", Within: 90},
+		"1½ h stew":                  {Text: "  stew", Within: 90},
+		"½ hour":                     {Text: " ", Within: 30},
+		"1h30 stew":                  {Text: "  stew", Within: 90},
+		"1h30min":                    {Text: " ", Within: 90},
+		"1 h 15, stew":               {Text: " , stew", Within: 75},
 		"3 hams, 2 min":              {Text: "3 hams,  ", Within: 2},
 	} {
 		if got := Typed(in); got.Text != want.Text || got.Within != want.Within {
@@ -231,10 +240,12 @@ func TestScaling(t *testing.T) {
 		{lentils + "?for=100", "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", ""},
 		{lentils + "?for=lots", "Serves 4–6", "?for=3&amp;version=1", "?for=5&amp;version=1", ""},
 		{muffins, "Makes 120 muffins", "?for=99&amp;version=1", "-", "1200 g (2⅔ lb)"},
+		{muffins + "?for=99", "Makes 99 muffins", "?for=98&amp;version=1", "?version=1", ""},
 		{loaf, "Makes 1 loaf", "-", "?for=2&amp;version=1", ""},
 		{loaf + "?for=2", "Makes 2 loaf", "?version=1", "?for=3&amp;version=1", ""},
 		{batter, "Serves 1½", "?for=1&amp;version=1", "?for=2&amp;version=1", "3"},
-		{batter + "?for=2", "Serves 2", "?for=1&amp;version=1", "?for=3&amp;version=1", "4"},
+		{batter + "?for=1", "Serves 1", "-", "?version=1", ""},
+		{batter + "?for=2", "Serves 2", "?version=1", "?for=3&amp;version=1", "4"},
 		{nothing, "Made ×1", "-", "?for=2&amp;version=1", "2 tbsp (30 ml)"},
 		{nothing + "?for=3", "Made ×3", "?for=2&amp;version=1", "?for=4&amp;version=1", "6 tbsp (90 ml)"},
 	} {

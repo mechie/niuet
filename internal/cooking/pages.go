@@ -110,22 +110,30 @@ type recipeRow struct {
 	Stars Score // 0: nobody rated it
 }
 
-// within finds a time in a search: "chicken, 15 minutes", "1 h 15 min".
-var within = regexp.MustCompile(`(?i)\b(?:(\d{1,2})[ -]?h(?:(?:ou)?rs?|or[ae]s?)?\b(?:,? ?(?:(?:and|i|y) )?(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b)?|(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b)`)
+// within finds a time in a search: "chicken, 15 minutes", "1 h 15 min",
+// "1h30", "1.5 hours".
+var within = regexp.MustCompile(`(?i)(?:\b(\d{1,2})(?:([.,]\d{1,2})| ?([½¼¾]))?|([½¼¾]))[ -]?h` +
+	`(?: ?([0-5]\d)(?:[ -]?min(?:s|ut[eo]?s?)?)?\b|(?:(?:ou)?rs?|or[ae]s?)?\b(?:,? ?(?:(?:and|i|y) )?(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b)?)` +
+	`|\b(\d{1,4})[ -]?min(?:s|ut[eo]?s?)?\b`)
 
 // Typed is the Query for what someone types in the search box: words,
 // and a time it should take at most.
 func Typed(text string) Query {
 	q := Query{Text: text}
-	if m := within.FindStringSubmatchIndex(text); m != nil {
-		for i, minutes := range []int{60, 1, 1} {
-			if from, to := m[2+2*i], m[3+2*i]; from >= 0 {
-				n, _ := strconv.Atoi(text[from:to])
-				q.Within += n * minutes
-			}
-		}
-		q.Text = text[:m[0]] + " " + text[m[1]:]
+	m := within.FindStringSubmatchIndex(text)
+	if m == nil {
+		return q
 	}
+	group := func(i int) string {
+		if m[2*i] < 0 {
+			return ""
+		}
+		return text[m[2*i]:m[2*i+1]]
+	}
+	hours := amount.Parse(strings.TrimSpace(group(1) + group(2) + group(3) + group(4))).Low
+	minutes, _ := strconv.Atoi(group(5) + group(6) + group(7)) // one of them, or none
+	q.Within = int(math.Round(hours*60)) + minutes
+	q.Text, q.Title = text[:m[0]]+" "+text[m[1]:], text
 	return q
 }
 
@@ -296,7 +304,7 @@ func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
 		d.Makes = p.T("cooking.makes", n, y.Unit)
 	}
 	to := func(n float64) string {
-		if n < 1 || n > most {
+		if n != base && (n < 1 || n > most) {
 			return ""
 		}
 		u := url.Values{"version": {strconv.Itoa(d.Recipe.Version.Number)}}
@@ -305,8 +313,15 @@ func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
 		}
 		return d.URL + "?" + u.Encode()
 	}
-	// From 1½, to whole numbers.
-	d.Fewer, d.More = to(min(math.Ceil(now)-1, most)), to(math.Floor(now)+1)
+	// In whole numbers, stopping at what the recipe makes on the way.
+	fewer, more := min(math.Ceil(now)-1, most), math.Floor(now)+1
+	if now > base && base > fewer && base <= most {
+		fewer = base
+	}
+	if now < base && (base < more || more > most) {
+		more = base
+	}
+	d.Fewer, d.More = to(fewer), to(more)
 	return factor
 }
 
