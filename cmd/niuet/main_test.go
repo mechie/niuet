@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
@@ -573,6 +574,32 @@ func TestHealthChecks(t *testing.T) {
 	}
 }
 
+// The chores forget sign-ins that have expired.
+func TestChoresConnections(t *testing.T) {
+	d := dbtest.Migrated(t)
+	if _, err := d.Exec(`INSERT INTO users (id, auth_subject, display_name) VALUES (1, 'alex@example.com', 'Alex');
+		INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
+		INSERT INTO oauth_grants (id, user_id, client_id, scope, resource, created_at, expires_at) VALUES
+			(1, 1, 'c', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z');
+		INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES
+			('old', 1, 'access', '2026-01-01T01:00:00Z'), ('new', 1, 'access', '9999-12-31T23:59:59Z')`); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	app, err := web.New(web.Config{House: &house.House{DB: d}, Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It does them once and then waits for a day, or for this to end.
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	chores(ctx, d, app, log)
+	var left string
+	if err := d.QueryRow(`SELECT group_concat(hash) FROM oauth_tokens`).Scan(&left); err != nil || left != "new" {
+		t.Errorf("left %q, %v", left, err)
+	}
+}
+
 // The app as the container runs it: on a socket, asked by a proxy, then
 // told to stop.
 func TestServe(t *testing.T) {
@@ -648,7 +675,7 @@ func TestServe(t *testing.T) {
 	if code := <-done; code != 0 {
 		t.Errorf("stopped with %d: %s", code, &logs)
 	}
-	// The daily chores ran, and worked.
+	// The daily chores had no trouble.
 	if strings.Contains(logs.String(), "forgetting expired sign-ins") {
 		t.Errorf("%s", &logs)
 	}
