@@ -47,7 +47,7 @@ func TestExport(t *testing.T) {
 	if _, err := s.AddPhotos(t.Context(), alex, id, 0, []photos.File{one}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Caption(t.Context(), alex, 1, "", "The [big] pot"); err != nil {
+	if _, err := s.Caption(t.Context(), alex, 1, "", `The [big] pot\`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AddPhotos(t.Context(), alex, id, cook, []photos.File{two}); err != nil {
@@ -84,7 +84,7 @@ func TestExport(t *testing.T) {
 - Status: to retry
 - Source: Grandma's notebook
 
-![The (big) pot](../photos/one.jpg)
+![The (big) pot\\](../photos/one.jpg)
 
 ## Version 3
 

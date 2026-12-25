@@ -125,15 +125,17 @@ can be running.
 		return err
 	}
 	defer d.Close()
-	// Stopped halfway, it leaves no half of a file.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	write := func(w io.Writer) error {
 		return export.Write(ctx, w, &house.House{DB: d}, &photos.Files{Dir: cfg.photosDir()}, web.Exports(sections()), version)
 	}
 	if *name == "" {
 		return write(stdout)
 	}
+	// Stopped halfway, it leaves no half of a file. There's none to leave
+	// on stdout, where a write can wait for whoever reads it, and stopping
+	// has to work all the same.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	f, err := os.OpenFile(*name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the operator's own flag
 	if err != nil {
 		return err
