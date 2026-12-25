@@ -179,8 +179,32 @@ func TestKitchenFormTogether(t *testing.T) {
 		"equipment": {"have": {"no"}, "shown_have": {"yes"}},
 		"notes":     {"text": {"Four"}, "shown_text": {"Three"}},
 	} {
-		b.Post(at+part, with(f, "was", "Miso", "name", "Miso")).OK(404)
+		page := b.Post(at+part, with(f, "was", "Miso", "name", "Miso paste")).OK(422).
+			Has("Miso isn&#39;t in the kitchen any more", `value="Miso paste"`).Lacks("shown_", `name="was"`)
+		if part == "notes" {
+			page.Has(">Four</textarea>")
+		}
 	}
+	b.Post(at+"stock", url.Values{"was": {"Miso"}, "out": {"yes"}}).OK(404) // no form to show
+	// Two texts for a note: the second says what it goes over.
+	b.Post(at+"notes", url.Values{"name": {"Miso"}, "text": {"One"}}).To(kitchenURL("notes"))
+	note := open(b.Get(at + "notes/item?name=Miso").OK(200))
+	theirs := url.Values{"was": {"Miso"}, "name": {"Miso"}, "text": {"Two\r\nlines"}, "shown_text": {"One"}}
+	b.Post(at+"notes", theirs).To(kitchenURL("notes"))
+	b.Post(at+"notes", theirs).To(kitchenURL("notes")) // the same again isn't another's
+	note = open(b.As(webtest.Sam).Post(at+"notes", with(note, "name", "Miso", "text", "Three")).OK(422).
+		Has("Someone has changed this", ">Three</textarea>"))
+	b.As(webtest.Sam).Post(at+"notes", with(note, "name", "Miso", "text", "Three")).To(kitchenURL("notes"))
+	if got := shelves(b.Get(kitchenURL("notes"))); got != " Miso (Three)," {
+		t.Error(got)
+	}
+
+	// A save sent again, its answer lost, is one, with its new name too.
+	twice := with(open(b.Get(at+"notes/item?name=Miso").OK(200)), "name", "Paste", "text", "Three")
+	b.Post(at+"notes", twice).To(kitchenURL("notes"))
+	b.Post(at+"notes", twice).To(kitchenURL("notes"))
+	b.Get(kitchenURL("notes")).Has("Undo")
+
 	// A name left alone stays as someone else has put it.
 	b.Post(at+"stock", url.Values{"name": {"Miso"}, "tier": {"always"}}).To(kitchenURL("stock"))
 	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {"miso"}}).To(kitchenURL("stock"))
@@ -190,6 +214,6 @@ func TestKitchenFormTogether(t *testing.T) {
 	}
 	// Refused, the form still knows what it showed.
 	b.Post(at+"stock", url.Values{"was": {"Miso"}, "name": {" "}, "tier": {"daily"}, "shown_tier": {"always"}, "shown_note": {"white"}, "note": {"red"}}).OK(422).
-		Has(`name="shown_tier" value="always"`, `name="shown_note" value="white"`).Lacks("shown_text")
+		Has(`name="shown_tier" value="always"`, `name="shown_note" value="white"`, `name="was" value="Miso"`).Lacks("shown_text")
 	b.Get(at + "stock/item").OK(200).Lacks("shown_")
 }

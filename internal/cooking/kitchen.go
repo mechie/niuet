@@ -221,8 +221,16 @@ type RemoveEquipment struct{ Name string }
 // SetHouseNote writes what's said about a topic.
 type SetHouseNote struct {
 	Topic, Rename, Text string
+	Was                 *string // the text it's changed from; nil: any
 	Only                Only
 }
+
+// A RewrittenError is a new text for a house note that someone else has
+// given another one since.
+type RewrittenError struct{ Now string }
+
+func (e *RewrittenError) Error() string { return "the note says something else now" }
+func (e *RewrittenError) Unwrap() error { return house.ErrChanged }
 
 type RemoveHouseNote struct{ Topic string }
 
@@ -482,6 +490,9 @@ func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	}
 	now := HouseNote{Topic: to(was.Topic, c.Rename), Text: was.Text}
 	if t := text(c.Text); t != "" {
+		if id != 0 && c.Was != nil && was.Text != text(*c.Was) && was.Text != t {
+			return Changed{}, &RewrittenError{was.Text}
+		}
 		now.Text = t
 	}
 	if now.Text == "" {
