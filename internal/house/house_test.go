@@ -28,7 +28,7 @@ func newHouse(t *testing.T) *House {
 		}
 	}
 	exec(t, d, `CREATE TABLE shelves (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE) STRICT;
-		CREATE TABLE jars (id INTEGER PRIMARY KEY AUTOINCREMENT, shelf INTEGER NOT NULL REFERENCES shelves(id), label TEXT, litres REAL) STRICT;
+		CREATE TABLE jars (id INTEGER PRIMARY KEY AUTOINCREMENT, shelf INTEGER NOT NULL REFERENCES shelves(id), label TEXT COLLATE NOCASE, litres REAL) STRICT;
 		INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
 		INSERT INTO oauth_grants (id, user_id, client_id, name, token_tail, scope, resource, created_at, expires_at) VALUES
 			(1, 1, 'c', NULL, NULL, 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z'),
@@ -334,6 +334,7 @@ func TestUndoRefusedWhenChanged(t *testing.T) {
 		first, then string
 	}{
 		"edited since":      {`UPDATE jars SET label = 'a' WHERE id = 1`, `UPDATE jars SET label = 'b' WHERE id = 1`},
+		"only its capitals": {`UPDATE jars SET label = 'a' WHERE id = 1`, `UPDATE jars SET label = 'A' WHERE id = 1`},
 		"other column":      {`UPDATE jars SET label = 'a' WHERE id = 1`, `UPDATE jars SET litres = 9 WHERE id = 1`},
 		"deleted since":     {`UPDATE jars SET label = 'a' WHERE id = 1`, `DELETE FROM jars WHERE id = 1`},
 		"added then edited": {`INSERT INTO jars VALUES (5, 1, 'x', NULL)`, `UPDATE jars SET label = 'y' WHERE id = 5`},

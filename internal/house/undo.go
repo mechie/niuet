@@ -138,7 +138,8 @@ func (c change) reverse(ctx context.Context, tx *sql.Tx) error {
 		}
 		same := make([]string, len(cols))
 		for i, col := range cols {
-			same[i] = db.QuoteIdent(col) + " IS " + value(col)
+			// To the letter: a column can take capitals as the same.
+			same[i] = db.QuoteIdent(col) + " COLLATE BINARY IS " + value(col)
 		}
 		var ok bool
 		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE id = ?2 AND %s)`, table, strings.Join(same, " AND ")), // #nosec G201 -- names from the schema, quoted
@@ -187,7 +188,7 @@ func (c change) untouched(ctx context.Context, tx *sql.Tx, now []string) error {
 			continue
 		}
 		var changed bool
-		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT coalesce((SELECT j.value IS NOT t.%s FROM change_log l, json_each(l.before) j, %s t
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT coalesce((SELECT j.value IS NOT t.%s COLLATE BINARY FROM change_log l, json_each(l.before) j, %s t
 			WHERE l.table_name = ? AND l.row_id = ? AND l.id > ? AND j.key = ? AND t.id = l.row_id ORDER BY l.id LIMIT 1), 0)`, // #nosec G201 -- names from the schema, quoted
 			db.QuoteIdent(col), db.QuoteIdent(c.table)), c.table, c.row, c.id, col).Scan(&changed); err != nil {
 			return err
