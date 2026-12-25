@@ -70,17 +70,19 @@ sets it, as the Dockerfile does from its `VERSION` argument.
    green, and shows its plan and asks before it does anything
    (`DRY_RUN=1` stops there). Then it points `compose.example.yml` at the
    new version in a pull request, merges that once its required checks
-   pass, waits for the merge's own tests and pushes the tag `v<version>`. Interrupted, it goes on from
-   there when run again.
+   pass, waits for the merge's own tests and pushes the tag
+   `v<version>`. Interrupted, it goes on from there when run again. If the
+   merge's own tests fail, fix the branch and run it again: it tags the
+   branch as repaired.
 
    A new minor or major, or a patch of the newest line, is cut from
    `main`. The first patch of an older line creates `release/<x.y>` from
    its last tag and stops, for the fixes to land there; run it again to
    release. Once there's a `release/<x.y>`, that line's patches
    are cut from it, the newest line's too. `FROM=<branch>` picks another
-   branch, such as `FROM=main`.
-2. On the tag, once the tests and the image's run pass, CI publishes the
-   image for amd64 and arm64 to `ghcr.io/<owner>/niuet`, and a GitHub
+   of these, such as `FROM=main`.
+2. On the tag (only `vX.Y.Z`), once the tests and the image's run pass,
+   CI publishes the image for amd64 and arm64 to `ghcr.io/<owner>/niuet`, and a GitHub
    release with generated notes and the `make dist` binaries, all
    attested. Only the newest version takes `latest`. Nothing is published
    from a branch.

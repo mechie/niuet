@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release (the newest `v*` tag and its image on GHCR) gets
+Only the latest release (the newest version tag and its image on GHCR) gets
 fixes. Update to it before reporting.
 
 ## Reporting a vulnerability
@@ -40,5 +40,5 @@ design ([decisions](docs/decisions.md#one-shared-household-2026-12-22)).
   dependency review.
 - Actions and base images are pinned by commit SHA or digest, and OpenSSF Scorecard checks that and
   the rest of the repo's supply-chain practices weekly.
-- Release images and binaries carry build provenance attestations;
+- Release images and binaries' archives carry build provenance attestations;
   `docs/self-hosting.md` shows how to verify them.

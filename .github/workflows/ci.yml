@@ -4,7 +4,8 @@ on:
   push:
     # release/<x.y>: older lines' patches (make release).
     branches: [main, "release/**"]
-    tags: ["v*"]
+    # A final version's tag, vX.Y.Z: no other is published.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
 
 permissions:
@@ -154,7 +155,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
       - run: sh deploy/smoke.sh niuet:smoke
 
-  # Only v* tags push the image, once the tests and the smoke run pass.
+  # Only version tags push the image, once the tests and the smoke run pass.
   publish:
     needs: [test, e2e, image]
     if: startsWith(github.ref, 'refs/tags/v')

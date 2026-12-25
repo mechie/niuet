@@ -13,6 +13,9 @@
 # older line has no release/<x.y> yet, the first run creates it from the
 # line's last tag and stops, for the fixes to land there first.
 #
+# If the merge itself then fails its tests, fix the branch and run it again:
+# it tags the branch as repaired.
+#
 # DRY_RUN=1 stops after the plan; YES=1 skips the question. An
 # interrupted run picks up where it left off when run again: the PR is
 # found by its branch, chore/release-v<x.y.z>.
@@ -109,6 +112,13 @@ tested() {
 	done
 }
 
+# failed COMMIT: one of those ran on it and didn't pass.
+failed() {
+	runs=$(checks "$1")
+	printf '%s\n' "$runs" | awk -F '\t' '
+		($1 == "test" || $1 == "e2e") && $2 == "completed" && $3 != "success" { bad = 1 } END { exit !bad }'
+}
+
 # A commit is green when it's tested and no check failed or is still
 # running.
 green() {
@@ -193,10 +203,22 @@ if [ "$PR_STATE" = open ] || [ -n "$PR_MERGED" ]; then
 		die "PR #$PR_NUMBER ($HEAD_BRANCH) is into $pr_base, not $FROM"
 	BASE=$pr_base
 fi
+case $BASE in
+"$DEFAULT" | release/*) ;;
+*) die "$BASE isn't $DEFAULT or a release/<x.y>, and CI doesn't run on what's merged into another" ;;
+esac
 
 if [ -n "$PR_MERGED" ]; then
 	SHA=$(printf '%s' "$PR" | cut -f4)
-	echo "Release $TAG: PR #$PR_NUMBER is merged; tags its merge, $SHA."
+	what="its merge, $SHA"
+	tip=$(remote_ref "refs/heads/$BASE")
+	if [ -n "$tip" ] && [ "$tip" != "$SHA" ] && failed "$SHA"; then
+		[ "$(gh api "repos/$REPO/compare/$SHA...$tip" --jq .status)" = ahead ] || die "$BASE no longer has $SHA, which released $TAG"
+		green "$tip" "$BASE"
+		what="$BASE ($tip, green), as its merge, $SHA, failed"
+		SHA=$tip
+	fi
+	echo "Release $TAG: PR #$PR_NUMBER is merged; tags $what."
 	confirm
 elif [ "$PR_STATE" = open ]; then
 	echo "Release $TAG: waits for PR #$PR_NUMBER into $BASE, merges it and tags the merge."
@@ -287,7 +309,7 @@ fi
 # What's tagged is what the tests ran on: the merge can have in it what
 # landed on the branch since the pull request's own ran.
 wait_for "$SHA" "test
-e2e" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE first."
+e2e" "$BASE at $SHA" "Re-run it if it only failed by chance, and run this again. Otherwise fix $BASE, and once that's green run this again."
 tested "$SHA" "$BASE"
 
 git fetch -q origin "refs/heads/$BASE"
