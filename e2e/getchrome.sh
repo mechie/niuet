@@ -1,10 +1,10 @@
 #!/bin/sh
 # Fetches the pinned Chrome for Testing headless shell (linux64) into
-# ${XDG_CACHE_HOME:-~/.cache}/niuet-e2e, where the e2e tests look for it.
-# Local runs and CI both use it, so they test the same browser. Shared
-# libraries the system lacks are fetched with `apt-get download` (no root
-# needed) and unpacked next to it. Nothing is installed system-wide and
-# nothing goes in the repo. Older versions stay there, as another checkout
+# ${XDG_CACHE_HOME:-~/.cache}/niuet-e2e. The e2e tests ask where it is with
+# `getchrome.sh path`, so each checkout uses the version it pins, in
+# CI as locally. Shared libraries the system lacks are fetched with `apt-get
+# download` (no root needed) and unpacked next to it. Nothing is installed
+# system-wide and nothing goes in the repo. Older versions stay there, as another checkout
 # may be using one: delete its shell-<version> folder when none is.
 #
 # To bump: pick a version from
@@ -17,6 +17,11 @@ version=159.0.8154.59
 sha256=175781202ddace36fc99c5f7ea3d610bb43a6e0bebe318ac61fd4480b0d3f693
 
 dir="${XDG_CACHE_HOME:-$HOME/.cache}/niuet-e2e"
+launcher="$dir/shell-$version/chrome"
+if [ "${1-}" = path ]; then
+	echo "$launcher"
+	exit
+fi
 mkdir -p "$dir"
 cd "$dir"
 # One at a time: every checkout shares this folder.
@@ -82,17 +87,17 @@ if [ -n "$missing" ]; then
 fi
 
 if [ -d "$libs" ]; then
-	cat >chrome.new <<EOF
+	cat >"$launcher.new" <<EOF
 #!/bin/sh
 LD_LIBRARY_PATH="$libs\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" exec "$bin" "\$@"
 EOF
 else
-	cat >chrome.new <<EOF
+	cat >"$launcher.new" <<EOF
 #!/bin/sh
 exec "$bin" "\$@"
 EOF
 fi
-chmod +x chrome.new
-mv chrome.new chrome
-"$dir/chrome" --version
-echo "ready: $dir/chrome (the e2e tests find it there; or set NIUET_E2E_CHROME)"
+chmod +x "$launcher.new"
+"$launcher.new" --version # before it takes the place of one that works
+mv "$launcher.new" "$launcher"
+echo "ready: $launcher (the e2e tests find it there; or set NIUET_E2E_CHROME)"

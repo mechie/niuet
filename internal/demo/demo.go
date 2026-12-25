@@ -25,6 +25,9 @@ const Partner = "sam@example.com"
 // runs: the same now gives the same house.
 func Seed(ctx context.Context, h *house.House, login string, now time.Time) error {
 	login = strings.TrimSpace(login) // as the app reads who's asking
+	if login == "" {
+		return errors.New("a login is needed, to be let in with")
+	}
 	if strings.EqualFold(login, Partner) {
 		return errors.New(Partner + " is the other person in the demo house; use another login")
 	}

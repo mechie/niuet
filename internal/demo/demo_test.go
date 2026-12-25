@@ -33,13 +33,14 @@ func TestSeed(t *testing.T) {
 	}
 }
 
-// Someone with the partner's login, in any case, would be both people.
+// Someone with the partner's login, in any case, would be both people, and
+// one without a login nobody.
 func TestSeedAsPartner(t *testing.T) {
 	t.Parallel()
 	h := &house.House{DB: dbtest.Migrated(t)}
-	for _, login := range []string{"Sam@Example.com", " sam@example.com "} {
+	for _, login := range []string{"Sam@Example.com", " sam@example.com ", " "} {
 		if err := demo.Seed(t.Context(), h, login, now); err == nil {
-			t.Errorf("seeded a house where %q is both people", login)
+			t.Errorf("seeded a house for %q", login)
 		}
 	}
 	if users, err := h.Users(t.Context()); err != nil || len(users) != 0 {
