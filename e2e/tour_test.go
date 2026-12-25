@@ -35,6 +35,7 @@ var tourSkip = []string{"/healthz", "/manifest.webmanifest", "/sw.js", "/static/
 // last.
 var tourExtra = []string{
 	"/offline", // the service worker's fallback
+	consent,    // where an assistant sends someone
 }
 
 // tourEvery are routes the tour visits at every URL it finds, not only

@@ -201,6 +201,9 @@ func startApp(t *testing.T, c config) *app {
 		"NIUET_DATA_DIR=" + filepath.Join(dir, "data"),
 		"NIUET_BACKUP_DIR=" + filepath.Join(dir, "backups"),
 		"NIUET_ALLOWED_LOGINS=" + login + "," + otherLogin,
+		"NIUET_MCP_ADDR=unix:" + filepath.Join(dir, "mcp.sock"),
+		"NIUET_MCP_URL=https://niuet-mcp.example.ts.net",
+		"NIUET_APP_URL=https://niuet.example.ts.net",
 		"TZ=" + c.serverTZ,
 	}
 	if dir := os.Getenv("GOCOVERDIR"); dir != "" {
