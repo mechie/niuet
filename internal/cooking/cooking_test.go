@@ -184,12 +184,18 @@ func TestAddRefuses(t *testing.T) {
 	add(t, s, d, c)
 	d.Title, d.Source, c.Total = "Untimed", "", 0
 	add(t, s, d, c)
+	// A unit that couldn't be scaled.
+	d.Title, c.Ingredients = "Odd", []Ingredient{{Name: "water", Amount: amount.Amount{Low: 1, Unit: "bucket"}}}
+	if _, err := s.Add(t.Context(), alex, d, c, false); err == nil {
+		t.Error("saved an amount in buckets")
+	}
 }
 
 func TestDuplicates(t *testing.T) {
 	s := newStore(t)
 	add(t, s, stew, stewText)
 	add(t, s, Details{Title: "Soup", Source: "Grandma"}, Content{})
+	add(t, s, Details{Title: "Pie", Source: "https://example.com/recipe?id=1;lang=en"}, Content{})
 	for _, tc := range []struct {
 		title, source string
 		like          bool
@@ -202,6 +208,8 @@ func TestDuplicates(t *testing.T) {
 		{"Other", "https://example.com/red%2flentils/", true},
 		{"Other 6", "https://example.com/red/lentils", false},
 		{"Other 2", "ftp://example.com/lentils?id=3", false},
+		{"Other 7", "https://example.com/recipe?id=2;lang=en", false},
+		{"Other", "https://www.example.com/recipe?id=1;lang=en", true},
 		{"Other 3", "Grandma", false}, // she has more than one
 		{"Lentil stews", "", false},
 	} {
@@ -527,10 +535,10 @@ func TestCooks(t *testing.T) {
 	r := recipe(t, s, id, 1)
 	want := []Cook{
 		{ID: last, Recipe: id, Version: 2, On: "2026-02-20"},
-		{ID: first, Recipe: id, Version: 1, On: "2026-02", By: r.Cooks[1].By, Changes: "Less salt", Notes: "Good", Ratings: []Rating{{1, "Alex", 7}, {2, "Sam", 8}}},
+		{ID: first, Recipe: id, Version: 1, On: "2026-02", By: []house.User{{ID: 1, Name: "Alex"}, {ID: 2, Name: "Sam"}}, Changes: "Less salt", Notes: "Good", Ratings: []Rating{{1, "Alex", 7}, {2, "Sam", 8}}},
 		{ID: undated, Recipe: id, Version: 2, Ratings: []Rating{{0, "", 10}}},
 	}
-	if !reflect.DeepEqual(r.Cooks, want) || len(r.Cooks[1].By) != 2 || r.Cooks[1].By[0].Name != "Alex" || r.Status != ToRetry {
+	if !reflect.DeepEqual(r.Cooks, want) || r.Status != ToRetry {
 		t.Errorf("got  %+v\nwant %+v", r.Cooks, want)
 	}
 

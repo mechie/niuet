@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/demo"
 	"github.com/mechie/niuet/internal/house"
@@ -56,6 +57,13 @@ func TestSeed(t *testing.T) {
 		if err := h.DB.QueryRowContext(t.Context(), query).Scan(&ok); err != nil || !ok {
 			t.Errorf("the demo house has no %s (%v)", name, err)
 		}
+	}
+	// A cook is logged once it's been cooked, and nothing is still to come.
+	var early, late int
+	if err := h.DB.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM cooking_cooks WHERE substr(created_at, 1, 10) < cooked_on),
+		(SELECT count(*) FROM actions WHERE at > ?)`, db.Time(now)).Scan(&early, &late); err != nil || early+late > 0 {
+		t.Errorf("%d cooks logged before their day, %d actions still to come (%v)", early, late, err)
 	}
 	if err := demo.Seed(t.Context(), h, "alex@example.com", now); err == nil {
 		t.Error("seeded a house with people in it")

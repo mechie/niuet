@@ -96,18 +96,21 @@ func link(source string) string {
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return ""
 	}
-	q := u.Query()
-	for k := range q {
-		if strings.HasPrefix(k, "utm_") {
-			q.Del(k)
+	query := u.RawQuery
+	if q, err := url.ParseQuery(query); err == nil { // not with a ; in it
+		for k := range q {
+			if strings.HasPrefix(k, "utm_") {
+				q.Del(k)
+			}
 		}
+		query = q.Encode()
 	}
 	path := strings.Split(strings.TrimSuffix(u.EscapedPath(), "/"), "/") // a %2F in it isn't a /
 	for i, p := range path {
 		p, _ = url.PathUnescape(p)
 		path[i] = url.PathEscape(p)
 	}
-	return strings.TrimPrefix(strings.ToLower(u.Host), "www.") + strings.Join(path, "/") + "?" + q.Encode()
+	return strings.TrimPrefix(strings.ToLower(u.Host), "www.") + strings.Join(path, "/") + "?" + query
 }
 
 // Edit changes a recipe: change alters the current details and content in
