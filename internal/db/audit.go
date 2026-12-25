@@ -50,6 +50,7 @@ var unaudited = map[string]bool{
 	"current_action":    true,
 	"change_log":        true,
 	"lists_said":        true, // changes nothing anyone sees
+	"lists_received":    true, // nor this
 	"oauth_clients":     true, // credentials (kit/oauth): hashes and their bookkeeping
 	"oauth_grants":      true,
 	"oauth_codes":       true,

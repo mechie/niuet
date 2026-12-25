@@ -11,3 +11,9 @@ CREATE TABLE lists_said (
     at      TEXT NOT NULL,
     PRIMARY KEY (item_id, ticked)
 ) STRICT, WITHOUT ROWID;
+
+-- The additions phones have sent, by the key each gave its own: one sent
+-- again because its answer was lost, maybe days ago, isn't added twice.
+CREATE TABLE lists_received (
+    key TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID;

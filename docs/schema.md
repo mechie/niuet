@@ -78,6 +78,7 @@ WHERE v.recipe_id = 4 ORDER BY v.number, c.cooked_on;
 | `lists_lists` | a list, in use or archived. Its number is never given out twice, and `folded` keeps its name unique, as in the kitchen; an item's, what it says, on its list |
 | `lists_items` | what's on it, in the order of `position`; `ticked_at` is empty while it's to do, and has milliseconds (`…:SS.000Z`), as several are ticked in a second. Those ticked show after the rest, the last one ticked first. `added_by` is who added it, or put it back after it was ticked, and `put` the action that put it there because the house ran out of it |
 | `lists_said` | when an item was last said to be needed or done though it was already, so that what a phone without signal did before that, and sends later, doesn't change it |
+| `lists_received` | the keys phones gave what they've added, so that one sent again because its answer was lost isn't added twice |
 
 ```sql
 -- What's still to do, list by list
