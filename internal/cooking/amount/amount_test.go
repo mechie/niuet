@@ -190,6 +190,9 @@ func TestShow(t *testing.T) {
 		"0.0004 kg":       {"0.0004 kg", "0,0004 kg"},
 		"0.004 tsp":       {"0.004 tsp", "0,004 culleradeta"},
 		"2.004 tsp":       {"2 tsp", "2 culleradetes"},
+		"1-1.001 kg":      {"1 kg", "1 kg"},
+		"1.001-1.002 cup": {"1 cup", "1 tassa"},
+		"1.99-2.001 cups": {"1.99–2 cups", "1,99–2 tasses"},
 	} {
 		a := Parse(text)
 		if got := [2]string{a.Show(en), a.Show(ca)}; got != want {
