@@ -625,7 +625,7 @@ func TestChoresConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.DiscardHandler)
-	app, err := web.New(web.Config{House: &house.House{DB: d}, Log: log})
+	app, err := web.New(web.Config{House: &house.House{DB: d}, Photos: &photos.Files{Dir: t.TempDir()}, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}

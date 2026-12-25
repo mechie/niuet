@@ -14,6 +14,15 @@ func (s *pages) photoRoutes(mux web.Router) {
 }
 
 func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
+	to := Path(recipeID(r), "") + "#photos"
+	sent := s.sent.of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.saved {
+		s.Did(w, r, sent.action)
+		web.SeeOther(w, r, to)
+		return
+	}
 	files, err := s.SavePhotos(r, "photos")
 	if err != nil {
 		s.Fail(w, r, err)
@@ -29,8 +38,9 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	sent.saved, sent.action = true, action
 	s.Did(w, r, action)
-	web.SeeOther(w, r, Path(recipeID(r), "")+"#photos")
+	web.SeeOther(w, r, to)
 }
 
 // photoPage is a photo to look at, and what can be done with it.

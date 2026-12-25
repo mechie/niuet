@@ -31,7 +31,7 @@ type cookPage struct {
 	URL      string
 	Log      CookLog
 	Was      string   // what the form started from, for cookSave; "": a new cook
-	Key      string   // tells this form from another, for sentForms
+	Key      string   // tells the form from another, for sentForms
 	Newer    bool     // someone wrote something meanwhile, that saving again goes over
 	Theirs   []string // that
 	Mine     Score

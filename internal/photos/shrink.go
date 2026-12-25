@@ -88,7 +88,8 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 		return jpegBytesPerPixel(body)
 	case format == "png":
 		need := 4.
-		if cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model {
+		switch cfg.ColorModel { // a see-through grey one is decoded in colour
+		case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
 			need = 8
 		}
 		if interlaced(body) { // its seven passes are images too

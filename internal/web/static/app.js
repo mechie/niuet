@@ -713,7 +713,17 @@
     root.classList.remove("loading");
   }
 
+  // An address may have a name after its number, or not: "/2-stew", "/2".
+  // Going to a part of the page there is keeps what it's showing.
   function go(to) {
+    var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1"); };
+    if (to.pathname !== location.pathname && bare(to.pathname) === bare(location.pathname)) {
+      to = new URL(location.pathname + (to.hash ? location.search : to.search) + to.hash, location.href);
+      if (to.search !== location.search) {
+        location.replace(to.href);
+        return;
+      }
+    }
     if (to.pathname !== location.pathname || to.search !== location.search) {
       location.assign(to.href);
       return;

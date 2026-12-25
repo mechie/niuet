@@ -85,6 +85,7 @@
   {{with $d.Photos}}<h2>{{t "cooking.photos"}}</h2>
   {{template "photos" dict "Photos" . "Of" $d.Title}}{{end}}
   <form method="post" action="{{$d.URL}}/photos" enctype="multipart/form-data" class="stack" data-autosave data-hook="add-photo">
+    <input type="hidden" name="key" value="{{$d.Key}}">
     {{template "pick" true}}
     <button class="primary" data-save>{{t "action.save"}}</button>
   </form>

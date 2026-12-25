@@ -223,12 +223,19 @@ func TestAddPhoto(t *testing.T) {
 	for name, opts := range map[string][]option{"": {seeded}, "without JavaScript": {seeded, withoutJS}} {
 		t.Run(name, func(t *testing.T) {
 			s := start(t, opts...)
-			s.open("/cooking/r/2")
+			s.open("/cooking/r/2-smoky-black-bean-chili?for=7")
+			pages := step(s, "how far back", chromedp.Evaluate[int](`history.length`))
 			step(s, "pick a photo", chromedp.SetUploadFiles(chromedp.CSS(`#photos input[type=file]`), []string{bigPhoto(t)}))
 			if name != "" {
 				s.tapToLoad(`#photos button`)
 			}
 			s.eventually("the photo", s.shows(`#photos .shots img`))
+			if got := s.path(); name == "" && got != "/cooking/r/2-smoky-black-bean-chili?for=7" {
+				t.Errorf("with the photo added it's at %s", got)
+			}
+			if n := step(s, "how far back", chromedp.Evaluate[int](`history.length`)); name == "" && n != pages {
+				t.Errorf("%d pages to go back to, not %d", n, pages)
+			}
 			s.eventually("it in place of the drawing", s.shows(`.hero img.dish`))
 			s.tapToLoad(`#photos .shots a`)
 			if got := step(s, "size", chromedp.Evaluate[int](`document.querySelector(".photo img").naturalWidth`)); got != 1600 {

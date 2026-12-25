@@ -236,7 +236,7 @@ func rounded(stars float64) Score { return Score(math.Round(stars)) }
 type recipePage struct {
 	Recipe
 	URL    string
-	Key    string // tells a new note's form from another, for sentForms
+	Key    string // tells the forms for a note and photos from others, for sentForms
 	Old    bool   // not the newest version
 	Rating Score
 	Rated  int // the version Rating is of

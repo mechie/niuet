@@ -288,6 +288,8 @@ func TestPNGBytesPerPixel(t *testing.T) {
 		"plain":               {color.NRGBAModel, plain, 4},
 		"16 bits":             {color.RGBA64Model, plain, 8},
 		"16 bits see-through": {color.NRGBA64Model, plain, 8},
+		"16 bits grey":        {color.Gray16Model, plain, 8},
+		"grey":                {color.GrayModel, plain, 4},
 		"interlaced":          {color.NRGBAModel, passes, 8},
 		"cut":                 {color.NRGBAModel, passes[:28], 4},
 	} {
