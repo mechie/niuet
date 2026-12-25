@@ -71,8 +71,10 @@ func more(unit, rest string) bool {
 	if units[unit].system == none {
 		return false
 	}
-	u, after := cutUnit(rest[len(numberRE.FindString(rest)):])
-	return numberRE.MatchString(rest) && units[u].system != none && whole(after)
+	number := numberRE.FindString(rest)
+	after := rest[len(number):]
+	u, after := cutUnit(after[len(rangeRE.FindString(after)):]) // "1 lb 2-4 oz"
+	return number != "" && units[u].system != none && whole(after)
 }
 
 const number = `(?:(\d{1,7})[ -](\d{1,3}) ?[/⁄] ?(\d{1,3})|(\d{1,3}) ?[/⁄] ?(\d{1,3})|(\d{1,7})? ?([½⅓⅔¼¾⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])|(\d{1,7}(?:[.,]\d{1,6})*))`
@@ -201,6 +203,12 @@ func cutUnit(s string) (unit, rest string) {
 		return code, rest
 	}
 	return "", s
+}
+
+// Known reports whether a's unit is one the app has.
+func (a Amount) Known() bool {
+	_, ok := units[a.Unit]
+	return ok
 }
 
 // Scale is a for factor times as much, rounded to what someone can

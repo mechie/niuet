@@ -101,7 +101,10 @@ func Temperatures(text string) []Part {
 // 200", or "between 180 and 200", but not "for 20 to 180 °C".
 func wordRange(before, low, joined, high string) bool {
 	l, h := degree.FindStringSubmatch(low), degree.FindStringSubmatch(high)
-	if l == nil || h == nil || min(parsed(l), parsed(h)) < max(parsed(l), parsed(h))/2 {
+	if l == nil || h == nil {
+		return false
+	}
+	if a, b := parsed(l), parsed(h); math.Abs(a-b) > max(math.Abs(a), math.Abs(b))/2 {
 		return false
 	}
 	return joined == "to" || joined == "a" || ranged.MatchString(before)

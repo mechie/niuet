@@ -2,6 +2,7 @@ package demo
 
 import (
 	"strings"
+	"time"
 
 	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/cooking/amount"
@@ -145,7 +146,14 @@ func (sd *seeder) restore(by house.User, recipe int64, version int) {
 	}
 }
 
+// cook logs a cook in the evening of its day, if it has one that is still
+// to come.
 func (sd *seeder) cook(by house.User, recipe int64, l cooking.CookLog) {
+	if day, err := time.ParseInLocation(time.DateOnly, string(l.On), sd.now.Location()); err == nil {
+		if evening := day.Add(20 * time.Hour); evening.After(*sd.at) {
+			*sd.at = evening
+		}
+	}
 	if sd.err == nil {
 		_, _, sd.err = sd.cooking.LogCook(sd.ctx, house.By{User: by.ID}, recipe, l)
 	}

@@ -5,6 +5,7 @@ package cooking
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -266,6 +267,9 @@ func (c Content) clean() (Content, error) {
 		g.Fixed = g.Fixed || g.WhyFixed != ""
 		if g.Name == "" {
 			return c, invalid("ingredients", "cooking.error.ingredient")
+		}
+		if !g.Amount.Known() { // no form sends one, and it couldn't be scaled
+			return c, fmt.Errorf("cooking: no unit %q", g.Amount.Unit)
 		}
 		in[i] = g
 	}

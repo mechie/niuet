@@ -39,8 +39,8 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 	}
 	// What it adds was added over the last weeks, in the order run has it.
 	at := now.AddDate(0, 0, -40)
-	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(6 * time.Hour); return at }}
-	sd := &seeder{ctx: ctx, h: past, cooking: &cooking.Store{House: past}, now: now}
+	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(time.Hour); return at }}
+	sd := &seeder{at: &at, ctx: ctx, h: past, cooking: &cooking.Store{House: past}, now: now}
 	sd.run(login)
 	return sd.err
 }
@@ -52,6 +52,7 @@ type seeder struct {
 	h         *house.House
 	cooking   *cooking.Store
 	now       time.Time
+	at        *time.Time // when the latest was done
 	err       error
 	alex, sam house.User
 }
