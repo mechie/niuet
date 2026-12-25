@@ -280,6 +280,11 @@ func TestSite(t *testing.T) {
 	}
 	open(t, ctx, base+note)
 	waitFor(t, ctx, "the photo after the worker restarted", more)
+	// The browser keeps photos too: ask the app itself for each.
+	if !eval[bool](t, ctx, `Promise.all([...document.querySelectorAll('img[src^="/photos/"]')].map(i =>
+		fetch(i.src, {cache: "reload"}).then(async r => r.ok && (await r.blob()).size > 0))).then(a => a.every(Boolean))`) {
+		t.Error("a photo's file is gone after the worker restarted")
+	}
 
 	newSchema.Store(true)
 	stopWorkers(t, ctx)

@@ -166,8 +166,9 @@ The landing page's pictures (`site/landing/*.webp`) are screenshots of the
 demo house at 390×720, twice as dense, in each language and theme (cooking
 mode is always dark), taken by hand.
 
-`site.yml` publishes it on GitHub Pages on each release's tag, or by hand,
-and does nothing until the repository has Pages on: Settings, Pages, with
+`site.yml` publishes it on GitHub Pages on the tag of each release that's
+the newest version (a patch of an older one leaves it as it is), or by
+hand, and does nothing until the repository has Pages on: Settings, Pages, with
 GitHub Actions as the source and a domain of its own, since the app's links
 start at the root. Settings, Environments, github-pages must then let tags
 like `v*` deploy: by default it's only the main branch.
