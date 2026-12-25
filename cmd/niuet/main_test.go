@@ -360,7 +360,7 @@ func TestHealthcheck(t *testing.T) {
 // The health check asks where the app listens.
 func TestHealthcheckHost(t *testing.T) {
 	testEnv(t)
-	for _, tc := range [][2]string{{"127.0.0.1:0", "127.0.0.1"}, {"127.0.0.2:0", "127.0.0.2"}, {"[::1]:0", "::1"}, {"[::1]:0", "::"}, {"127.0.0.1:0", "0.0.0.0"}, {"127.0.0.1:0", ""}} {
+	for _, tc := range [][2]string{{"127.0.0.1:0", "127.0.0.1"}, {"127.0.0.2:0", "127.0.0.2"}, {"[::1]:0", "::1"}, {"[::1%lo]:0", "::1%lo"}, {"[::1]:0", "::"}, {"127.0.0.1:0", "0.0.0.0"}, {"127.0.0.1:0", ""}} {
 		listens, addr := tc[0], tc[1]
 		ln, err := net.Listen("tcp", listens)
 		if err != nil {

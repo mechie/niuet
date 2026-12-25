@@ -510,6 +510,9 @@ func TestPWA(t *testing.T) {
 		t.Error("a new version that changes no static file keeps the old offline page")
 	}
 	page := c.Get("/offline").OK(200).Has("Can&#39;t reach home", `<a class="button" href="">Try again</a>`)
+	if own := page.Header().Get("Niuet-Shell"); own == "" || !strings.Contains(sw, `CACHE = "`+own+`"`) {
+		t.Errorf("the offline page is of %q, which the worker compares", own)
+	}
 	for _, p := range shell {
 		c.Get(p).OK(200)
 		if strings.HasPrefix(p, "/static/app.") {

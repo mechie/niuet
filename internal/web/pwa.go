@@ -47,7 +47,7 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	v, cache := strconv.Quote(assetVersion), strconv.Quote("niuet-"+assetVersion+"-"+a.Version)
+	v, cache := strconv.Quote(assetVersion), strconv.Quote(a.shell())
 	w.Write([]byte(`"use strict";
 const CACHE = ` + cache + `;
 const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `, "/static/fonts/figtree-latin.woff2",
@@ -71,7 +71,10 @@ self.addEventListener("fetch", (e) => {
       // Saving the settings ends here: the page for no signal looks and
       // reads as they say.
       if (new URL(req.url).pathname === "/settings") {
-        e.waitUntil(caches.open(CACHE).then((c) => c.add("/offline")).catch(() => {}));
+        e.waitUntil(fetch("/offline", { cache: "reload" }).then(async (res) => {
+          // One of a newer version asks for files that this doesn't keep.
+          if (res.ok && res.headers.get("Niuet-Shell") === CACHE) await (await caches.open(CACHE)).put("/offline", res);
+        }).catch(() => {}));
       }
       return res;
     }, () => caches.match("/offline")));
@@ -84,6 +87,9 @@ self.addEventListener("fetch", (e) => {
 `))
 }
 
+// shell is the name of the cache with the app shell of this version.
+func (a *App) shell() string { return "niuet-" + assetVersion + "-" + a.Version }
+
 // offline is the page the service worker caches and shows to whoever
 // uses the browser later, so it says nothing of who is asking beyond how
 // it looks. It stands in for the page that was asked for, at its address,
@@ -92,6 +98,7 @@ func (a *App) offline(w http.ResponseWriter, r *http.Request) {
 	rc := *a.reqCtx(r)
 	rc.user = house.User{Theme: rc.user.Theme}
 	r = r.WithContext(context.WithValue(r.Context(), reqKey{}, &rc))
+	w.Header().Set("Niuet-Shell", a.shell())
 	e := errorPage{Art: "asleep", Text: "offline.title", URL: "", Action: "action.retry"}
 	if err := a.writeError(w, r, http.StatusOK, e); err != nil {
 		a.serverError(w, r, err)

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -139,7 +140,7 @@ the check that nothing has the database open, for one too broken to ask.
 func healthcheck(ctx context.Context, cfg config) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	client := http.DefaultClient
+	client := &http.Client{Transport: &http.Transport{}} // never through a proxy
 	host := "127.0.0.1"
 	if path, ok := strings.CutPrefix(cfg.Addr, "unix:"); ok {
 		client = &http.Client{Transport: &http.Transport{
@@ -161,7 +162,7 @@ func healthcheck(ctx context.Context, cfg config) error {
 		}
 		host = net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: "http", Host: host, Path: "/healthz"}).String(), nil)
 	if err != nil {
 		return err
 	}

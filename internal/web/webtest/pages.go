@@ -66,11 +66,31 @@ type dataCheck struct {
 
 type dataScope struct {
 	dot  reflect.Type
-	vars map[string]reflect.Type
+	vars map[string]reflect.Type // those declared in it
+	up   *dataScope
 }
 
 func (s *dataScope) child(dot reflect.Type) *dataScope {
-	return &dataScope{dot: dot, vars: maps.Clone(s.vars)}
+	return &dataScope{dot: dot, vars: map[string]reflect.Type{}, up: s}
+}
+
+// of is the scope that has a variable: s for a new one.
+func (s *dataScope) of(name string) *dataScope {
+	for in := s; in != nil; in = in.up {
+		if _, ok := in.vars[name]; ok {
+			return in
+		}
+	}
+	return s
+}
+
+// set gives p's variable i a type, where it is with =, here with :=.
+func (s *dataScope) set(p *parse.PipeNode, i int, t reflect.Type) {
+	name := p.Decl[i].Ident[0]
+	if p.IsAssign {
+		s = s.of(name)
+	}
+	s.vars[name] = t
 }
 
 func (c *dataCheck) errorf(n parse.Node, format string, args ...any) {
@@ -104,58 +124,57 @@ func (c *dataCheck) walk(n parse.Node, s *dataScope) {
 			c.walk(m, s)
 		}
 	case *parse.ActionNode:
-		c.pipe(n.Pipe, s, true)
+		c.pipe(n.Pipe, s)
 	case *parse.IfNode:
 		in := s.child(s.dot)
-		c.pipe(n.Pipe, in, true)
+		c.pipe(n.Pipe, in)
 		c.walk(n.List, in.child(s.dot))
 		c.walk(n.ElseList, in.child(s.dot))
 	case *parse.WithNode:
 		in := s.child(s.dot)
-		t := c.pipe(n.Pipe, in, true)
+		t := c.pipe(n.Pipe, in)
 		c.walk(n.List, in.child(t))
 		c.walk(n.ElseList, in.child(s.dot))
 	case *parse.RangeNode:
 		in := s.child(s.dot)
-		key, elem := rangeTypes(c.pipe(n.Pipe, in, false))
+		key, elem := rangeTypes(c.pipe(n.Pipe, in))
+		c.walk(n.ElseList, in.child(s.dot)) // where its variables are all of it
+		each := in.child(elem)
 		switch len(n.Pipe.Decl) {
 		case 1:
-			in.vars[n.Pipe.Decl[0].Ident[0]] = elem
+			each.set(n.Pipe, 0, elem)
 		case 2:
-			in.vars[n.Pipe.Decl[0].Ident[0]] = key
-			in.vars[n.Pipe.Decl[1].Ident[0]] = elem
+			each.set(n.Pipe, 0, key)
+			each.set(n.Pipe, 1, elem)
 		}
-		c.walk(n.List, in.child(elem))
-		c.walk(n.ElseList, in.child(s.dot))
+		c.walk(n.List, each)
 	case *parse.TemplateNode:
-		c.template(n.Name, c.pipe(n.Pipe, s, true))
+		c.template(n.Name, c.pipe(n.Pipe, s))
 	}
 }
 
-// pipe returns the type a pipeline gives, declaring its variables.
-func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope, declare bool) reflect.Type {
+// pipe returns the type a pipeline gives, setting its variables.
+func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope) reflect.Type {
 	if p == nil {
 		return nil
 	}
 	var t reflect.Type
 	for i, cmd := range p.Cmds {
 		if i == 0 {
-			t = c.command(cmd, s)
+			t = c.command(cmd, s, nil)
 		} else {
-			t = c.command(cmd, s, t)
+			t = c.command(cmd, s, p.Cmds[i-1], t)
 		}
 	}
-	if declare {
-		for _, v := range p.Decl {
-			s.vars[v.Ident[0]] = t
-		}
+	for i := range p.Decl {
+		s.set(p, i, t)
 	}
 	return t
 }
 
 // command returns the type a command gives. After a | the last argument is
-// what came before.
-func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope, last ...reflect.Type) reflect.Type {
+// what came before, from the command before.
+func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope, before *parse.CommandNode, last ...reflect.Type) reflect.Type {
 	var args []reflect.Type
 	for _, a := range cmd.Args[1:] {
 		args = append(args, c.arg(a, s))
@@ -165,15 +184,18 @@ func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope, last ...reflec
 	if !ok {
 		return c.arg(cmd.Args[0], s)
 	}
+	msg, ok := "", false
 	if len(cmd.Args) > 1 {
-		if msg, ok := cmd.Args[1].(*parse.StringNode); ok {
-			switch {
-			case id.Ident == "t" && !c.message(msg.Text):
-				c.errorf(cmd, "no message %s", msg.Text)
-			case id.Ident == "tn" && !(c.message(msg.Text+".one") && c.message(msg.Text+".other")):
-				c.errorf(cmd, "no plural message %s", msg.Text)
-			}
-		}
+		msg, ok = literal(cmd.Args[1])
+	} else if before != nil {
+		msg, ok = literal(before)
+	}
+	switch {
+	case !ok:
+	case id.Ident == "t" && !c.message(msg):
+		c.errorf(cmd, "no message %s", msg)
+	case id.Ident == "tn" && !(c.message(msg+".one") && c.message(msg+".other")):
+		c.errorf(cmd, "no plural message %s", msg)
 	}
 	switch id.Ident {
 	case "not", "eq", "ne", "lt", "le", "gt", "ge":
@@ -192,6 +214,23 @@ func (c *dataCheck) command(cmd *parse.CommandNode, s *dataScope, last ...reflec
 		return firstOf(args)
 	}
 	return c.funcResult(id.Ident)
+}
+
+// literal is the string a node is, if it's nothing but one.
+func literal(n parse.Node) (string, bool) {
+	switch n := n.(type) {
+	case *parse.StringNode:
+		return n.Text, true
+	case *parse.PipeNode:
+		if len(n.Cmds) == 1 {
+			return literal(n.Cmds[0])
+		}
+	case *parse.CommandNode:
+		if len(n.Args) == 1 {
+			return literal(n.Args[0])
+		}
+	}
+	return "", false
 }
 
 func firstOf(ts []reflect.Type) reflect.Type {
@@ -220,9 +259,9 @@ func (c *dataCheck) arg(n parse.Node, s *dataScope) reflect.Type {
 	case *parse.ChainNode:
 		return c.fields(n, c.arg(n.Node, s), n.Field)
 	case *parse.VariableNode:
-		return c.fields(n, s.vars[n.Ident[0]], n.Ident[1:])
+		return c.fields(n, s.of(n.Ident[0]).vars[n.Ident[0]], n.Ident[1:])
 	case *parse.PipeNode:
-		return c.pipe(n, s.child(s.dot), true)
+		return c.pipe(n, s.child(s.dot))
 	case *parse.DotNode:
 		return s.dot
 	case *parse.IdentifierNode:
