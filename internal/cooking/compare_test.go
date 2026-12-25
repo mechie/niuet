@@ -67,6 +67,22 @@ func TestCompare(t *testing.T) {
 	if c := Compare(was, now); len(c.Ingredients) != 1 || c.Ingredients[0].To != nil || c.Ingredients[0].From.Section != "Sauce" {
 		t.Errorf("%+v", c)
 	}
+	// Of two in one group, what's as it was isn't taken for the other.
+	was.Ingredients = []Ingredient{{Name: "Oil", Amount: amount.Parse("1 tbsp")}, {Name: "Oil", Amount: amount.Parse("2 tbsp")}}
+	now.Ingredients = was.Ingredients[1:]
+	if c := Compare(was, now); len(c.Ingredients) != 1 || c.Ingredients[0].To != nil || c.Ingredients[0].From.Amount.Low != 1 {
+		t.Errorf("one of two oils gone: %+v", c.Ingredients)
+	}
+	now.Ingredients = []Ingredient{was.Ingredients[1], was.Ingredients[0]}
+	if c := Compare(was, now); len(c.Ingredients) != 0 || !c.Order {
+		t.Errorf("two oils swapped: %+v", c)
+	}
+	// Both changed, each is still its own group's.
+	was.Ingredients[0].Section, was.Ingredients[1].Section = "Base", "Sauce"
+	now.Ingredients = []Ingredient{{Section: "Sauce", Name: "Oil"}, {Section: "Base", Name: "Oil"}}
+	if c := Compare(was, now); len(c.Ingredients) != 2 || c.Ingredients[0].From.Section != "Sauce" || c.Ingredients[1].From.Section != "Base" {
+		t.Errorf("two oils changed: %+v", c.Ingredients)
+	}
 	for _, change := range []func(*Content){
 		func(c *Content) { c.Yield.High = 6 }, func(c *Content) { c.Active = 5 }, func(c *Content) { c.Tips = "" },
 	} {

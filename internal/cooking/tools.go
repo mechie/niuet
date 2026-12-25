@@ -871,7 +871,8 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		return "", invalid("date", "cooking.error.date")
 	}
 	if l.On == "" {
-		l.On = fuzzy.DayOf(t.House.Today())
+		now := t.House.Today()
+		l.On, l.before = fuzzy.DayOf(now), fuzzy.DayOf(now.Add(-retry))
 	}
 	if len(in.By) == 0 {
 		in.By = []string{"me"}
@@ -936,10 +937,10 @@ func (t *tools) person(ctx context.Context, name string) (house.User, error) {
 		if me && u.ID == t.c.By.User {
 			return u, nil
 		}
-		if words.Fold(name) == words.Fold(u.Name) {
+		if words.Key(name) == words.Key(u.Name) {
 			full = append(full, u)
 		}
-		if f, _, _ := strings.Cut(u.Name, " "); words.Fold(name) == words.Fold(f) {
+		if f, _, _ := strings.Cut(u.Name, " "); words.Key(name) == words.Key(f) {
 			first = append(first, u)
 		}
 		names = append(names, u.Name)

@@ -269,6 +269,33 @@ func TestAnswerIsOwn(t *testing.T) {
 	wg.Wait()
 }
 
+// A call that gives no day is the same one again just after midnight too.
+func TestLogCookToolAtMidnight(t *testing.T) {
+	const undated, first, second = `{"recipe": 1}`, `{"recipe": 1, "date": "2026-03-01"}`, `{"recipe": 1, "date": "2026-03-02"}`
+	for _, tc := range []struct {
+		first, then string
+		after       time.Duration
+		again       bool
+	}{
+		{undated, undated, 10 * time.Minute, true},
+		{undated, undated, 11 * time.Minute, false},
+		{undated, second, 10 * time.Minute, false},
+		{first, first, 24 * time.Hour, true},
+		{undated, undated, 24 * time.Hour, false},
+	} {
+		a := newAssistant(t)
+		a.call("add_recipe", addStew)
+		now := time.Date(2026, 3, 1, 23, 55, 0, 0, time.UTC)
+		a.s.House.Now = func() time.Time { return now }
+		a.call("log_cook", tc.first)
+		now = now.Add(tc.after)
+		out := a.call("log_cook", tc.then)
+		if again := strings.Contains(out, "is already there: 2026-03-01"); again != tc.again {
+			t.Errorf("%s, and %s %v later: %s", tc.first, tc.then, tc.after, out)
+		}
+	}
+}
+
 func TestLogCookTool(t *testing.T) {
 	a := newAssistant(t)
 	a.call("add_recipe", addStew)
@@ -495,6 +522,11 @@ func TestSharedFirstName(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refuses("log_cook", `{"recipe": 1, "by": ["Kim Lee"]}`, `more than one person here is called "Kim Lee"`)
+	// Nor is one without letters any other such.
+	if _, err := a.s.House.DB.Exec(`INSERT INTO users (auth_subject, display_name) VALUES ('lemon@example.com', '🍋')`); err != nil {
+		t.Fatal(err)
+	}
+	a.refuses("log_cook", `{"recipe": 1, "by": ["🌶"]}`, `nobody here is called "🌶"`)
 	a.c.By.User, a.c.By.Grant = 2, 0
 	if got := a.call("log_cook", `{"recipe": 1, "by": ["me"], "notes": "y"}`); !strings.Contains(got, "by Sam") {
 		t.Error(got)

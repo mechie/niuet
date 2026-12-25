@@ -36,7 +36,7 @@ func (a *App) Assistant(c Caller, write bool) *mcp.Server {
 		about = append(about, "Change things only when asked to. Each change is one step, which its answer names with an action number: undo_action takes it back. "+
 			"When a tool can't tell what's meant it says what's close: ask, rather than guess.")
 	} else {
-		about = append(about, "This connection can only read. To change something, "+c.Name+" can connect again and allow it.")
+		about = append(about, "This connection can only read: it has none of the tools below that change things. To change something, "+c.Name+" can connect again and allow it.")
 	}
 	for _, sec := range a.Sections {
 		if sec.Instructions != "" {
