@@ -317,7 +317,7 @@ func TestFail(t *testing.T) {
 	c := newShelves(t)
 	c.Get("/fail/gone").OK(404).Has("There&#39;s nothing here")
 	c.Get("/fail/changed").OK(409).Has("Something has changed since", `href="/"`)
-	c.Get("/fail/undone").OK(409).Has("That was already undone.")
+	c.Get("/fail/undone").OK(409).Has(`<h1 class="lead">That was already undone.</h1>`)
 	c.Get("/fail/refused").OK(422).Has("Oils is taken")
 	c.Get("/fail/broken").OK(500).Has("Something broke", `href="/fail/broken"`, "/static/art/error.svg").Lacks("secret")
 	c.Get("/wrong").OK(500).Has("Something broke")

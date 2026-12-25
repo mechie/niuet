@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
@@ -136,11 +138,25 @@ func SeeOther(w http.ResponseWriter, r *http.Request, to string) {
 		to = "/"
 	}
 	if r.Method == http.MethodPost && r.Header.Get(goHeader) != "" {
-		w.Header().Set(goHeader, to)
+		w.Header().Set(goHeader, ascii(to))
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther) // #nosec G710 -- localPath checked to
+}
+
+// ascii escapes what isn't ASCII in an address, as http.Redirect does:
+// scripts read a header's bytes as Latin-1.
+func ascii(to string) string {
+	var b strings.Builder
+	for _, c := range []byte(to) {
+		if c < utf8.RuneSelf {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02x", c)
+		}
+	}
+	return b.String()
 }
 
 // localPath says whether a redirect to p stays on this site. Browsers read

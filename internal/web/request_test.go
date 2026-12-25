@@ -19,6 +19,16 @@ func TestSeeOtherStaysOnSite(t *testing.T) {
 			t.Errorf("%q: %d to %q, want %q", to, w.Code, got, want)
 		}
 	}
+	// Both ways it's plain ASCII, which is all fetch reads right.
+	for _, sent := range []string{"", "1"} {
+		r := httptest.NewRequest(http.MethodPost, "/x", nil)
+		r.Header.Set(goHeader, sent)
+		w := httptest.NewRecorder()
+		SeeOther(w, r, "/r/4-smørrebrød?q=%C3%B8ø#a")
+		if got := w.Header().Get("Location") + w.Header().Get(goHeader); got != "/r/4-sm%c3%b8rrebr%c3%b8d?q=%C3%B8%c3%b8#a" {
+			t.Errorf("script %q: %s", sent, got)
+		}
+	}
 }
 
 func TestDictAndIcon(t *testing.T) {
