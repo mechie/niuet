@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -102,6 +103,36 @@ func TestRecipePhotos(t *testing.T) {
 	undo(t, b.s, action)
 	if r := recipe(t, b.s, id, 0); r.Cover != second.File || len(r.Photos) != 2 {
 		t.Errorf("brought back: %+v", r)
+	}
+}
+
+// Photos sent twice, their answer lost, are added once.
+func TestPhotosSentTwice(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Buns"}, Content{})
+	at := Path(id, "Buns")
+	keys := regexp.MustCompile(`name="key" value="([^"]+)"`)
+	want := func(n int) {
+		t.Helper()
+		if r := recipe(t, b.s, id, 0); len(r.Photos) != n {
+			t.Errorf("%d photos, want %d", len(r.Photos), n)
+		}
+	}
+	twice := func(to, back string, form url.Values) {
+		t.Helper()
+		b.Send(to, form, "photos", picture(t)).To(back)
+		b.Send(to, form, "photos", picture(t)).To(back)
+		b.Get(at).OK(200).Has("Undo")
+	}
+	key := func(path string) string { return keys.FindStringSubmatch(b.Get(path).OK(200).Body.String())[1] }
+	twice(at+"/photos", "/cooking/r/1#photos", url.Values{"key": {key(at)}})
+	want(1)
+	b.cook(t, id, CookLog{})
+	const cook = "/cooking/cooks/1"
+	twice(cook, at, url.Values{"was": {startedFrom(t, b.Get(cook))}, "notes": {"Good"}, "key": {key(cook)}})
+	if c, err := b.s.Cook(t.Context(), 1); err != nil || len(c.Photos) != 1 {
+		t.Errorf("%+v, %v", c.Photos, err)
 	}
 }
 
