@@ -7,14 +7,14 @@ import (
 )
 
 // Sections meet in the shell and in this command, never in each other: a
-// section imports no other, nor what's inside one, and nothing they build
-// on does.
+// section imports no other, nor what's inside one, and neither do the
+// packages inside it or what they build on.
 func TestSectionsStandAlone(t *testing.T) {
 	t.Parallel()
 	const internal = "github.com/mechie/niuet/internal/"
 	// #nosec G204 -- a fixed command
 	deps := func(pkg string) []string {
-		out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", internal+pkg).Output()
+		out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", internal+pkg+"/...").Output()
 		if err != nil {
 			t.Fatalf("%s: %v", pkg, err)
 		}
