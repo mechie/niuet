@@ -43,26 +43,72 @@
 //   data-autosave  form sent on each change; its data-save parts hide
 //
 // Translated text the script shows comes in data-* too (body);
-// <html data-tz> is the zone a page was drawn in.
+// <html data-tz> is the zone a page was drawn in, and <body data-at> the
+// tab of one the app can open again at.
 (function () {
   var root = document.documentElement;
+  var cookie = function (name) {
+    var m = document.cookie.match("(?:^|; )" + name + "=([^;]*)");
+    return m ? decodeURIComponent(m[1]) : "";
+  };
+  // Lax: they're sent when a link elsewhere opens the app too.
+  var remember = function (name, value, seconds) {
+    document.cookie = name + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=" + seconds + "; SameSite=Lax" +
+      (location.protocol === "https:" ? "; Secure" : "");
+  };
   var tz;
   try {
     tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch (e) {}
   if (tz) {
-    var m = document.cookie.match(/(?:^|; )tz=([^;]*)/);
-    if (!m || decodeURIComponent(m[1]) !== tz) {
-      document.cookie = "tz=" + encodeURIComponent(tz) + "; Path=/; Max-Age=31536000; SameSite=Lax" + // sent when a link elsewhere opens the app too
-        (location.protocol === "https:" ? "; Secure" : "");
+    if (cookie("tz") !== tz) {
+      remember("tz", tz, 31536000);
       // The zone just changed (first visit, or after a flight): a page
       // drawn with the old one may show the wrong "today", so draw it
       // again, once. Only GET pages carry data-tz.
       var drawnIn = root.dataset.tz;
-      if (drawnIn !== undefined && drawnIn !== tz && /(?:^|; )tz=/.test(document.cookie)) {
+      if (drawnIn !== undefined && drawnIn !== tz && cookie("tz")) {
         location.reload();
       }
     }
+  }
+
+  // The app opens again where it was left (home in app.go): on the page
+  // for three hours, on its tab after that.
+  var here = function () {
+    var tab = document.body.dataset.at;
+    if (!tab) return;
+    remember("at", location.pathname + location.search, 10800);
+    remember("tab", tab, 31536000);
+  };
+  here();
+  window.addEventListener("pageshow", here); // back to it
+  document.addEventListener("visibilitychange", here);
+  if (document.querySelector("[data-art=asleep]")) {
+    // The server would have gone there. Without it, only a page that's kept
+    // (sw.js) is worth going to: any other is this one again.
+    if (location.pathname === "/" && window.caches) {
+      caches.open("niuet-pages").then(function (kept) {
+        return [cookie("at"), cookie("tab")].reduce(function (before, to) {
+          return before.then(function (found) {
+            if (found || !/^\/[^/\\]/.test(to)) return found;
+            return kept.match(to, { ignoreSearch: true }).then(function (page) { return page && to; });
+          });
+        }, Promise.resolve());
+      }).then(function (to) {
+        if (to) location.replace(to);
+      }).catch(function () {});
+    } else if ([].some.call(document.querySelectorAll("nav.tabs a"), function (a) {
+      return (location.pathname + "/").startsWith(a.pathname + "/");
+    })) {
+      // The server forgot it as it said to go here, which didn't work. Only
+      // a tab's page is one to open on.
+      remember("at", location.pathname + location.search, 10800);
+    }
+  } else if (root.dataset.tz !== undefined && !document.body.dataset.at && cookie("at") === location.pathname + location.search) {
+    // Gone: the page left for "/" writes itself down again as it closes.
+    // Not the answer to a form, which has no data-tz: that page is there.
+    remember("at", "", 0);
   }
 
   // The scripts build what they add to a page from elements, never from
@@ -173,7 +219,8 @@
   }
 
   // draw puts a page's elements with these ids in this one. What's typed
-  // in them stays, and one that's being sent is left for its answer.
+  // in them stays, and one that's being sent is left for its answer. It
+  // returns that page's data-at.
   var draw = function (text, ids) {
     var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
     var focused = document.activeElement, focus = focused && focused.dataset.key;
@@ -198,6 +245,7 @@
         if (again) again.focus({ preventScroll: true });
       }
     });
+    return page.body.dataset.at;
   };
 
   // swap asks for a page and puts only its elements with these ids in
@@ -213,8 +261,13 @@
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {
-      draw(text, ids);
-      if (!preview) history.replaceState(history.state, "", url);
+      var at = draw(text, ids);
+      if (!preview) {
+        if (at) document.body.dataset.at = at;
+        else delete document.body.dataset.at;
+        history.replaceState(history.state, "", url);
+        here();
+      }
       root.classList.remove("loading");
       if (top) scrollTo(0, 0);
       if (asking !== mine) return;

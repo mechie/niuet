@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -144,4 +145,100 @@ func TestTimeZone(t *testing.T) {
 	s := start(t, zones("UTC", "Pacific/Auckland"))
 	s.open("/")
 	s.eventually("the page in the device's zone", s.shows(`html[data-tz="Pacific/Auckland"]`))
+}
+
+// The app opens on the page it was left on, without signal too, if that's
+// one it keeps.
+func TestReopen(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/notes/2")
+	s.open("/")
+	s.wantText("h1", "Weekend trip")
+	s.open("/lists/2")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.open("/lists/2")
+	s.offline(func() {
+		s.open("/")
+		s.eventually("the list", s.shows(`body[data-at="/lists"]`))
+		s.wantText("h1", "Hardware store")
+	})
+	// Nowhere to go without signal but where it was left before.
+	s.open("/notes/2")
+	s.offline(func() {
+		s.open("/")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+		time.Sleep(300 * time.Millisecond) // it would have gone by now
+		if at := s.path(); at != "/" {
+			t.Errorf("went to %s, which isn't kept", at)
+		}
+	})
+	s.open("/")
+	s.wantText("h1", "Weekend trip")
+	// Signal that goes just after the server said where to: it's tried again.
+	s.offline(func() {
+		s.open("/notes/3")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+	})
+	s.open("/")
+	if at := s.path(); at != "/notes/3" {
+		t.Errorf("with signal again it opens on %s", at)
+	}
+	// The settings aren't one to open on, seen or not.
+	s.offline(func() {
+		s.open("/settings")
+		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+	})
+	s.open("/")
+	if at := s.path(); at != "/notes/3" {
+		t.Errorf("after settings that couldn't be seen it opens on %s", at)
+	}
+	// A form that's refused is still where it was left.
+	s.open("/notes/new")
+	s.expectError(s.base + "/notes/new")
+	s.tap(`button.primary`)
+	s.eventually("why it's refused", s.shows(`[aria-invalid], .error`))
+	s.open("/")
+	if at := s.path(); at != "/notes/new" {
+		t.Errorf("after a refused form it opens on %s", at)
+	}
+	step(s, "forget the page, not the tab", chromedp.Evaluate[string](`document.cookie = "at=; Path=/; Max-Age=0"`))
+	s.open("/")
+	s.eventually("the notes", s.shows(`body[data-at="/notes"]`))
+}
+
+// What's searched for is part of where it was left, and a page that's gone
+// is tried once.
+func TestReopenSwapped(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking")
+	step(s, "search", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "chili"))
+	s.eventually("the search in the address", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`location.search.includes("chili") && document.cookie.includes("chili")`))
+		return err == nil && ok
+	})
+	// The page that's shown then says whether it's one to come back to.
+	step(s, "have it say no", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		window.fetch = async (...args) => new Response((await (await real(...args)).text()).replace(/ data-at="[^"]*"/, ""));
+		return true;
+	})()`))
+	step(s, "search on", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "x"))
+	s.eventually("the new search in the address", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`location.search.includes("chilix")`))
+		return err == nil && ok
+	})
+	if step(s, "read the cookie", chromedp.Evaluate[bool](`document.cookie.includes("chilix")`)) {
+		t.Error("it's written down as where it was left")
+	}
+
+	step(s, "be on one that's gone", chromedp.Evaluate[string](`document.cookie = "at=%2Fnotes%2F999; Path=/"`))
+	s.expectError(s.base + "/notes/999")
+	step(s, "open it", chromedp.Navigate(s.base+"/notes/999"))
+	s.eventually("it's forgotten", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`!document.cookie.includes("999")`))
+		return err == nil && ok
+	})
 }
