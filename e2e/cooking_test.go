@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/cdproto/page"
@@ -156,4 +158,66 @@ func TestRateCook(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWriteRecipe(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking")
+	s.tapToLoad(`a[href="/cooking/new"]`)
+	step(s, "write the title", chromedp.SendKeys(chromedp.CSS(`[name=title]`), "Paper cranes"))
+	step(s, "write the ingredients", chromedp.SendKeys(chromedp.CSS(`[name=ingredients]`), "2 sheets of paper\n1 pinch salt (optional)"))
+	step(s, "write the steps", chromedp.SendKeys(chromedp.CSS(`[name=steps]`), "Fold.\nEat."))
+
+	// A save the server fails keeps what was written.
+	step(s, "fail the next save", chromedp.Evaluate[bool](`(function () {
+		var real = window.fetch;
+		window.fetch = function () {
+			window.fetch = real;
+			return Promise.resolve(new Response("busy", { status: 503 }));
+		};
+		return true;
+	})()`))
+	s.tap(`button.primary`)
+	s.wantText(`.toast`, "Niuet couldn't save that. It's all still here: try again in a moment.")
+	if title := step(s, "title", chromedp.Evaluate[string](`document.querySelector("[name=title]").value`)); title != "Paper cranes" {
+		t.Errorf("the form that failed says %q", title)
+	}
+	step(s, "be done with the toast", chromedp.Evaluate[bool](`(document.querySelector(".toast").remove(), true)`))
+	s.tapToLoad(`button.primary`)
+	s.wantText(`h1`, "Paper cranes")
+	if n := s.count(`.ingredients li`) + s.count(`.steps li`); n != 4 {
+		t.Errorf("%d ingredients and steps, want 4", n)
+	}
+
+	// Four toppings: the first makes way, and the drawing follows.
+	at := s.path()
+	s.tap(`.menu summary`)
+	s.tapToLoad(`.menu a[href$="/dish"]`)
+	drawn := func() string {
+		return step(s, "preview", chromedp.Evaluate[string](`document.getElementById("preview").innerHTML`))
+	}
+	was := drawn()
+	for _, pick := range []string{"vessel][value=bowl", "food][value=rice", "colour][value=red", "topping][value=peas", "topping][value=egg", "topping][value=carrot", "topping][value=herbs"} {
+		s.tap(`label:has([name=` + pick + `])`)
+	}
+	s.eventually("the drawing to follow", func(context.Context) bool { return s.count(`#preview g[transform]`) == 9 })
+	if drawn() == was || s.count(`[name=topping]:checked`) != 3 || s.count(`[value=peas]:checked`) != 0 {
+		t.Error("the first of four toppings didn't make way")
+	}
+	s.tapToLoad(`button.primary`)
+	if got := s.path(); !strings.HasPrefix(at, got) || s.count(`.hero.tint-red`) != 1 {
+		t.Errorf("saved, at %s", got)
+	}
+
+	// A menu closes on a tap elsewhere, and Delete comes back.
+	s.tap(`.menu summary`)
+	s.tap(`.ingredients`)
+	if s.count(`.menu[open]`) != 0 {
+		t.Error("the menu stayed open")
+	}
+	s.tap(`.menu summary`)
+	s.tapToLoad(`.menu button.remove`)
+	s.tapToLoad(`[data-hook=toast] button`)
+	s.open(at)
+	s.wantText(`h1`, "Paper cranes")
 }

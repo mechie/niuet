@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack" data-live data-swap="preview">
+  <div class="preview" id="preview">{{dish $d.Preview "dish"}}</div>
+  <fieldset class="field picks big">
+    <legend>{{t "cooking.vessel"}}</legend>
+    <div>{{range $d.Vessels}}<label><input type="radio" name="vessel" value="{{.}}" required aria-label="{{t (printf "cooking.vessel.%s" .)}}"{{if eq . $d.Dish.Vessel}} checked{{end}}>{{dish (vessel .) (printf "v-%s" .)}}</label>
+    {{end}}</div>
+  </fieldset>
+  <fieldset class="field picks">
+    <legend>{{t "cooking.food"}}</legend>
+    <div>{{range $d.Foods}}<label><input type="radio" name="food" value="{{.}}" required aria-label="{{t (printf "cooking.food.%s" .)}}"{{if eq . $d.Dish.Food}} checked{{end}}>{{dish (food .) (printf "f-%s" .)}}</label>
+    {{end}}</div>
+  </fieldset>
+  <fieldset class="field picks colours">
+    <legend>{{t "cooking.colour"}}</legend>
+    <div>{{range $d.Colours}}<label><input type="radio" name="colour" value="{{.}}" required aria-label="{{t (printf "cooking.colour.%s" .)}}"{{if eq . $d.Dish.Colour}} checked{{end}}>{{colour .}}</label>
+    {{end}}</div>
+  </fieldset>
+  <fieldset class="field picks tops" data-most="{{$d.Most}}">
+    <legend>{{t "cooking.toppings" $d.Most}}</legend>
+    <div>{{range $d.Toppings}}<label><input type="checkbox" name="topping" value="{{.}}" aria-label="{{t (printf "cooking.topping.%s" .)}}"{{if $d.Has .}} checked{{end}}>{{topping .}}</label>
+    {{end}}</div>
+  </fieldset>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{end}}

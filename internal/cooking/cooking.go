@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -218,6 +219,9 @@ func (d Details) clean() (Details, error) {
 	var tags []Tag
 	for _, t := range d.Tags {
 		t.Name = line(t.Name)
+		if strings.Contains(t.Name, ",") { // the form has commas between them
+			return d, invalid("tags", "cooking.error.tag")
+		}
 		if t.Name == "" || slices.ContainsFunc(tags, func(u Tag) bool { return words.Key(u.Name) == words.Key(t.Name) }) {
 			continue
 		}
@@ -231,6 +235,21 @@ func (d Details) clean() (Details, error) {
 	}
 	d.Tags = tags
 	return d, nil
+}
+
+// same reports whether two recipes have the same details, but for how
+// their tags are written, sorted and kept.
+func (d Details) same(as Details) bool {
+	keys := func(tags []Tag) []string {
+		var out []string
+		for _, t := range tags {
+			out = append(out, words.Key(t.Name))
+		}
+		slices.Sort(out)
+		return out
+	}
+	return d.Title == as.Title && d.Status == as.Status && d.Source == as.Source && reflect.DeepEqual(d.Dish, as.Dish) &&
+		slices.Equal(keys(d.Tags), keys(as.Tags))
 }
 
 func (d Dish) check() error {

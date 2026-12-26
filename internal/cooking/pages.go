@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"crypto/rand"
 	"embed"
 	"fmt"
 	"html/template"
@@ -37,6 +38,9 @@ var pageTypes = map[string]reflect.Type{
 	"cook":     reflect.TypeFor[cookPage](),
 	"recipe":   reflect.TypeFor[recipePage](),
 	"versions": reflect.TypeFor[versionsPage](),
+	"write":    reflect.TypeFor[writePage](),
+	"dish":     reflect.TypeFor[dishPage](),
+	"note":     reflect.TypeFor[notePage](),
 }
 
 func funcs(p *i18n.Printer) template.FuncMap {
@@ -44,9 +48,13 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"catFace": catFace, "dogFace": dogFace, "half": drawHalf,
 		"starLabel": func(s Score) string { return starLabel(p, s) },
 		"dish":      func(d Dish, id string) template.HTML { return d.Draw(id) },
-		"stars":     func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
-		"join":      func(v []string) string { return strings.Join(v, ", ") },
-		"minutes":   func(n int) string { return minutes(p, n) },
+		"topping":   drawTopping, "colour": drawColour,
+		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
+		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
+		"noteURL": noteURL,
+		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
+		"join":    func(v []string) string { return strings.Join(v, ", ") },
+		"minutes": func(n int) string { return minutes(p, n) },
 	}
 }
 
@@ -76,6 +84,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("GET /cooking/r/{recipe}/versions", p.versions)
 	mux.HandleFunc("POST /cooking/r/{recipe}/restore", p.restore)
 	p.cookRoutes(mux)
+	p.writeRoutes(mux)
 }
 
 type pages struct {
@@ -206,7 +215,8 @@ func rounded(stars float64) Score { return Score(math.Round(stars)) }
 type recipePage struct {
 	Recipe
 	URL    string
-	Old    bool // not the newest version
+	Key    string // tells a new note's form from another, for sentForms
+	Old    bool   // not the newest version
 	Rating Score
 	Rated  int // the version Rating is of
 	// How much it makes, or how many times over it's made when it doesn't
@@ -250,7 +260,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Old: rec.Version.Number != rec.Current}
+	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Key: rand.Text(), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
 	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
 

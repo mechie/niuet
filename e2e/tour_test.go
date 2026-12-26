@@ -37,9 +37,11 @@ var tourExtra = []string{
 	"/offline",                     // the service worker's fallback
 	"/cooking?q=rhubarb",           // nothing found
 	"/cooking/r/2?for=9&version=1", // an old version, scaled
-	"/cooking/cooks/5",             // rated by both, and only the month is known
-	"/cooking/cooks/3",             // rated, of an old version
-	consent,                        // where an assistant sends someone
+	"/cooking/r/2/edit",            // with everything in it
+	"/cooking/r/2/dish",
+	"/cooking/cooks/5", // rated by both, and only the month is known
+	"/cooking/cooks/3", // rated, of an old version
+	consent,            // where an assistant sends someone
 }
 
 // tourEvery are routes the tour visits at every URL it finds, not only
