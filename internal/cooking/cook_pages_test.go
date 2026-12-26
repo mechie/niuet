@@ -159,7 +159,24 @@ func TestEditCook(t *testing.T) {
 	}
 	b.Post(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "on": {"2025-13"}, "rating": {"6"}}).OK(422).Has("That isn&#39;t a date.", `action="`+cook+`"`, `value="6" checked`)
 
-	b.Post(cook, url.Values{"on": {"2025-06"}}).OK(400) // which doesn't say what it changes
+	for _, was := range []string{"", "null", "{}"} { // which don't say what it changes
+		b.Post(cook, url.Values{"was": {was}, "on": {"2025-06"}, "version": {"1"}}).OK(400)
+	}
+
+	// Sent again once it's been undone, it isn't made again.
+	page := b.Get(cook)
+	key := regexp.MustCompile(`name="key" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
+	form := url.Values{"was": {startedFrom(t, page)}, "key": {key[1]}, "on": {"2025-07"}, "by": {"2"}, "version": {"1"}}
+	b.Post(cook, form).To(at)
+	var action int64
+	if err := b.s.House.DB.QueryRow(`SELECT max(id) FROM actions`).Scan(&action); err != nil {
+		t.Fatal(err)
+	}
+	undo(t, b.s, action)
+	b.Post(cook, form).To(at)
+	if c, err = b.s.Cook(t.Context(), 1); err != nil || c.On != "2025-06" {
+		t.Errorf("sent again after it was undone: %+v, %v", c, err)
+	}
 
 	b.Post(cook+"/delete", nil).To(at)
 	b.Get(at).OK(200).Has("Removed a cook of Buns").Lacks("Cooked once")

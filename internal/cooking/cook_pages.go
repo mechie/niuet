@@ -31,7 +31,7 @@ type cookPage struct {
 	URL      string
 	Log      CookLog
 	Was      string   // what the form started from, for cookSave; "": a new cook
-	Key      string   // tells a new cook's form from another, for sentForms
+	Key      string   // tells this form from another, for sentForms
 	Newer    bool     // someone wrote something meanwhile, that saving again goes over
 	Theirs   []string // that
 	Mine     Score
@@ -110,14 +110,14 @@ func (s *pages) cookForm(w http.ResponseWriter, r *http.Request, rec Recipe, c C
 		s.Fail(w, r, err)
 		return
 	}
-	d := cookPage{Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people}
+	d := cookPage{Key: rand.Text(), Recipe: rec.Title, Cook: c.ID, URL: cookURL(c.ID), Log: l, People: people}
 	on, err := fuzzy.Parse(string(l.On))
 	d.Fuzzy = err != nil || on != "" && on.Precision() != fuzzy.Day
 	if c.ID != 0 {
 		from, _ := json.Marshal(was) // it always marshals
 		d.Was = string(from)
 	} else {
-		d.URL, d.Key = fmt.Sprintf("/cooking/r/%d/cook", rec.ID), rand.Text()
+		d.URL = fmt.Sprintf("/cooking/r/%d/cook", rec.ID)
 	}
 	versions, err := s.Versions(r.Context(), rec.ID)
 	if err != nil {
@@ -256,8 +256,16 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	sent := s.sent.of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.saved {
+		s.toast(w, r, sent.action)
+		web.Redirect(w, r, Path(rec.ID, rec.Title))
+		return
+	}
 	var was CookLog
-	if json.Unmarshal([]byte(r.PostForm.Get("was")), &was) != nil { // the page always says what it started from
+	if json.Unmarshal([]byte(r.PostForm.Get("was")), &was) != nil || was.Version == 0 { // the page always says what it started from
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
@@ -286,6 +294,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.cookRefused(w, r, rec, c, was, l, err)
 		return
 	}
+	sent.saved, sent.action = true, action
 	s.toast(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }
