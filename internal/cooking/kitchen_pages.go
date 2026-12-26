@@ -231,6 +231,10 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
+	if err = s.knows(r, r.URL.Query().Get("who")); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	if d.Was == "" {
 		_, all := choices(s.Printer(r), d.Part, "")
 		now := ""
@@ -351,10 +355,9 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 	return SetHouseNote{Topic: name, Rename: rename, Text: f.Get("text"), Was: field("shown_text"), Only: only}, nil
 }
 
-// knows is nil if a form's person is one of the house's, or the whole
+// knows is nil if who is one of the house's people, or the whole
 // household.
-func (s *pages) knows(r *http.Request) error {
-	who := r.PostForm.Get("who")
+func (s *pages) knows(r *http.Request, who string) error {
 	if who == "" || who == "0" {
 		return nil
 	}
@@ -371,7 +374,7 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
-	if err := s.knows(r); err != nil {
+	if err := s.knows(r, r.PostForm.Get("who")); err != nil {
 		s.Fail(w, r, err)
 		return
 	}
@@ -419,7 +422,7 @@ func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
-	if err := s.knows(r); err != nil {
+	if err := s.knows(r, r.PostForm.Get("who")); err != nil {
 		s.Fail(w, r, err)
 		return
 	}

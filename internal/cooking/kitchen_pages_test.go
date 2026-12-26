@@ -77,6 +77,7 @@ func TestKitchenPages(t *testing.T) {
 	do(tastes, url.Values{"was": {"Lime"}, "who": {"2"}, "strength": {"never"}}, "All of us: Lime (Tuesdays) Avoid, | sam: Lime Never,")
 	do(tastes+"/remove", url.Values{"was": {"Lime"}, "who": {"2"}}, "All of us: Lime (Tuesdays) Avoid,")
 	b.Post(tastes, url.Values{"name": {"Lime"}, "strength": {"avoid"}, "who": {"9"}}).OK(404)
+	b.Get(tastes + "/item?who=9").OK(404)
 	b.Post(tastes, url.Values{"name": {"lime"}, "strength": {"loves"}, "who": {"0"}}).OK(422).Has("Lime is already there")
 	b.Get(tastes + "/item?name=Lime&who=2").OK(404)
 	b.Get(tastes + "/item?name=Lime&who=sam").OK(404) // not everyone's
