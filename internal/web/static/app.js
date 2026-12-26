@@ -9,6 +9,13 @@
 //   data-copy="id" hidden button shown here: copies that field, then
 //                  says data-copied for a moment; if the browser won't
 //                  copy, selects it and shows its data-copy-failed="id"
+//   data-swap="ids"  link, or form that asks for a page: only the elements
+//                  with those ids change to the new page's
+//   data-live      such a form, sent as someone types
+//   data-typed     its links keep what's typed in that form
+//   data-key       names an element across a swap, to keep the focus on it
+//   data-say       text read out when a swap changes it
+//   data-other="…" text that a tap changes for this, and back
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
 //
@@ -107,6 +114,125 @@
         field.focus();
         field.select();
       });
+    });
+  });
+
+  // An amount turns into the other system's when it's tapped, and stays
+  // so when the page around it is swapped.
+  var turned = {};
+  var others = function (within) {
+    each(within.querySelectorAll("[data-other]"), function (s) {
+      var b = document.createElement("button");
+      var texts = [s.textContent, s.dataset.other], key = s.dataset.key;
+      var on = key !== undefined && turned[key];
+      b.type = "button";
+      b.className = "other";
+      if (key !== undefined) b.dataset.key = key; // for the focus
+      b.textContent = texts[on ? 1 : 0];
+      b.addEventListener("click", function () {
+        on = !on;
+        if (key !== undefined) turned[key] = on;
+        b.textContent = texts[on ? 1 : 0];
+      });
+      s.replaceWith(b);
+    });
+  };
+  others(document);
+
+  // swap asks for a page and puts only its elements with these ids in
+  // this one. Of two asked for at once, the last one counts.
+  var asking, tapped, more = 0;
+  // A swap puts its text in new elements, which a screen reader may not
+  // read out, so what it should say goes through one that stays.
+  var said;
+  if (document.querySelector("[data-say]")) {
+    said = document.createElement("div");
+    said.className = "unseen";
+    said.setAttribute("aria-live", "polite");
+    document.body.append(said);
+  }
+  var swap = function (url, ids) {
+    if (asking) asking.abort();
+    var mine = (asking = new AbortController());
+    root.classList.add("loading");
+    fetch(url, { credentials: "same-origin", signal: mine.signal }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.text();
+    }).then(function (text) {
+      var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
+      var focus = document.activeElement && document.activeElement.dataset.key;
+      ids.split(" ").forEach(function (id) {
+        var was = document.getElementById(id), now = page.getElementById(id);
+        if (!was || !now) return;
+        was.replaceWith(now);
+        others(now);
+        var say = now.querySelector("[data-say]");
+        if (said && say) said.textContent = say.textContent;
+        if (focus && !now.contains(document.activeElement)) {
+          // At the last of them there's only the way back.
+          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
+          if (again) again.focus({ preventScroll: true });
+        }
+      });
+      history.replaceState(history.state, "", url);
+      root.classList.remove("loading");
+      if (asking !== mine) return;
+      asking = null;
+      var next = more && document.querySelector('a[data-swap][data-key="' + CSS.escape(tapped) + '"]');
+      more = next ? more - 1 : 0;
+      if (next) swap(next.href, next.dataset.swap);
+    }).catch(function (err) {
+      if (err.name === "AbortError") return;
+      location.assign(url); // the browser says what's wrong
+    });
+  };
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-swap]");
+    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    // Tapped again before the answer: its address is about to change, so
+    // the new one is followed then.
+    if (asking && a.dataset.key && a.dataset.key === tapped) {
+      more++;
+      return;
+    }
+    tapped = a.dataset.key;
+    more = 0;
+    swap(a.href, a.dataset.swap);
+  });
+  each(document.querySelectorAll("form[data-live]"), function (form) {
+    var timer;
+    // A filter tapped before the answer takes what's typed along, and the
+    // search doesn't get in the way of the page it leads to.
+    document.addEventListener("click", function (ev) {
+      var a = ev.target.closest && ev.target.closest("[data-typed] a");
+      if (!a) return;
+      if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {
+        clearTimeout(timer);
+        if (asking) asking.abort();
+      }
+      var url = new URL(a.href);
+      each(form.querySelectorAll("input[type=search]"), function (field) {
+        if (field.value.trim()) url.searchParams.set(field.name, field.value);
+        else url.searchParams.delete(field.name);
+      });
+      a.href = url.href;
+    });
+    var ask = function () {
+      clearTimeout(timer);
+      var url = new URL(form.action);
+      new FormData(form).forEach(function (v, k) {
+        if (v) url.searchParams.set(k, v);
+      });
+      swap(url.href, form.dataset.swap);
+    };
+    form.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(ask, 200);
+    });
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      ask();
     });
   });
 

@@ -1,0 +1,2 @@
+{{/* An amount, which app.js lets a tap turn into the other system. */}}
+{{define "amount"}}{{if .Other}}<span data-other="{{.Other}}" data-key="{{.Key}}">{{.Amount}}</span>{{else}}{{.Amount}}{{end}}{{end}}
