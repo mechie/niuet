@@ -145,19 +145,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, err := s.Edit(r.Context(), s.By(r), rec.ID, d.Base, d.Reason, func(det *Details, c *Content) {
 		*c = to.Version.Content
-		// Only what was changed here: someone else may have changed the rest.
-		if d.Recipe.Title != was.Title {
-			det.Title = to.Title
-		}
-		if d.Recipe.Source != was.Source {
-			det.Source = to.Source
-		}
-		if d.Recipe.Tags != was.Tags {
-			det.Tags = to.Tags
-		}
-		if d.Recipe.Status != was.Status {
-			det.Status = to.Status
-		}
+		d.Recipe.changed(was, to.Details, det)
 	})
 	if errors.Is(err, house.ErrChanged) { // it may have since it was read above
 		if rec, err = s.Recipe(r.Context(), rec.ID, 0); err != nil {
@@ -190,6 +178,7 @@ func (s *pages) change(w http.ResponseWriter, r *http.Request, to func(*Details)
 }
 
 func (s *pages) setStatus(w http.ResponseWriter, r *http.Request) {
+	// Taken out of the archive, it's empty.
 	if err := s.change(w, r, func(d *Details) { d.Status = Status(r.PostForm.Get("status")) }); err != nil {
 		s.Fail(w, r, err)
 	}

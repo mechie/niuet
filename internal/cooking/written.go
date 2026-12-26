@@ -69,6 +69,30 @@ func (t written) read(p *i18n.Printer, r *Recipe) error {
 	return nil
 }
 
+// changed writes over a recipe's details, as they are by now, only those
+// that t, which reads as to, has otherwise than was, where it started:
+// someone else may have changed the rest.
+func (t written) changed(was written, to Details, now *Details) {
+	if t.Title != was.Title {
+		now.Title = to.Title
+	}
+	if t.Source != was.Source {
+		now.Source = to.Source
+	}
+	if t.Status != was.Status {
+		now.Status = to.Status
+	}
+	if t.Tags != was.Tags {
+		had := now.Tags
+		now.Tags = slices.Clone(to.Tags)
+		for i, tag := range now.Tags { // written without its kind
+			if at := slices.IndexFunc(had, func(h Tag) bool { return words.Key(h.Name) == words.Key(tag.Name) }); at >= 0 {
+				now.Tags[i].Kind = had[at].Kind
+			}
+		}
+	}
+}
+
 func number(n int) string {
 	if n == 0 {
 		return ""

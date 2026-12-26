@@ -136,6 +136,17 @@ func cmpErr(err, otherwise error) error {
 	return otherwise
 }
 
+// unarchived is what an archived recipe is out of the archive: what the
+// latest cook that was rated makes of it.
+func unarchived(ctx context.Context, a *house.Act, recipe int64) (Status, error) {
+	all, err := cooks(ctx, a, `v.recipe_id = ?`, recipe)
+	if err != nil || len(all) == 0 {
+		return Queued, err
+	}
+	last := max(0, slices.IndexFunc(all, func(c Cook) bool { return len(c.Ratings) > 0 }))
+	return earned(all[last].Ratings), nil
+}
+
 // earned is what a cook rated so makes of a recipe.
 func earned(rs []Rating) Status {
 	if average(rs) >= 8 {

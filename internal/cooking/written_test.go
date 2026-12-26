@@ -244,3 +244,15 @@ func TestOddIngredientNames(t *testing.T) {
 		t.Errorf("a parenthesis nothing opens: %+v", got)
 	}
 }
+
+// A tag that stays keeps the kind it has by now, not the one it had when
+// the form was read.
+func TestChangedTagKinds(t *testing.T) {
+	was := written{Title: "Stew", Tags: "Dinner"}
+	sent := written{Title: "Stew", Tags: "dinner, Fast"}
+	now := Details{Title: "Bean stew", Tags: []Tag{{"other", "Dinner"}}}
+	sent.changed(was, Details{Title: "Stew", Tags: []Tag{{"meal", "dinner"}, {"", "Fast"}}}, &now)
+	if want := (Details{Title: "Bean stew", Tags: []Tag{{"other", "dinner"}, {"", "Fast"}}}); !reflect.DeepEqual(now, want) {
+		t.Errorf("got %+v, want %+v", now, want)
+	}
+}

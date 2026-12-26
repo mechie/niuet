@@ -123,10 +123,10 @@ func link(source string) string {
 }
 
 // Edit changes a recipe: change alters the current details and content in
-// place. A change to the content makes a new version, saved with reason;
+// place. A status it empties is what the recipe is out of the archive. A change to the content makes a new version, saved with reason;
 // base is the version it started from, and if someone has saved another
 // since, Edit is refused with house.ErrChanged, unless it says the same as
-// that one: a save sent twice is one. Changing only details
+// that one, details too: a save sent twice is one. Changing only details
 // takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (Saved, error) {
 	out, _, _, err := s.edit(ctx, by, recipe, base, reason, change)
@@ -147,13 +147,20 @@ func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, r
 		d.Tags, d.Dish.Toppings = slices.Clone(d.Tags), slices.Clone(d.Dish.Toppings)
 		c.Ingredients, c.Steps = slices.Clone(c.Ingredients), slices.Clone(c.Steps)
 		change(&d, &c)
+		if d.Status == "" {
+			if d.Status = r.Status; r.Status == Archived {
+				if d.Status, err = unarchived(ctx, a, recipe); err != nil {
+					return err
+				}
+			}
+		}
 		if d, err = d.clean(); err != nil {
 			return err
 		}
 		if c, err = c.clean(); err != nil {
 			return err
 		}
-		if base != 0 && base != r.Current && !reflect.DeepEqual(c, r.Version.Content) {
+		if base != 0 && base != r.Current && !(reflect.DeepEqual(c, r.Version.Content) && d.same(r.Details)) {
 			return house.ErrChanged
 		}
 		a.Subject = d.Title

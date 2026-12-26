@@ -226,7 +226,6 @@ type recipePage struct {
 	Steps              [][]amount.Part
 	Made               string // where to say how it went
 	Times              int    // cooks of the version shown
-	Unarchived         Status // what it is out of the archive
 	Link               string
 	LinkName           string // the site it's on
 	CookRows           []cookRow
@@ -264,13 +263,6 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Key: rand.Text(), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
 	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
-
-	d.Unarchived = Queued
-	if len(rec.Cooks) > 0 {
-		// The last one that was rated says it.
-		last := max(0, slices.IndexFunc(rec.Cooks, func(c Cook) bool { return len(c.Ratings) > 0 }))
-		d.Unarchived = earned(rec.Cooks[last].Ratings)
-	}
 
 	want, _ := strconv.Atoi(v.Get("for"))
 	factor := d.scale(p, want)
