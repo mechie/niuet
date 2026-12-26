@@ -167,6 +167,22 @@ func TestImportDefaults(t *testing.T) {
 
 // A recipe without a number leaves those the others have to them, and
 // notes come oldest first.
+// Midnight doesn't come halfway: what an import says of today goes by when
+// the action began.
+func TestImportAtMidnight(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	clock := time.Date(2026, 3, 1, 23, 59, 59, 0, time.UTC)
+	s.House.Now = func() time.Time {
+		defer func() { clock = clock.Add(time.Second) }()
+		return clock
+	}
+	_, err := s.Import(t.Context(), strings.NewReader(`{"recipes": [{"title": "Stew", "versions": [{"on": "2026-03-02"}]}]}`), false)
+	if err == nil || !strings.Contains(err.Error(), "2026-03-02 hasn't come yet") {
+		t.Errorf("a version from tomorrow: %v", err)
+	}
+}
+
 func TestImportOrder(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)

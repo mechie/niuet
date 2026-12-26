@@ -93,7 +93,7 @@ func (s *Store) Import(ctx context.Context, file io.Reader, check bool) (Importe
 	}
 	var out Imported
 	out.Action, err = s.House.Do(ctx, house.By{}, "cooking.import", "", func(a *house.Act) error {
-		im := &importer{Act: a, users: users, now: s.House.Today()}
+		im := &importer{Act: a, users: users, now: a.At.In(s.House.Today().Location())}
 		out.Recipes = make([]ImportedRecipe, len(in.Recipes))
 		for _, i := range numberedFirst(in.Recipes) {
 			im.in = fmt.Sprintf("recipe %d", i+1)
