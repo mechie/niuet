@@ -341,7 +341,7 @@ func TestTools(t *testing.T) {
 	says("search_notes", `{"note": 1}`, full)
 	says("search_notes", `{"text": "cactus"}`, "No notes match.")
 	says("save_note", `{"note": 1, "archived": true, "pinned": true}`,
-		"Changed note 1, Plants, for Alex: version 2, pinned, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 4: undo_action takes it back.")
+		"Changed note 1, Plants, for Alex: pinned, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 4: undo_action takes it back.")
 	says("search_notes", `{"text": "fern"}`, "No notes match, but for 1 in the archive.")
 	says("search_notes", `{"text": "fern", "archived": true}`, strings.Replace(full, "2026-03-01", "2026-03-01, pinned, archived", 1))
 	says("search_notes", `{"text": "cactus", "archived": true}`, "No archived notes match.")
@@ -360,6 +360,12 @@ func TestTools(t *testing.T) {
 			t.Error(err)
 		}
 	}
+	// Who hasn't read what a note says now isn't told its version.
+	says("save_note", `{"note": 1, "archived": false, "version": 1}`,
+		"Changed note 1, Plants, for Alex: pinned. Someone has changed its text since the version you read: read it again before you change that.\nhttps://niuet.example.ts.net/notes/1\nAction 10: undo_action takes it back.")
+	says("save_note", `{"note": 1, "pinned": false}`, "Changed note 1, Plants, for Alex.\nhttps://niuet.example.ts.net/notes/1\nAction 11: undo_action takes it back.")
+	says("save_note", `{"note": 1, "archived": true, "version": 2}`, "Changed note 1, Plants, for Alex: version 2, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 12: undo_action takes it back.")
+	says("save_note", `{"note": 1, "title": "Green plants", "version": 2}`, "Changed note 1, Green plants, for Alex: version 3, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 13: undo_action takes it back.")
 	// The day it was written is the household's.
 	s.House.Now = func() time.Time { return time.Date(2026, 3, 2, 0, 30, 0, 0, time.FixedZone("CET", 3600)) }
 	if _, err := s.Edit(t.Context(), sam, 4, 0, func(d *Details, _ *Content) { d.Pinned = true }); err != nil {
