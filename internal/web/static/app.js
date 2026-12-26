@@ -98,11 +98,8 @@
       }).then(function (to) {
         if (to) location.replace(to);
       }).catch(function () {});
-    } else if ([].some.call(document.querySelectorAll("nav.tabs a"), function (a) {
-      return (location.pathname + "/").startsWith(a.pathname + "/");
-    })) {
-      // The server forgot it as it said to go here, which didn't work. Only
-      // a tab's page is one to open on.
+    } else if (cookie("going") === location.pathname + location.search) {
+      // The server forgot it as it said to go here, which didn't work.
       remember("at", location.pathname + location.search, 10800);
     }
   } else if (root.dataset.tz !== undefined && !document.body.dataset.at && cookie("at") === location.pathname + location.search) {

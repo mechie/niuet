@@ -284,6 +284,12 @@ func TestReopen(t *testing.T) {
 	if v, ok := c.Cookies["at"]; ok {
 		t.Errorf("still at %q", v)
 	}
+	// Which it says, for the page to know if there's no signal to try it.
+	c.Cookies["at"] = "%2Fshelves%3Fq%3Da%2520b+c"
+	c.Get("/")
+	if v := c.Cookies["going"]; v != "%2Fshelves%3Fq%3Da%2520b%20c" {
+		t.Errorf("going to %q", v)
+	}
 	c.Get("/").To("/shelves")
 }
 

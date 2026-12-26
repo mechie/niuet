@@ -162,6 +162,9 @@ func (a *App) Routes(mux Router) {
 const (
 	atCookie  = "at"
 	tabCookie = "tab"
+	// goingCookie is the page home has just said to go to, for app.js to
+	// tell, when there's no signal to show it, from one someone went to.
+	goingCookie = "going"
 )
 
 // home goes to where someone left the app: a phone closes it behind their
@@ -174,6 +177,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	if at := left(r, atCookie); at != "" && at != "/" && localPath(at) {
 		// Once: the page writes itself down again, unless it's gone.
 		http.SetCookie(w, &http.Cookie{Name: atCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: goingCookie, Value: strings.ReplaceAll(url.QueryEscape(at), "+", "%20"), Path: "/", MaxAge: 60, Secure: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- app.js reads it
 		SeeOther(w, r, at)
 		return
 	}

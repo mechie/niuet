@@ -178,6 +178,11 @@ func TestReopen(t *testing.T) {
 	s.open("/")
 	s.wantText("h1", "Weekend trip")
 	// Signal that goes just after the server said where to: it's tried again.
+	step(s, "have it say to go to a note", chromedp.Evaluate[bool](`(async () => {
+		document.cookie = "at=%2Fnotes%2F3; Path=/";
+		await fetch("/", { redirect: "manual" });
+		return true;
+	})()`, chromedp.EvalAwaitPromise))
 	s.offline(func() {
 		s.open("/notes/3")
 		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
@@ -186,14 +191,16 @@ func TestReopen(t *testing.T) {
 	if at := s.path(); at != "/notes/3" {
 		t.Errorf("with signal again it opens on %s", at)
 	}
-	// The settings aren't one to open on, seen or not.
+	// A page someone went to and couldn't see isn't one to open on.
 	s.offline(func() {
-		s.open("/settings")
-		s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+		for _, unseen := range []string{"/settings", "/notes/4"} {
+			s.open(unseen)
+			s.eventually("the offline page", s.shows(`[data-art=asleep]`))
+		}
 	})
 	s.open("/")
 	if at := s.path(); at != "/notes/3" {
-		t.Errorf("after settings that couldn't be seen it opens on %s", at)
+		t.Errorf("after pages that couldn't be seen it opens on %s", at)
 	}
 	// A form that's refused is still where it was left.
 	s.open("/notes/new")
