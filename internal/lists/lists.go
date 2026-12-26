@@ -294,6 +294,7 @@ func (s *Store) Tick(ctx context.Context, by house.By, id, it int64, on bool) (i
 // same person on another device: what was ticked is no longer what's there.
 // One moved to another list before that is ticked there, whichever the phone
 // still showed it on: that one may even be gone.
+// Not so when all that changed is the action that put it there.
 func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool, ago time.Duration) (int64, error) {
 	kind := "item.tick"
 	if !on {
@@ -311,7 +312,8 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 		a.Subject = about(i.Text, l.Name)
 		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
-			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?)`,
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?
+				AND json_remove(c.before, '$.put') IS NOT json_remove(c.after, '$.put'))`,
 			it, db.Time(a.At.Add(-max(ago, 0)))).Scan(&since); err != nil || since {
 			return err
 		}

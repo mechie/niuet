@@ -205,10 +205,11 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 
 // merge moves an item to a list that has it too. That one stays, since a
 // phone may have a tick for it that's still to be sent, and is to do if
-// either was. It's what was last put there, if the item was.
+// either was, for whoever wanted the item if only that one was. It's what
+// was last put there, if the item was.
 func merge(ctx context.Context, a *house.Act, i, other Item, to int64) error {
-	var put sql.NullInt64
-	if err := a.QueryRowContext(ctx, `SELECT put FROM lists_items WHERE id = ?`, i.ID).Scan(&put); err != nil {
+	var put, by sql.NullInt64
+	if err := a.QueryRowContext(ctx, `SELECT put, added_by FROM lists_items WHERE id = ?`, i.ID).Scan(&put, &by); err != nil {
 		return err
 	}
 	if err := removeItem(ctx, a, i); err != nil {
@@ -219,6 +220,9 @@ func merge(ctx context.Context, a *house.Act, i, other Item, to int64) error {
 			return err
 		}
 		if err := moveItem(ctx, a, other, to); err != nil { // to the end, as if added again
+			return err
+		}
+		if _, err := a.ExecContext(ctx, `UPDATE lists_items SET added_by = ? WHERE id = ?`, by, other.ID); err != nil {
 			return err
 		}
 	}

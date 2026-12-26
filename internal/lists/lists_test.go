@@ -183,6 +183,30 @@ func TestLateTickMoved(t *testing.T) {
 	s.want(t, tools, "Tape Alex |")
 }
 
+// An item another is moved onto keeps a tick on its way, unless the move
+// puts it back; then it's by who added the other.
+func TestMovedOnto(t *testing.T) {
+	s := newStore(t)
+	market := s.with(t, "Market", "Rice")
+	diy := s.with(t, "DIY")
+	rice := s.find(t, market, "Rice")
+	move := func() {
+		t.Helper()
+		did(t)(s.PutItem(t.Context(), sam, diy, "rice"))
+		if _, _, err := s.Update(t.Context(), alex, Update{Move: []Move{{From: "DIY", To: "Market", Items: []string{"rice"}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move()
+	s.want(t, market, "Rice Alex |")
+	did(t)(s.LateTick(t.Context(), alex, market, rice, true, 2*time.Minute))
+	move()
+	s.want(t, market, "Rice Sam |")
+	if action, err := s.LateTick(t.Context(), alex, market, rice, true, 2*time.Minute); err != nil || action != 0 {
+		t.Errorf("a tick from before it was put back: action %d, %v", action, err)
+	}
+}
+
 func TestAddItem(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market", "  Eggs ", "Milk")
