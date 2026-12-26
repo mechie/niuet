@@ -197,6 +197,51 @@ func TestImportNumberTaken(t *testing.T) {
 	}
 }
 
+// The versions of an import that was undone don't leave their numbers to
+// others, or an edit of one of them could save over another.
+func TestImportVersionsUndone(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	file := func(versions string) string {
+		return `{"recipes": [{"title": "Rice", "number": 5, "versions": [` + versions + `]}]}`
+	}
+	undo(t, s, importing(t, s, file(`{}, {"tips": "Salt"}, {"tips": "Rinse it"}`), false).Action)
+	importing(t, s, file(`{}, {"tips": "Salt"}`), false)
+	edit := func(base int, tips string) (Saved, error) {
+		return s.Edit(t.Context(), alex, 5, base, "", func(_ *Details, c *Content) { c.Tips = tips })
+	}
+	if got, err := edit(2, "Toast it"); err != nil || got.Version != 4 {
+		t.Errorf("the next version: %+v, %v", got, err)
+	}
+	if got, err := edit(3, "Soak it"); !errors.Is(err, house.ErrChanged) {
+		t.Errorf("from one that was undone: %+v, %v", got, err)
+	}
+}
+
+// Once the log has forgotten what was deleted, a number that was given may
+// have been another recipe's, and only the numbers after it are free.
+func TestImportNumberForgotten(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	file := func(recipes string) string { return `{"recipes": [` + recipes + `]}` }
+	undo(t, s, importing(t, s, file(`{"title": "Rice", "number": 5, "versions": [{}]}`), false).Action)
+	importing(t, s, file(`{"title": "Beans", "number": 3, "versions": [{}]}`), true) // the log says it wasn't
+	if _, err := s.House.Forget(t.Context(), s.House.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, number := range []string{"3", "5"} {
+		in := file(`{"title": "Beans", "number": ` + number + `, "versions": [{}]}`)
+		if _, err := s.Import(t.Context(), strings.NewReader(in), true); err == nil || !strings.Contains(err.Error(), "number "+number+" may have been") {
+			t.Errorf("number %s: %v", number, err)
+		}
+	}
+	// What the file itself adds first doesn't count.
+	got := importing(t, s, file(`{"title": "Beans", "number": 9, "versions": [{}]}, {"title": "Soup", "number": 6, "versions": [{}]}`), false)
+	if len(got.Recipes) != 2 || got.Recipes[0].ID != 9 || got.Recipes[1].ID != 6 {
+		t.Errorf("%+v", got.Recipes)
+	}
+}
+
 func TestImportRefused(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)

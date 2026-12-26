@@ -18,6 +18,7 @@ var OAuthApp = oauth.App{Name: "Niuet", Prefix: "niuet", Noun: "household"}
 // consentData asks whether to let an assistant in, and to do what.
 type consentData struct {
 	Request *oauth.AuthRequest
+	Undo    int // for how many days what it does can be undone; 0: always
 }
 
 // authorize is the OAuth consent page (GET shows it, POST answers it).
@@ -80,7 +81,7 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodPost {
-		a.Render(w, r, http.StatusOK, "consent", &Page{Title: a.Printer(r).T("connect.title", req.Client.Name), Data: consentData{Request: req}})
+		a.Render(w, r, http.StatusOK, "consent", &Page{Title: a.Printer(r).T("connect.title", req.Client.Name), Data: consentData{Request: req, Undo: a.UndoDays}})
 		return
 	}
 	to := a.OAuth.ErrorRedirect(req, oauth.Denied)

@@ -106,7 +106,18 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   touches files that aren't named like snapshots.
 - Photos are files in the data folder's `photos/`. With each nightly
   snapshot, and with `niuet snapshot`, the new ones are copied to
-  `photos/` in the backup folder. Nothing is ever deleted there.
+  `photos/` in the backup folder. A copy is deleted once its photo is gone
+  from the app and from every snapshot kept.
+
+What's deleted in the app can be undone for 180 days, or as many as
+`NIUET_UNDO_DAYS` says (0: always), counted back from the last thing anyone
+did in it. After that it's gone from the database, photos included, and from
+the backups as the snapshots that had it go: about a year later, with those of
+the last 12 months. That's no promise of a date: where nobody does anything
+undo stays, a month without a snapshot doesn't count as one of the 12, and
+your backup tool keeps its own copies for as long as you tell it.
+With only a few days, a phone that was without signal for longer can bring
+back to a list what someone else took off meanwhile.
 
 ### Restoring
 
@@ -221,7 +232,8 @@ Niuet can write the file from notes in any shape:
 Only a recipe's `title` and `versions` are needed.
 
 - `number` is the one people know it by (R4). Without it a recipe gets the
-  next. One that was a recipe's can't be another's.
+  next. One that was a recipe's can't be another's; once undo has expired
+  (`NIUET_UNDO_DAYS`), nor can any up to the highest there's been.
 - A version only says what it changes from the one before; a list, such as
   the ingredients, is given whole. The last one is the recipe as it is now.
 - `on` is the day (YYYY-MM-DD); without it, a version or a note is from the

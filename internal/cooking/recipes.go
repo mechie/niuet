@@ -413,6 +413,11 @@ func saveVersion(ctx context.Context, a *house.Act, recipe int64, v Version) err
 	if err != nil {
 		return err
 	}
+	// An import gives its own numbers, which count like any other.
+	if _, err := a.ExecContext(ctx, `INSERT INTO version_numbers (table_name, parent_id, highest)
+			VALUES ('cooking_revisions', ?, ?) ON CONFLICT DO UPDATE SET highest = max(highest, excluded.highest)`, recipe, v.Number); err != nil {
+		return err
+	}
 	for i, g := range v.Ingredients {
 		if _, err := a.ExecContext(ctx, `INSERT INTO cooking_ingredients
 				(revision_id, position, section, name, amount, low, high, unit, note, optional, fixed, why_fixed)

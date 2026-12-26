@@ -1,4 +1,5 @@
 {{define "content"}}
+{{if .Data.Days}}{{with .Data.Undo}}<p class="meta under">{{tn "history.for_days" .}}</p>{{end}}{{end}}
 {{range .Data.Days}}
 <section class="group">
   <h2>{{.Label}}</h2>
@@ -10,7 +11,7 @@
         <p class="what">{{.Text}}</p>
         <p class="meta">{{if .Through}}{{t "history.through" (or .Who "Niuet") .Through}}{{else}}{{or .Who "Niuet"}}{{end}} · <time datetime="{{.At}}">{{.Time}}</time></p>
       </div>
-      {{if .Undone}}<span class="meta">{{t "history.undone"}}</span>{{else}}<form method="post" action="/history/{{.ID}}/undo">
+      {{if .Undone}}<span class="meta">{{t "history.undone"}}</span>{{else if .Undo}}<form method="post" action="/history/{{.ID}}/undo">
         <input type="hidden" name="back" value="{{$.URL.RequestURI}}">
         <button class="plain" aria-label="{{t "history.undo"}}: {{.Text}}">{{icon "undo"}}</button>
       </form>{{end}}

@@ -99,6 +99,7 @@ func serveDemo(ctx context.Context, addr, login string, long bool) error {
 	app.Env = []string{
 		"NIUET_ADDR=unix:" + sock, "NIUET_DATA_DIR=" + dir, "NIUET_BACKUP_DIR=" + filepath.Join(dir, "backups"),
 		"NIUET_ALLOWED_LOGINS=" + login, "NIUET_LOG_LEVEL=warn",
+		fmt.Sprint("NIUET_UNDO_DAYS=", demo.UndoDays),
 	}
 	if tz, ok := os.LookupEnv("TZ"); ok { // an empty one would be UTC, not this machine's
 		app.Env = append(app.Env, "TZ="+tz)

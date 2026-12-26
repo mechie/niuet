@@ -19,6 +19,7 @@ const historyBatch = 50
 type historyData struct {
 	Days  []historyDay
 	Older int64 // the last action shown, when there are more after it
+	Undo  int   // for how many days one can be undone; 0: always
 }
 
 type historyDay struct {
@@ -34,6 +35,7 @@ type historyAction struct {
 	Time    string
 	At      string // RFC 3339, for <time datetime>
 	Undone  bool
+	Undo    bool // it can be
 }
 
 func (a *App) history(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +45,7 @@ func (a *App) history(w http.ResponseWriter, r *http.Request) {
 		a.Fail(w, r, err)
 		return
 	}
-	var d historyData
+	d := historyData{Undo: a.UndoDays}
 	if len(acts) > historyBatch {
 		acts = acts[:historyBatch]
 		d.Older = acts[historyBatch-1].ID
@@ -71,6 +73,7 @@ func (a *App) historyDays(p *i18n.Printer, now time.Time, acts []house.Action) [
 		d.Actions = append(d.Actions, historyAction{
 			ID: act.ID, Who: act.Who, Through: act.Through, Text: text,
 			Time: at.Format("15:04"), At: act.At.Format(time.RFC3339), Undone: act.UndoneBy != 0,
+			Undo: act.UndoneBy == 0 && !act.Forgotten,
 		})
 	}
 	return days

@@ -133,3 +133,39 @@ func TestPruneSpares(t *testing.T) {
 		t.Error("the first is still there")
 	}
 }
+
+// Once what someone took away can't be brought back, its photos go. Those
+// still there stay, though the log no longer says how they came.
+func TestPruneForgotten(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	files := b.App.Photos
+	id := add(t, b.s, Details{Title: "Stew"}, Content{})
+	for range 2 {
+		f, err := files.Save(bytes.NewReader(picture(t)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.s.AddPhotos(t.Context(), alex, id, 0, []photos.File{f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := recipe(t, b.s, id, 0).Photos
+	if _, err := b.s.RemovePhoto(t.Context(), alex, both[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(48 * time.Hour)
+	prune := func(want int) {
+		t.Helper()
+		if n, err := files.Prune(t.Context(), b.House.DB, later); n != want || err != nil {
+			t.Errorf("deleted %d (%v), want %d", n, err, want)
+		}
+	}
+	prune(0)
+	if _, err := b.House.Forget(t.Context(), later); err != nil {
+		t.Fatal(err)
+	}
+	prune(2)
+	b.Get(both[0].URL()).OK(404)
+	b.Get(both[1].URL()).OK(200)
+}

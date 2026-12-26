@@ -43,6 +43,8 @@ environment:
   NIUET_INSECURE_TCP  1 to allow a NIUET_ADDR beyond loopback, which lets anyone who
                     can connect come in as any login
   NIUET_ALLOWED_LOGINS  comma-separated Tailscale logins allowed in (default: none)
+  NIUET_UNDO_DAYS   for how many days what's done can be undone (default 180; 0: always).
+                    After that, what was deleted is gone, photos included
   NIUET_SNAPSHOT_TIME  local time of the nightly snapshot (default 03:30)
   NIUET_HEALTH_BACKUP_HOURS  report unhealthy when the newest snapshot is older (default 36;
                     0: don't check)
@@ -63,6 +65,7 @@ type config struct {
 	DataDir, BackupDir string
 	Addr               string
 	AllowedLogins      []string
+	UndoDays           int // 0: always
 	SnapshotHour       int
 	SnapshotMin        int
 	LogLevel           slog.Level
@@ -101,6 +104,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return c, fmt.Errorf("NIUET_HEALTH_MIN_FREE_MB: want a number of megabytes, 0 to not check")
 	}
 	c.HealthMinFree = mb << 20
+	if c.UndoDays, err = strconv.Atoi(get("NIUET_UNDO_DAYS", "180")); err != nil || c.UndoDays < 0 || c.UndoDays > 36500 {
+		return c, fmt.Errorf("NIUET_UNDO_DAYS: want a number of days up to 36500 (a century), 0 to keep everything")
+	}
 	c.AllowedLogins = list(getenv("NIUET_ALLOWED_LOGINS"))
 	if c.SnapshotHour, c.SnapshotMin, err = backup.ParseClock(get("NIUET_SNAPSHOT_TIME", "03:30")); err != nil {
 		return c, fmt.Errorf("NIUET_SNAPSHOT_TIME: %w", err)

@@ -204,9 +204,9 @@ func (s *Files) Open(name string) (*os.File, error) {
 }
 
 // Prune deletes pictures nothing ever had, such as ones shared to the app
-// and never said what of, a day after they came or were last looked at.
-// Those that something had are in the change log, where an undo finds
-// them. It returns how many files it deleted.
+// and never said what of, a day after they came or were last looked at. It
+// also deletes those that something had and no undo can bring back. It
+// returns how many files it deleted.
 func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
 	files, err := os.ReadDir(s.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -215,16 +215,9 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	if err != nil {
 		return 0, err
 	}
-	had := map[string]bool{}
-	rows, err := db.Collect(ctx, d, func(r *sql.Rows, row *string) error { return r.Scan(row) },
-		`SELECT after FROM change_log WHERE before IS NULL AND after LIKE '%.jpg%'`)
+	had, err := Had(ctx, d)
 	if err != nil {
 		return 0, err
-	}
-	for _, row := range rows {
-		for _, f := range Named(row) {
-			had[f.Name], had[thumb(f.Name)] = true, true
-		}
 	}
 	n := 0
 	for _, f := range files {
@@ -240,6 +233,40 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 		}
 	}
 	return n, nil
+}
+
+// Had is the files of the pictures that something has, or had and an undo
+// can bring back: those that the household's rows and the change log name.
+// d may be a snapshot from before some of the tables.
+func Had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
+	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // none goes from one to the other meanwhile
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	in := []string{`SELECT coalesce(before, '') || coalesce(after, '') AS row FROM change_log`}
+	for _, t := range db.Audited() {
+		cols, err := db.Columns(ctx, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		if len(cols) == 0 {
+			continue
+		}
+		in = append(in, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t`)
+	}
+	rows, err := db.Collect(ctx, tx, func(r *sql.Rows, row *string) error { return r.Scan(row) },
+		`SELECT row FROM (`+strings.Join(in, " UNION ALL ")+`) WHERE row LIKE '%.jpg%'`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, row := range rows {
+		for _, f := range Named(row) {
+			out[f.Name], out[thumb(f.Name)] = true, true
+		}
+	}
+	return out, nil
 }
 
 // expire deletes a file that's older than a time.
@@ -258,9 +285,8 @@ func (s *Files) expire(name string, before time.Time) (bool, error) {
 }
 
 // Copy puts what's in the folder from and not in to there, or there but
-// not whole: photos are added and never change, so a backup of them only
-// grows. One it can't copy doesn't stop it. It returns how many files it
-// copied.
+// not whole: photos are added and never change. One it can't copy doesn't
+// stop it. It returns how many files it copied.
 func Copy(to, from string) (int, error) {
 	files, err := kept(from)
 	if err != nil {
@@ -329,6 +355,49 @@ func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// Trim deletes the copies in to of pictures that are no longer in the
+// folder from and that nothing kept needs, which needed says when there are
+// any. It returns how many it deleted.
+func Trim(to, from string, needed func() (map[string]bool, error)) (int, error) {
+	files, err := kept(to)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := os.Stat(from); err != nil {
+		return 0, nil // more likely lost than emptied
+	}
+	var gone []string
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(from, f.Name())); errors.Is(err, fs.ErrNotExist) {
+			gone = append(gone, f.Name())
+		} else if err != nil {
+			return 0, err
+		}
+	}
+	if len(gone) == 0 {
+		return 0, nil
+	}
+	need, err := needed()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, name := range gone {
+		if need[name] {
+			continue
+		}
+		err := os.Remove(filepath.Join(to, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // another backup under way deleted it
+		}
+		if err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // Uncopied is how many of the pictures in the folder from were there

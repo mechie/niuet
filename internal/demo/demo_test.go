@@ -16,7 +16,8 @@ var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
 // features is what the demo house must show: each query finds something.
 var features = map[string]string{
-	"two people": `SELECT count(*) = 2 FROM users`,
+	"two people":             `SELECT count(*) = 2 FROM users`,
+	"action too old to undo": `SELECT count(*) > 0 FROM actions WHERE id NOT IN (SELECT action_id FROM change_log)`,
 
 	"recipe of each status":              `SELECT count(DISTINCT status) = 4 FROM cooking_recipes`,
 	"recipe with no drawing":             `SELECT count(*) > 0 FROM cooking_recipes WHERE dish_vessel IS NULL`,

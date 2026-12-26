@@ -4,8 +4,10 @@ package backup
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -94,11 +96,67 @@ func (n *Nightly) run(ctx context.Context, now time.Time) {
 	if n.Photos == "" {
 		return
 	}
-	if copied, err := photos.Copy(PhotosIn(n.Dir), n.Photos); err != nil {
-		n.Log.Error("copying photos failed", "err", err)
-	} else if copied > 0 {
-		n.Log.Info("photos copied", "files", copied)
+	copied, deleted, err := Photos(ctx, n.Dir, n.Photos)
+	if err != nil {
+		n.Log.Error("backing up photos failed", "err", err)
 	}
+	if copied+deleted > 0 {
+		n.Log.Info("photos copied", "files", copied, "deleted", deleted)
+	}
+}
+
+// Photos copies the new photos in the folder from to the backup folder dir,
+// and deletes its copies of those that are gone and no snapshot there
+// names. It returns how many files it copied and deleted. While another
+// snapshot is being made it deletes none, since that one may name them.
+func Photos(ctx context.Context, dir, from string) (copied, deleted int, err error) {
+	if copied, err = photos.Copy(PhotosIn(dir), from); err != nil {
+		return copied, 0, err
+	}
+	deleted, err = photos.Trim(PhotosIn(dir), from, func() (map[string]bool, error) {
+		// By now those to delete are known to be gone, so a snapshot that
+		// names one has begun. Looked for before those there are, it's one or
+		// the other.
+		if making, err := db.Making(dir); err != nil || making {
+			return nil, errors.Join(err, errMaking)
+		}
+		return named(ctx, dir)
+	})
+	if errors.Is(err, errMaking) {
+		return copied, 0, nil // the next one does it
+	}
+	if err != nil {
+		err = fmt.Errorf("deleting old copies: %w", err)
+	}
+	return copied, deleted, err
+}
+
+var errMaking = errors.New("another snapshot is being made")
+
+// named is the files of the photos that the snapshots in dir name.
+func named(ctx context.Context, dir string) (map[string]bool, error) {
+	snaps, err := db.ListSnapshots(dir, time.UTC)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]bool{}
+	for _, s := range snaps {
+		had, err := inSnapshot(ctx, s.Path)
+		if err != nil {
+			return nil, fmt.Errorf("which photos %s has: %w", filepath.Base(s.Path), err)
+		}
+		maps.Copy(all, had)
+	}
+	return all, nil
+}
+
+func inSnapshot(ctx context.Context, path string) (map[string]bool, error) {
+	d, err := db.OpenReadOnly(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	return photos.Had(ctx, d)
 }
 
 func (n *Nightly) nextAfter(t time.Time) time.Time {

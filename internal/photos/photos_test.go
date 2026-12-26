@@ -534,6 +534,73 @@ func TestExpire(t *testing.T) {
 	}
 }
 
+// A copy goes once its picture is gone and no snapshot names it.
+func TestTrim(t *testing.T) {
+	t.Parallel()
+	from, to := t.TempDir(), t.TempDir()
+	const there, needed, gone = "abcdefghijklmnopqrstuvwxya.jpg", "abcdefghijklmnopqrstuvwxyb.jpg", "abcdefghijklmnopqrstuvwxyc.jpg"
+	for _, file := range []string{
+		filepath.Join(from, there),
+		filepath.Join(to, there), filepath.Join(to, needed), filepath.Join(to, gone), filepath.Join(to, "other.jpg"),
+	} {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := errors.New("broken")
+	var asked int
+	trim := func(from string, fails error, deleted int, left ...string) {
+		t.Helper()
+		n, err := Trim(to, from, func() (map[string]bool, error) { asked++; return map[string]bool{needed: true}, fails })
+		if n != deleted || err != fails {
+			t.Errorf("deleted %d (%v), want %d", n, err, deleted)
+		}
+		files, _ := os.ReadDir(to)
+		var got []string
+		for _, f := range files {
+			got = append(got, f.Name())
+		}
+		if !slices.Equal(got, left) {
+			t.Errorf("left %v, want %v", got, left)
+		}
+	}
+	trim(filepath.Join(from, "lost"), nil, 0, there, needed, gone, "other.jpg")
+	trim(from, broken, 0, there, needed, gone, "other.jpg")
+	trim(from, nil, 1, there, needed, "other.jpg")
+	if err := os.Remove(filepath.Join(to, needed)); err != nil {
+		t.Fatal(err)
+	}
+	asked = 0
+	trim(from, nil, 0, there, "other.jpg")
+	if asked != 0 {
+		t.Error("it asked what's needed with nothing to delete")
+	}
+
+	// Nor does it fail for one that another backup deleted meanwhile.
+	twice := t.TempDir()
+	for _, name := range []string{needed, gone} {
+		if err := os.WriteFile(filepath.Join(twice, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := Trim(twice, from, func() (map[string]bool, error) { return nil, os.Remove(filepath.Join(twice, needed)) }); n != 1 || err != nil {
+		t.Errorf("one already deleted: deleted %d, %v", n, err)
+	}
+
+	// One that can't be deleted isn't counted: here a full folder took its
+	// name meanwhile.
+	stuck := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stuck, gone), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n, err := Trim(stuck, from, func() (map[string]bool, error) {
+		return nil, errors.Join(os.Remove(filepath.Join(stuck, gone)), os.MkdirAll(filepath.Join(stuck, gone, "full"), 0o700))
+	})
+	if n != 0 || err == nil {
+		t.Errorf("one that stays: deleted %d, %v", n, err)
+	}
+}
+
 func TestUncopied(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

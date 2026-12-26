@@ -363,6 +363,110 @@ func TestUndoneKinds(t *testing.T) {
 	}
 }
 
+// The latest there is, is never ahead of the clock, nor of what was done.
+func TestLatest(t *testing.T) {
+	h := newHouse(t)
+	now := t0
+	h.Now = func() time.Time { return now }
+	want := func(at time.Time) {
+		t.Helper()
+		if got, err := h.Latest(t.Context()); err != nil || !got.Equal(at) {
+			t.Errorf("%v, %v, want %v", got, err, at)
+		}
+	}
+	want(t0)
+	do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`)
+	now = t0.AddDate(1, 0, 0)
+	want(t0)
+	now = t0.Add(-time.Hour)
+	want(now)
+}
+
+// What was done before a time can't be undone any more, but the history
+// has it, and what was done since goes on as it was.
+func TestForget(t *testing.T) {
+	h := newHouse(t)
+	ctx, now := t.Context(), t0
+	h.Now = func() time.Time { return now }
+	add := do(t, h, `INSERT INTO shelves (name) VALUES ('Spices')`, `INSERT INTO shelves (name) VALUES ('Oils')`)
+	remove := do(t, h, `DELETE FROM shelves WHERE id = 1`)
+	now = t0.Add(time.Hour)
+	back, err := h.Undo(ctx, By{User: 1}, remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		before time.Time
+		want   int
+	}{{t0, 0}, {t0.Add(time.Hour), 2}, {t0.Add(time.Hour), 0}} {
+		if n, err := h.Forget(ctx, c.before); n != c.want || err != nil {
+			t.Errorf("forgot %d before %v (%v), want %d", n, c.before, err, c.want)
+		}
+	}
+	if a, err := h.Action(ctx, add); !a.Forgotten || a.Subject != "the shelves" || err != nil {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if a, err := h.Action(ctx, back); a.Forgotten || err != nil {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, add); err != ErrForgotten {
+		t.Errorf("undoing one forgotten: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, remove); err != ErrUndone {
+		t.Errorf("undoing one undone: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, back); err != nil {
+		t.Errorf("undoing the undo: %v", err)
+	}
+	if _, err := h.Undo(ctx, By{User: 1}, remove); err != ErrForgotten { // it stands again
+		t.Errorf("undoing the other again: %v", err)
+	}
+}
+
+// The next version comes after the highest there is or was given, also when
+// that one was undone and the log forgot it.
+func TestNext(t *testing.T) {
+	h := newHouse(t)
+	exec(t, h.DB, `CREATE TABLE labels (id INTEGER PRIMARY KEY AUTOINCREMENT, jar INTEGER NOT NULL, number INTEGER NOT NULL) STRICT`)
+	tx, err := h.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(db.Audit(t.Context(), tx, "labels"), tx.Commit()); err != nil {
+		t.Fatal(err)
+	}
+	next := func(jar int64, want int) int64 {
+		t.Helper()
+		id, err := h.Do(t.Context(), By{User: 1}, "label", "", func(a *Act) error {
+			n, err := a.Next(t.Context(), "labels", "jar", jar)
+			if n != want {
+				t.Errorf("jar %d's next is %d, want %d", jar, n, want)
+			}
+			if err == nil {
+				_, err = a.ExecContext(t.Context(), `INSERT INTO labels (jar, number) VALUES (?, ?)`, jar, n)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	next(1, 1)
+	do(t, h, `INSERT INTO labels (jar, number) VALUES (1, 2), (2, 7)`)
+	for _, id := range []int64{next(1, 3), next(1, 4)} {
+		if _, err := h.Undo(t.Context(), By{User: 1}, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.Forget(t.Context(), t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	next(1, 5)
+	next(2, 8)
+	next(3, 1)
+}
+
 func TestUndoRefusedWhenChanged(t *testing.T) {
 	for name, tc := range map[string]struct {
 		first, then string
