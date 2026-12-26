@@ -54,6 +54,8 @@ func TestTimes(t *testing.T) {
 		"":                                                   "[]",
 		"2 min 30 to 3 min":                                  "[150]",
 		"Bake 1 h 30 at 180 °C, or 2 hours 15.":              "[5400 8100]",
+		"Bake for 1 h. 30":                                   "[5400]",
+		"1.5 h. 20; 3 min. 20. Rest 2 min. 20 g of salt":     "[6600 200 120]",
 		"1 h 30 - 2 h; 3 min 20":                             "[5400 200]",
 		"5 min 12 eggs; 1 h 30 min 20 s":                     "[300 5420]",
 		"una hora i quart; 2 horas y cuarto":                 "[4500 8100]", // typos:ignore-line
