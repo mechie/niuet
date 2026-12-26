@@ -104,6 +104,20 @@ swTest("an older answer doesn't take a newer one's place", async () => {
   equal([await kept("/lists/1"), await kept("/lists")], ["new", "new"], "kept");
 });
 
+swTest("nor its tab, whichever address it came from", async () => {
+  const one = { headers: { "Niuet-Page": "/lists/1" } };
+  answers["/lists/2"] = page("two", { headers: { "Niuet-Page": "/lists/2" } });
+  await open("/lists/2");
+  const slow = later();
+  answers["/lists"] = () => slow;
+  const old = ask("/lists");
+  answers["/lists/1"] = page("new", one);
+  await ask("/lists/1").done();
+  slow.done(page("old", one)());
+  await old.done();
+  equal([await kept("/lists/1"), await kept("/lists")], ["new", "two"], "kept");
+});
+
 swTest("nor does one from before something changed", async () => {
   answers["/lists/1"] = page("before");
   await open("/lists/1");

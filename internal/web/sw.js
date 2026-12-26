@@ -50,7 +50,8 @@ self.addEventListener("fetch", (e) => {
 });
 
 // keep answers with the page at path, whose copy it keeps, and opened
-// without an answer worth having soon, with the copy there is.
+// without an answer worth having soon, with the copy there is. An answer
+// that has begun is waited for: the pages are small and sent whole.
 async function keep(e, path, tab, place) {
   const req = e.request, open = req.mode === "navigate";
   let saved;
@@ -95,6 +96,8 @@ async function store(res, body, path, tab, place, open) {
     // either address.
     if (place < (gone.get(res.headers.get("Niuet-Page") || path) || 0)) return;
     if (place < wrote || place < (from.get(key) || 0)) return;
+    // Nor does one from before the page's own copy take the tab.
+    if (key === tab && place < (from.get(res.headers.get("Niuet-Page") || path) || 0)) return;
     from.set(key, place);
     return pages.put(key, new Response(body, { status: res.status, headers: res.headers }));
   };

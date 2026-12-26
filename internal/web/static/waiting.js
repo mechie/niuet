@@ -53,10 +53,13 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     }).filter(function (e) { return e && e.url && e.body; });
   }
 
-  // last is what the last of them, sent or not, says url should be; null:
-  // nothing.
+  // last is what the last of them says url should be, one that's still to be
+  // sent before any that was; null: nothing.
   w.last = function (url) {
-    return stored().reduce(function (found, e) { return e.url === url ? e.body : found; }, null);
+    var found = stored().reduce(function (found, e) {
+      return e.url === url && (!e.done || !found || found.done) ? e : found;
+    }, null);
+    return found && found.body;
   };
 
   // lasting is whether they'd all still be here after closing the app.
@@ -76,7 +79,8 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   // have arrived, whether or not an answer comes back, and this has to count
   // as from after it: after is the latest that can have been. page is the
   // address of a page that shows it: what was sent stays until that's seen
-  // again (behind).
+  // again (behind). room is for what note adds, which other pages have to
+  // see also when there's no room for more.
   w.put = function (url, body, page) {
     last = Math.max(last + 1, how.now());
     var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
@@ -84,7 +88,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     var after = before.reduce(function (t, e) {
       return e.done ? t : Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
     }, 0);
-    var text = JSON.stringify({ url: url, body: body, page: page, at: last, after: after });
+    var text = JSON.stringify({ url: url, body: body, page: page, at: last, after: after, room: "-".repeat(50) });
     try {
       how.storage.setItem(key, text);
     } catch (e) { // full, or not allowed
@@ -107,7 +111,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   // brought back.
   function note(e, more) {
     if (!mine[e.key] && !isStored(e.key)) return;
-    var text = JSON.stringify(Object.assign({}, e, more, { key: undefined }));
+    var text = JSON.stringify(Object.assign({}, e, more, { key: undefined, room: undefined }));
     try {
       how.storage.setItem(e.key, text);
       delete mine[e.key];
