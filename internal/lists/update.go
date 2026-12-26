@@ -1,0 +1,267 @@
+package lists
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/mechie/niuet/internal/db"
+	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
+)
+
+// An Update is changes to several lists. Lists and items go by name, as
+// they're spoken of.
+type Update struct {
+	Create                    []string // lists; those that exist stay as they are
+	Add, Tick, Untick, Remove []On
+	Move                      []Move
+}
+
+// On is some items of a list.
+type On struct {
+	List  string
+	Items []string
+}
+
+// A Move is items going from one list to another.
+type Move struct {
+	From, To string
+	Items    []string
+}
+
+// Done is one thing an Update did, or found done.
+type Done struct {
+	List string // as it's called
+	Kind string // of action; "": it was so already
+	Item string // as it's written; "": the list itself
+	From string // the list a moved one was on
+	Like []string
+}
+
+// An UnknownError is a change to a list or an item that isn't there. It
+// is house.ErrNotFound.
+type UnknownError struct {
+	Name string
+	List string   // the item's; "": it's a list
+	Has  []string // what there is: every list, or the items it may mean
+}
+
+func (e *UnknownError) Error() string { return e.Name + ": not there" }
+func (e *UnknownError) Unwrap() error { return house.ErrNotFound }
+
+// Update makes changes as one action: all of them, or none.
+func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, action int64, err error) {
+	action, err = s.House.Do(ctx, by, "lists.update", "", func(a *house.Act) error {
+		if did, err = u.apply(ctx, a); err != nil {
+			return err
+		}
+		var names, abouts []string
+		one := true // every change is to an item, and of one kind
+		for _, d := range did {
+			switch {
+			case d.Kind == "":
+			case d.Item == "":
+				one = false
+				a.Kind, names, abouts = d.Kind, append(names, d.List), append(abouts, d.List)
+			default:
+				one = one && (len(names) == 0 || a.Kind == d.Kind)
+				a.Kind, names, abouts = d.Kind, append(names, d.Item), append(abouts, about(d.Item, d.List))
+			}
+		}
+		if len(names) > 1 {
+			if abouts = names; !one {
+				a.Kind = "lists.update"
+			}
+		}
+		a.Subject = strings.Join(abouts, ", ")
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return did, action, nil
+}
+
+func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
+	for _, name := range u.Create {
+		open, err := lists(ctx, a, inUse)
+		if err != nil {
+			return nil, err
+		}
+		l, isNew, err := newList(ctx, a, name)
+		if err != nil {
+			return nil, err
+		}
+		d := Done{List: l.Name}
+		switch {
+		case isNew:
+			d.Kind = "list.add"
+			for _, o := range open {
+				if alike(o.Name, name) {
+					d.Like = append(d.Like, o.Name)
+				}
+			}
+		case l.Archived:
+			d.Kind = "list.unarchive"
+		}
+		did = append(did, d)
+	}
+	for _, on := range u.Add {
+		l, err := known(ctx, a, on.List)
+		if err != nil {
+			return nil, err
+		}
+		for _, text := range on.Items {
+			i, isNew, err := addItem(ctx, a, l.ID, text)
+			if err != nil {
+				return nil, err
+			}
+			d := Done{List: l.Name, Item: i.Text}
+			if isNew {
+				d.Kind = "item.add"
+			} else if i.Ticked {
+				d.Kind = "item.untick"
+			}
+			did = append(did, d)
+		}
+	}
+	each := func(ons []On, kind string, do func(i Item, l List) (bool, error)) error {
+		for _, on := range ons {
+			l, err := known(ctx, a, on.List)
+			if err != nil {
+				return err
+			}
+			for _, text := range on.Items {
+				i, err := knownItem(ctx, a, l, text)
+				if err != nil {
+					return err
+				}
+				changed, err := do(i, l)
+				if err != nil {
+					return err
+				}
+				d := Done{List: l.Name, Item: i.Text}
+				if changed {
+					d.Kind = kind
+				}
+				did = append(did, d)
+			}
+		}
+		return nil
+	}
+	if err := each(u.Tick, "item.tick", func(i Item, _ List) (bool, error) { return !i.Ticked, tick(ctx, a, i, true) }); err != nil {
+		return nil, err
+	}
+	if err := each(u.Untick, "item.untick", func(i Item, _ List) (bool, error) { return i.Ticked, tick(ctx, a, i, false) }); err != nil {
+		return nil, err
+	}
+	for _, m := range u.Move {
+		moved, err := m.apply(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		did = append(did, moved...)
+	}
+	err = each(u.Remove, "item.remove", func(i Item, _ List) (bool, error) { return true, removeItem(ctx, a, i) })
+	return did, err
+}
+
+func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
+	from, err := known(ctx, a, m.From)
+	if err != nil {
+		return nil, err
+	}
+	to, err := known(ctx, a, m.To)
+	if err != nil {
+		return nil, err
+	}
+	for _, text := range m.Items {
+		i, err := knownItem(ctx, a, from, text)
+		if err != nil {
+			return nil, err
+		}
+		if from.ID == to.ID {
+			did = append(did, Done{List: to.Name, Item: i.Text})
+			continue
+		}
+		there, err := itemsOf(ctx, a, to.ID)
+		if err != nil {
+			return nil, err
+		}
+		// One that's on the other list too becomes that one, to do if
+		// either was.
+		if pick(there, itemText, i.Text).ID != 0 {
+			if !i.Ticked {
+				if _, _, err := addItem(ctx, a, to.ID, i.Text); err != nil {
+					return nil, err
+				}
+			}
+			err = removeItem(ctx, a, i)
+		} else {
+			err = moveItem(ctx, a, i, to.ID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		did = append(did, Done{List: to.Name, Kind: "item.move", Item: i.Text, From: from.Name})
+	}
+	return did, nil
+}
+
+func itemText(i Item) string { return i.Text }
+
+// alike reports whether one of two names has all the other's words. One
+// without any ("🍋") is like no other.
+func alike(a, b string) bool {
+	x, y := words.Of(a), words.Of(b)
+	return len(x) > 0 && len(y) > 0 && (words.Named(a, y) || words.Named(b, x))
+}
+
+// known finds a list in use by its name.
+func known(ctx context.Context, q db.Querier, name string) (List, error) {
+	all, err := lists(ctx, q, inUse)
+	if err != nil {
+		return List{}, err
+	}
+	name = words.Line(name)
+	l := pick(all, func(l List) string { return l.Name }, name)
+	if l.ID != 0 {
+		return l, nil
+	}
+	// The closest first.
+	slices.SortStableFunc(all, func(a, b List) int {
+		switch x, y := alike(a.Name, name), alike(b.Name, name); {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	})
+	e := &UnknownError{Name: name}
+	for _, l := range all {
+		e.Has = append(e.Has, l.Name)
+	}
+	return List{}, e
+}
+
+// knownItem finds an item of a list by what it says.
+func knownItem(ctx context.Context, q db.Querier, l List, text string) (Item, error) {
+	all, err := itemsOf(ctx, q, l.ID)
+	if err != nil {
+		return Item{}, err
+	}
+	text = words.Line(text)
+	i := pick(all, itemText, text)
+	if i.ID != 0 {
+		return i, nil
+	}
+	e := &UnknownError{Name: text, List: l.Name}
+	for _, i := range all {
+		if alike(i.Text, text) {
+			e.Has = append(e.Has, i.Text)
+		}
+	}
+	return Item{}, e
+}

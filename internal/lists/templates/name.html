@@ -1,0 +1,6 @@
+{{define "content"}}
+<form method="post" action="{{.Data.URL}}" class="stack">
+  <label class="field">{{t "lists.name"}}<input type="text" name="name" value="{{.Data.Name}}" required autocomplete="off" autofocus></label>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{end}}

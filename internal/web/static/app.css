@@ -141,7 +141,7 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 [data-copy].copied .icon:last-child { display: block; }
 .setting-row + .setting-row { position: relative; }
 .group > .hint { margin: var(--s-2) 4px 0; }
-button.remove { padding: 0 var(--s-1); border: 0; color: var(--danger); font-weight: 700; }
+button.remove { min-width: var(--tap); padding: 0 var(--s-1); border: 0; color: var(--danger); font-weight: 700; }
 
 /* A few choices that each need a line to say what they mean. */
 .choices label { display: flex; gap: 12px; padding: 14px; cursor: pointer; }
@@ -320,6 +320,22 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .pair :is(button, .button) { width: 100%; padding: 0 6px; }
 .pair .out { color: var(--out); }
 .pair .gone-for-good { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+
+/* A list to tick off with one hand: only the circle ticks, and it's big.
+   What's added goes in at the bottom, by the thumb. */
+main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; }
+.todo > * + * { margin-top: 14px; }
+.todo li { display: flex; align-items: center; min-height: 60px; padding-right: 14px; }
+.todo li + li { border-top: 1px solid var(--line); }
+.todo li button { width: 60px; height: 60px; padding: 0; border: 0; border-radius: var(--r-lg); }
+.todo li button > span { width: 32px; height: 32px; display: grid; place-items: center; border: 2.5px solid var(--accent); border-radius: 50%; }
+.todo li a { flex: 1; min-width: 0; padding: 14px 10px 14px 0; color: inherit; font-size: 1.25rem; font-weight: 600; line-height: 1.25; text-decoration: none; }
+.ticked li button > span { background: var(--accent); color: var(--accent-fg); }
+.todo .ticked a { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.adding { position: sticky; z-index: 1; bottom: calc(var(--bar) + var(--s-2)); margin-top: auto; padding-top: var(--s-4); }
+.adding .search { min-height: 56px; margin: 0; }
+.adding .search svg { color: var(--accent); }
+.adding .search input { min-height: 54px; font-size: 1.125rem; font-weight: 600; }
 
 /* What someone fills in: a name over a box. */
 .field { display: grid; gap: var(--s-2); font-size: 0.9375rem; font-weight: 700; }

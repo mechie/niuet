@@ -32,6 +32,22 @@ func (a *App) Toast(w http.ResponseWriter, id int64, kind, subject string) {
 		Path: "/", MaxAge: 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 }
 
+// Did is Toast for whoever has only the action's ID. Of one undone since,
+// as when its form is sent again, it says that instead.
+func (a *App) Did(w http.ResponseWriter, r *http.Request, id int64) {
+	if id == 0 { // it changed nothing
+		return
+	}
+	act, err := a.House.Action(r.Context(), id)
+	if err == nil && act.UndoneBy != 0 {
+		id = act.UndoneBy
+		act, err = a.House.Action(r.Context(), id)
+	}
+	if err == nil {
+		a.Toast(w, id, act.Kind, act.Subject)
+	}
+}
+
 // clip shortens s to n runes, so that a long title still fits the cookie.
 func clip(s string, n int) string {
 	r := []rune(s)

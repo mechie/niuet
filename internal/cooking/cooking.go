@@ -3,8 +3,6 @@
 package cooking
 
 import (
-	"context"
-	"database/sql"
 	"fmt"
 	"reflect"
 	"slices"
@@ -170,39 +168,11 @@ func FromStars(stars float64) (Score, error) {
 	return 0, invalid("rating", "cooking.error.rating")
 }
 
-// A querier is the database, or an action under way.
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-// collect runs a query and scans each of its rows.
-func collect[T any](ctx context.Context, q querier, scan func(*sql.Rows, *T) error, query string, args ...any) ([]T, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []T
-	for rows.Next() {
-		var v T
-		if err := scan(rows, &v); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
-func invalid(field, msg string, args ...any) error {
-	return &house.ValidationError{Field: field, Msg: msg, Args: args}
-}
-
-// line is s on one line, and text s with its lines kept, both without
-// space around them.
-func line(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-func text(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+var (
+	invalid = house.Invalid
+	line    = words.Line
+	text    = words.Text
+)
 
 // clean is d tidied up, or why it can't be saved.
 func (d Details) clean() (Details, error) {

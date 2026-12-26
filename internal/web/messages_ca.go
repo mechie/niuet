@@ -43,7 +43,7 @@ var ca = map[string]string{
 	"connect.title":           "Connecta %s",
 	"connect.intro":           "%s vol fer servir Niuet com a %s. A casa es veurà què canvia, amb el teu nom.",
 	"connect.write":           "Llegir i canviar",
-	"connect.write_hint":      "Pot afegir receptes, apuntar què cuineu i mantenir la cuina al dia. Tots els canvis es poden desfer des de l'historial.",
+	"connect.write_hint":      "Pot afegir receptes, apuntar què cuineu, i mantenir la cuina i les llistes al dia. Tots els canvis es poden desfer des de l'historial.",
 	"connect.read":            "Només llegir",
 	"connect.read_hint":       "Pot respondre preguntes, i no canvia res.",
 	"connect.warning":         "Permet-ho només si has començat tu la connexió. La resposta s'envia a %s.",

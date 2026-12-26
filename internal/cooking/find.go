@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/words"
@@ -94,7 +95,7 @@ type found struct {
 
 func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 	at := map[int64]int{}
-	all, err := collect(ctx, tx, func(r *sql.Rows, f *found) error {
+	all, err := db.Collect(ctx, tx, func(r *sql.Rows, f *found) error {
 		var toppings string
 		if err := r.Scan(&f.ID, &f.Title, &f.Status, &f.Source, &f.Dish.Vessel, &f.Dish.Food, &f.Dish.Colour, &toppings,
 			&f.Version, &f.Active, &f.Total, &f.Cooks, &f.LastCooked, &f.Rated, &f.Rating); err != nil {
@@ -117,7 +118,7 @@ func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := collect(ctx, tx, func(r *sql.Rows, t *Tag) error {
+	if _, err := db.Collect(ctx, tx, func(r *sql.Rows, t *Tag) error {
 		var id int64
 		err := r.Scan(&id, &t.Kind, &t.Name)
 		all[at[id]].Tags = append(all[at[id]].Tags, *t)
@@ -125,7 +126,7 @@ func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 	}, `SELECT recipe_id, kind, name FROM cooking_tags ORDER BY id`); err != nil {
 		return nil, err
 	}
-	if _, err := collect(ctx, tx, func(r *sql.Rows, name *string) error {
+	if _, err := db.Collect(ctx, tx, func(r *sql.Rows, name *string) error {
 		var id int64
 		var optional bool
 		if err := r.Scan(&id, name, &optional); err != nil {

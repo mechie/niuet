@@ -1,0 +1,306 @@
+package lists
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mechie/niuet/internal/db/dbtest"
+	"github.com/mechie/niuet/internal/house"
+)
+
+var alex, sam = house.By{User: 1}, house.By{User: 2}
+
+// newStore is a house with Alex and Sam, whose clock moves on a minute
+// each time it's read.
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	h := &house.House{DB: dbtest.Migrated(t), Now: func() time.Time { now = now.Add(time.Minute); return now }}
+	for _, name := range []string{"Alex", "Sam"} {
+		if _, err := h.EnsureUser(t.Context(), strings.ToLower(name)+"@example.com", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &Store{House: h}
+}
+
+// newList makes a list with these things on it, added by Alex.
+func (s *Store) with(t *testing.T, name string, texts ...string) int64 {
+	t.Helper()
+	id, _, err := s.NewList(t.Context(), alex, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range texts {
+		did(t)(s.AddItem(t.Context(), alex, id, text))
+	}
+	return id
+}
+
+// did fails the test unless something was done.
+func did(t *testing.T) func(int64, error) int64 {
+	t.Helper()
+	return func(action int64, err error) int64 {
+		t.Helper()
+		if err != nil || action == 0 {
+			t.Fatalf("action %d, %v", action, err)
+		}
+		return action
+	}
+}
+
+// reads is a list as it's read: "Eggs Alex, Milk Sam | Bread Alex", the
+// ticked ones last.
+func (s *Store) reads(t *testing.T, id int64) string {
+	t.Helper()
+	_, all, err := s.List(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := func(all []Item) string {
+		var out []string
+		for _, i := range all {
+			out = append(out, i.Text+" "+i.By)
+		}
+		return strings.Join(out, ", ")
+	}
+	open, ticked := split(all)
+	return strings.TrimSpace(texts(open) + " | " + texts(ticked))
+}
+
+func (s *Store) want(t *testing.T, id int64, want string) {
+	t.Helper()
+	if got := s.reads(t, id); got != want {
+		t.Errorf("the list reads %q, want %q", got, want)
+	}
+}
+
+// find is the ID of the item of a list that says text.
+func (s *Store) find(t *testing.T, list int64, text string) int64 {
+	t.Helper()
+	_, all, err := s.List(t.Context(), list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range all {
+		if i.Text == text {
+			return i.ID
+		}
+	}
+	t.Fatalf("no %s on the list", text)
+	return 0
+}
+
+func (s *Store) undo(t *testing.T, action int64) {
+	t.Helper()
+	did(t)(s.House.Undo(t.Context(), alex, action))
+}
+
+func refuses(t *testing.T, err error, msg string) {
+	t.Helper()
+	var v *house.ValidationError
+	if !errors.As(err, &v) || v.Msg != msg {
+		t.Errorf("got %v, want %s", err, msg)
+	}
+}
+
+func TestTick(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Eggs", "Milk", "Bread")
+	eggs, milk := s.find(t, id, "Eggs"), s.find(t, id, "Milk")
+	did(t)(s.Tick(t.Context(), alex, id, milk, true))
+	did(t)(s.Tick(t.Context(), sam, id, eggs, true))
+	s.want(t, id, "Bread Alex | Eggs Alex, Milk Alex") // the last ticked first
+	if again, err := s.Tick(t.Context(), alex, id, eggs, true); again != 0 || err != nil {
+		t.Errorf("ticked twice: %d, %v", again, err)
+	}
+	if l, _, _ := s.List(t.Context(), id); l.Open != 1 {
+		t.Errorf("%d to do", l.Open)
+	}
+	did(t)(s.Tick(t.Context(), alex, id, eggs, false))
+	s.want(t, id, "Eggs Alex, Bread Alex | Milk Alex") // where it was
+	if again, err := s.Tick(t.Context(), alex, id, eggs, false); again != 0 || err != nil {
+		t.Errorf("unticked twice: %d, %v", again, err)
+	}
+	var by int64
+	if err := s.House.DB.QueryRow(`SELECT ticked_by FROM lists_items WHERE id = ?`, milk).Scan(&by); err != nil || by != 1 {
+		t.Errorf("ticked by %d, %v", by, err)
+	}
+	if _, err := s.Tick(t.Context(), alex, id+1, eggs, true); !errors.Is(err, house.ErrNotFound) {
+		t.Errorf("another list's item: %v", err)
+	}
+	if _, err := s.Tick(t.Context(), alex, id, 99, true); !errors.Is(err, house.ErrNotFound) {
+		t.Errorf("no such item: %v", err)
+	}
+}
+
+func TestAddItem(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "  Eggs ", "Milk")
+	if again, err := s.AddItem(t.Context(), sam, id, "eggs"); again != 0 || err != nil {
+		t.Errorf("added twice: %d, %v", again, err)
+	}
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Eggs"), true))
+	back := did(t)(s.AddItem(t.Context(), sam, id, "éggs!"))
+	s.want(t, id, "Milk Alex, Eggs Sam |") // put back at the end, by who asked for it
+	s.undo(t, back)
+	s.want(t, id, "Milk Alex | Eggs Alex")
+	_, err := s.AddItem(t.Context(), alex, id, " ")
+	refuses(t, err, "lists.error.item")
+	if _, err := s.AddItem(t.Context(), alex, 99, "Eggs"); !errors.Is(err, house.ErrNotFound) {
+		t.Errorf("no such list: %v", err)
+	}
+	// What's only marks is told apart by them.
+	did(t)(s.AddItem(t.Context(), alex, id, "?"))
+	did(t)(s.AddItem(t.Context(), alex, id, "!"))
+	s.want(t, id, "Milk Alex, ? Alex, ! Alex | Eggs Alex")
+}
+
+func TestEditItem(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Eggs", "Milk"), s.with(t, "Hardware store", "Nails")
+	eggs := s.find(t, market, "Eggs")
+	did(t)(s.EditItem(t.Context(), alex, market, eggs, "A dozen eggs", market))
+	s.want(t, market, "A dozen eggs Alex, Milk Alex |")
+	moved := did(t)(s.EditItem(t.Context(), sam, market, eggs, "Eggs", tools))
+	s.want(t, market, "Milk Alex |")
+	s.want(t, tools, "Nails Alex, Eggs Alex |")
+	if act, _ := s.House.Action(t.Context(), moved); act.Kind != "item.move" || act.Subject != "Eggs (Hardware store)" {
+		t.Errorf("%s %s", act.Kind, act.Subject)
+	}
+	s.undo(t, moved)
+	s.want(t, market, "A dozen eggs Alex, Milk Alex |")
+
+	_, err := s.EditItem(t.Context(), alex, market, eggs, "milk", market)
+	refuses(t, err, "lists.error.there")
+	_, err = s.EditItem(t.Context(), alex, market, eggs, "nails", tools)
+	refuses(t, err, "lists.error.there")
+	_, err = s.EditItem(t.Context(), alex, market, eggs, "", market)
+	refuses(t, err, "lists.error.item")
+	if _, err := s.EditItem(t.Context(), alex, market, eggs, "Eggs", 99); !errors.Is(err, house.ErrNotFound) {
+		t.Errorf("no such list: %v", err)
+	}
+	if same, err := s.EditItem(t.Context(), alex, market, eggs, "a dozen eggs", market); same == 0 || err != nil {
+		t.Errorf("its own name in small letters: %d, %v", same, err)
+	}
+	removed := did(t)(s.RemoveItem(t.Context(), alex, market, eggs))
+	s.want(t, market, "Milk Alex |")
+	s.undo(t, removed)
+	s.want(t, market, "a dozen eggs Alex, Milk Alex |")
+}
+
+// Undoing never leaves something on a list twice.
+func TestUndoTwice(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Eggs"), s.with(t, "Hardware store")
+	eggs := s.find(t, market, "Eggs")
+	for name, do := range map[string]func() (int64, error){
+		"removed": func() (int64, error) { return s.RemoveItem(t.Context(), alex, market, eggs) },
+		"edited":  func() (int64, error) { return s.EditItem(t.Context(), alex, market, eggs, "Flour", market) },
+		"moved":   func() (int64, error) { return s.EditItem(t.Context(), alex, market, eggs, "Eggs", tools) },
+	} {
+		action := did(t)(do())
+		again := did(t)(s.AddItem(t.Context(), sam, market, "eggs"))
+		if _, err := s.House.Undo(t.Context(), alex, action); !errors.Is(err, house.ErrChanged) {
+			t.Errorf("%s, and there again: %v", name, err)
+		}
+		s.undo(t, again)
+		s.undo(t, action)
+		s.want(t, market, "Eggs Alex |")
+	}
+}
+
+// Two ticked within a second are still one after the other.
+func TestTickOrder(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Eggs", "Milk")
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	s.House.Now = func() time.Time { now = now.Add(20 * time.Millisecond); return now }
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Eggs"), true))
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Milk"), true))
+	s.want(t, id, "| Milk Alex, Eggs Alex")
+}
+
+func TestLists(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Eggs", "Milk"), s.with(t, "Hardware store")
+	names := func(archived bool) string {
+		all, err := s.Lists(t.Context(), archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, l := range all {
+			out = append(out, l.Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	want := func(used, archived string) {
+		t.Helper()
+		if u, a := names(false), names(true); u != used || a != archived {
+			t.Errorf("lists %q and archived %q, want %q and %q", u, a, used, archived)
+		}
+	}
+	want("Market, Hardware store", "")
+	if id, action, err := s.NewList(t.Context(), sam, "márket"); id != market || action != 0 || err != nil {
+		t.Errorf("one that's there: %d, %d, %v", id, action, err)
+	}
+	did(t)(s.Archive(t.Context(), alex, market))
+	want("Hardware store", "Market")
+	id, action, err := s.NewList(t.Context(), sam, " market ")
+	did(t)(action, err)
+	if act, _ := s.House.Action(t.Context(), action); id != market || act.Kind != "list.unarchive" || act.Subject != "Market" {
+		t.Errorf("list %d, %s %s", id, act.Kind, act.Subject)
+	}
+	did(t)(s.Archive(t.Context(), alex, market))
+	did(t)(s.Unarchive(t.Context(), alex, market))
+	want("Market, Hardware store", "")
+	s.want(t, market, "Eggs Alex, Milk Alex |")
+
+	did(t)(s.Rename(t.Context(), alex, market, "Supermarket"))
+	did(t)(s.Rename(t.Context(), alex, market, "supermarket"))
+	want("supermarket, Hardware store", "")
+	_, err = s.Rename(t.Context(), alex, market, "hardware  store")
+	refuses(t, err, "lists.error.taken")
+	_, err = s.Rename(t.Context(), alex, market, "")
+	refuses(t, err, "lists.error.name")
+	_, _, err = s.NewList(t.Context(), alex, "\n")
+	refuses(t, err, "lists.error.name")
+
+	did(t)(s.Tick(t.Context(), alex, market, s.find(t, market, "Eggs"), true))
+	cleared := did(t)(s.Clear(t.Context(), alex, market))
+	s.want(t, market, "Milk Alex |")
+	if act, _ := s.House.Action(t.Context(), cleared); act.Subject != "supermarket" {
+		t.Errorf("cleared %s", act.Subject)
+	}
+	s.undo(t, cleared)
+	s.want(t, market, "Milk Alex | Eggs Alex")
+	gone := did(t)(s.Delete(t.Context(), alex, market))
+	want("Hardware store", "")
+	s.undo(t, gone)
+	want("supermarket, Hardware store", "")
+	s.want(t, market, "Milk Alex | Eggs Alex")
+
+	// Nor can undoing a rename take a name that's another's by now.
+	renamed := did(t)(s.Rename(t.Context(), alex, market, "Greengrocer"))
+	s.with(t, "Súpermarket")
+	if _, err := s.House.Undo(t.Context(), alex, renamed); !errors.Is(err, house.ErrChanged) {
+		t.Errorf("a second supermarket: %v", err)
+	}
+
+	// A number isn't given out twice.
+	did(t)(s.Delete(t.Context(), alex, tools))
+	if id := s.with(t, "Pharmacy"); id <= tools {
+		t.Errorf("list %d after %d", id, tools)
+	}
+	for _, do := range []func(id int64) (int64, error){
+		func(id int64) (int64, error) { return s.Delete(t.Context(), alex, id) },
+		func(id int64) (int64, error) { return s.Rename(t.Context(), alex, id, "Garden") },
+	} {
+		if _, err := do(tools); !errors.Is(err, house.ErrNotFound) {
+			t.Errorf("one that's gone: %v", err)
+		}
+	}
+}

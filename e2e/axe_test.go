@@ -21,12 +21,21 @@ var axeJS string
 var axeTags = []string{"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"}
 
 // axeRunJS runs axe on root and lists each node that breaks a rule as
-// "rule (impact): selector", at most three nodes a rule.
-var axeRunJS = `(root => axe.run(root, {
-	runOnly: {type: "tag", values: ["` + strings.Join(axeTags, `", "`) + `"]},
-	resultTypes: ["violations"],
-}).then(res => res.violations.flatMap(v => v.nodes.slice(0, 3).map(n =>
-	v.id + " (" + v.impact + "): " + n.target.join(" ")))))`
+// "rule (impact): selector", at most three nodes a rule. The field a list
+// is added to (.adding) sticks over what's below the fold, which scrolls
+// out from under it: the page is checked from its end, where nothing is
+// under it.
+var axeRunJS = `(async root => {
+	const at = scrollY;
+	if (document.querySelector(".adding")) scrollTo(0, document.documentElement.scrollHeight);
+	const res = await axe.run(root, {
+		runOnly: {type: "tag", values: ["` + strings.Join(axeTags, `", "`) + `"]},
+		resultTypes: ["violations"],
+	});
+	scrollTo(0, at);
+	return res.violations.flatMap(v => v.nodes.slice(0, 3).map(n =>
+		v.id + " (" + v.impact + "): " + n.target.join(" ")));
+})`
 
 // axe checks root (a JavaScript expression for an element, or
 // "document") and returns what breaks a rule. The engine goes into the

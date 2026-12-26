@@ -172,7 +172,7 @@ func (s *Store) Cook(ctx context.Context, id int64) (Cook, error) {
 	return house.Read(ctx, s.House, func(tx *sql.Tx) (Cook, error) { return loadCook(ctx, tx, id) })
 }
 
-func loadCook(ctx context.Context, q querier, id int64) (Cook, error) {
+func loadCook(ctx context.Context, q db.Querier, id int64) (Cook, error) {
 	cs, err := cooks(ctx, q, `c.id = ?`, id)
 	if err != nil {
 		return Cook{}, err

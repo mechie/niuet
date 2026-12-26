@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/words"
 )
@@ -61,18 +62,18 @@ func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
 		if k.Tastes, err = tastes(ctx, tx, ""); err != nil {
 			return k, err
 		}
-		if k.Stock, err = collect(ctx, tx, func(r *sql.Rows, i *StockItem) error {
+		if k.Stock, err = db.Collect(ctx, tx, func(r *sql.Rows, i *StockItem) error {
 			return r.Scan(&i.Name, &i.Category, &i.Tier, &i.Note, &i.Out)
 		}, `SELECT name, category, tier, note, out FROM cooking_stock
 			ORDER BY CASE tier WHEN 'always' THEN 0 WHEN 'usually' THEN 1 ELSE 2 END, category COLLATE NOCASE, folded`); err != nil {
 			return k, err
 		}
-		if k.Equipment, err = collect(ctx, tx, func(r *sql.Rows, e *Equipment) error {
+		if k.Equipment, err = db.Collect(ctx, tx, func(r *sql.Rows, e *Equipment) error {
 			return r.Scan(&e.Name, &e.Have, &e.Note)
 		}, `SELECT name, have, note FROM cooking_equipment ORDER BY have DESC, folded`); err != nil {
 			return k, err
 		}
-		k.Notes, err = collect(ctx, tx, func(r *sql.Rows, n *HouseNote) error {
+		k.Notes, err = db.Collect(ctx, tx, func(r *sql.Rows, n *HouseNote) error {
 			return r.Scan(&n.Topic, &n.Text)
 		}, `SELECT topic, text FROM cooking_house_notes ORDER BY folded`)
 		return k, err
@@ -85,8 +86,8 @@ func (s *Store) Never(ctx context.Context) ([]Taste, error) {
 	return tastes(ctx, s.House.DB, `WHERE t.strength = 'never'`)
 }
 
-func tastes(ctx context.Context, q querier, where string) ([]Taste, error) {
-	return collect(ctx, q, func(r *sql.Rows, t *Taste) error {
+func tastes(ctx context.Context, q db.Querier, where string) ([]Taste, error) {
+	return db.Collect(ctx, q, func(r *sql.Rows, t *Taste) error {
 		return r.Scan(&t.User, &t.Who, &t.Strength, &t.Subject, &t.Note)
 	}, `SELECT coalesce(t.user_id, 0), coalesce(u.display_name, ''), t.strength, t.subject, t.note
 		FROM cooking_tastes t LEFT JOIN users u ON u.id = t.user_id `+where+`
@@ -244,7 +245,7 @@ func named(ctx context.Context, a *house.Act, name, query string, args ...any) (
 		id   int64
 		name string
 	}
-	all, err := collect(ctx, a, func(r *sql.Rows, v *row) error { return r.Scan(&v.id, &v.name) }, query, args...)
+	all, err := db.Collect(ctx, a, func(r *sql.Rows, v *row) error { return r.Scan(&v.id, &v.name) }, query, args...)
 	if err != nil {
 		return 0, "", nil, err
 	}

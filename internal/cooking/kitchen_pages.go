@@ -435,6 +435,6 @@ func (s *pages) kitchenDone(w http.ResponseWriter, r *http.Request, part string,
 		s.Fail(w, r, err)
 		return
 	}
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.SeeOther(w, r, kitchenURL(part))
 }

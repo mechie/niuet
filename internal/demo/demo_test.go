@@ -58,6 +58,12 @@ var features = map[string]string{
 	"change through an assistant":         `SELECT count(*) > 0 FROM actions WHERE grant_id IS NOT NULL`,
 
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
+
+	"list half done":       `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) BETWEEN 1 AND count(*) - 1)`,
+	"list all done":        `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) = count(*))`,
+	"list with nothing on": `SELECT count(*) > 0 FROM lists_lists WHERE id NOT IN (SELECT list_id FROM lists_items)`,
+	"archived list":        `SELECT count(*) > 0 FROM lists_lists WHERE archived`,
+	"items added by both":  `SELECT count(DISTINCT added_by) = 2 FROM lists_items`,
 }
 
 func TestSeed(t *testing.T) {

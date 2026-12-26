@@ -537,24 +537,8 @@ func (s *pages) restore(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.toast(w, r, saved.Action)
+	s.Did(w, r, saved.Action)
 	web.Redirect(w, r, Path(saved.Recipe, ""))
-}
-
-// toast says what an action did, with its Undo. Of one undone since, as
-// when its form is sent again, it says that instead.
-func (s *pages) toast(w http.ResponseWriter, r *http.Request, action int64) {
-	if action == 0 { // it changed nothing
-		return
-	}
-	act, err := s.House.Action(r.Context(), action)
-	if err == nil && act.UndoneBy != 0 {
-		action = act.UndoneBy
-		act, err = s.House.Action(r.Context(), action)
-	}
-	if err == nil {
-		s.Toast(w, action, act.Kind, act.Subject)
-	}
 }
 
 // day is when something was written, where the reader is.
