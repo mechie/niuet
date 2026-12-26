@@ -20,12 +20,14 @@ let line = 0, wrote = 0;
 const from = new Map(), gone = new Map();
 
 self.addEventListener("fetch", (e) => {
-  const req = e.request, place = ++line;
+  const req = e.request, place = ++line, path = new URL(req.url).pathname;
   if (req.method !== "GET") {
     wrote = place;
+    // Photos shared to the app come from outside it, where there's no page
+    // to say that they couldn't be sent.
+    if (req.mode === "navigate" && path === APP.share) e.respondWith(fetch(req).catch(() => caches.match("/offline")));
     return;
   }
-  const path = new URL(req.url).pathname;
   const kept = KEPT.find(([, re]) => re.test(path));
   if (kept) {
     e.respondWith(keep(e, path, kept[0], place));

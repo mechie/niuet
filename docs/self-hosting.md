@@ -119,6 +119,9 @@ since, disconnect it again in Settings. An assistant that renewed its
 access since the snapshot, as one in use does now and then, will ask to
 connect again: disconnect the one Settings lists and connect it anew.
 
+If you want the replaced database back, change over within a day: photos
+added since the snapshot are deleted after that.
+
 Niuet never removes the `replaced-*` folders; delete them once you're
 happy with the restore.
 

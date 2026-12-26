@@ -3,7 +3,10 @@ package cooking
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
@@ -54,14 +57,17 @@ func loadPhoto(ctx context.Context, q db.Querier, id int64) (p Photo, of Named, 
 	return ps[0], of, cover, nil
 }
 
-// AddPhotos adds pictures to a recipe.
-func (s *Store) AddPhotos(ctx context.Context, by house.By, recipe int64, files []photos.File) (action int64, err error) {
+// errPhotoTaken is returned for a picture something already has.
+var errPhotoTaken = errors.New("a photo that is already somewhere")
+
+// AddPhotos adds pictures to a recipe, or to a cook of it; 0: none.
+func (s *Store) AddPhotos(ctx context.Context, by house.By, recipe, cook int64, files []photos.File) (action int64, err error) {
 	return s.House.Do(ctx, by, "photo.add", "", func(a *house.Act) error {
 		var err error
 		if a.Subject, err = title(ctx, a, recipe); err != nil {
 			return err
 		}
-		return addPhotos(ctx, a, recipe, 0, files)
+		return addPhotos(ctx, a, recipe, cook, files)
 	})
 }
 
@@ -71,6 +77,9 @@ func addPhotos(ctx context.Context, a *house.Act, recipe, cook int64, files []ph
 	for _, f := range files {
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_photos (recipe_id, cook_id, file, width, height, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			recipe, null(cook), f.Name, f.W, f.H, null(a.By.User), stamp(a))
+		if errors.Is(err, sqlite3.CONSTRAINT_UNIQUE) {
+			return errPhotoTaken
+		}
 		if err != nil {
 			return err
 		}

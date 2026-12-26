@@ -279,6 +279,21 @@ func TestRefuses(t *testing.T) {
 	}
 }
 
+// A small picture in a huge file isn't read whole into memory.
+func TestHugeFile(t *testing.T) {
+	t.Parallel()
+	s := &Files{Dir: filepath.Join(t.TempDir(), "photos")}
+	body := make([]byte, maxFile+1<<20)
+	copy(body, jpg(t, corner(300, 200)))
+	if _, err := s.Save(bytes.NewReader(body[:maxFile])); err != nil {
+		t.Errorf("at the limit: %v", err)
+	}
+	from := bytes.NewReader(body)
+	if _, err := s.Save(from); !errors.Is(err, ErrTooBig) || from.Len() == 0 {
+		t.Errorf("over it: %v, with %d bytes left unread", err, from.Len())
+	}
+}
+
 func TestPNGBytesPerPixel(t *testing.T) {
 	t.Parallel()
 	plain, passes := make([]byte, 29), make([]byte, 29)
@@ -500,6 +515,22 @@ func TestMissing(t *testing.T) {
 	s.Dir = filepath.Join(s.Dir, f.Name)       // no folder: it can't tell
 	if got, err := Missing(t.Context(), d, s.Dir); err == nil {
 		t.Errorf("in a file: %q", got)
+	}
+}
+
+// One that's gone already is fine, and one that can't be looked at isn't.
+func TestExpire(t *testing.T) {
+	t.Parallel()
+	s := &Files{Dir: t.TempDir()}
+	if gone, err := s.expire("a.jpg", time.Now()); gone || err != nil {
+		t.Errorf("one that's gone: %v, %v", gone, err)
+	}
+	s.Dir = filepath.Join(s.Dir, "file")
+	if err := os.WriteFile(s.Dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := s.expire("a.jpg", time.Now()); gone || err == nil {
+		t.Errorf("in what's no folder: %v, %v", gone, err)
 	}
 }
 

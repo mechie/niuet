@@ -31,6 +31,9 @@ type Section struct {
 	// first tab's page is one of them; "": none. Each says its own path in
 	// the header Niuet-Page, since the tab's shows one of the others.
 	Kept string
+	// Share is the path photos shared from a phone's gallery are sent to,
+	// in a form's field "photos"; "": it takes none. One section can.
+	Share string
 	// Kinds are the kinds of action it does. Each has a message act.KIND
 	// taking the action's subject ("Added %s"), which the toast and the
 	// history show.

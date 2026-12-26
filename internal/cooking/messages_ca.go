@@ -134,6 +134,10 @@ var ca = map[string]string{
 	"cooking.cover":        "Fes-la la imatge de la recepta",
 	"cooking.uncover":      "Torna al dibuix",
 	"cooking.remove_photo": "Treu aquesta foto",
+	"cooking.share":        "De què és?",
+	"cooking.share_which":  "Tria les fotos, i després de què són.",
+	"cooking.lately":       "Cuinat fa poc",
+	"cooking.of_recipe":    "Una recepta",
 
 	"cooking.add":                 "Afegeix una recepta",
 	"cooking.add_anyway":          "Afegeix-la igualment",

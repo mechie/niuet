@@ -24,8 +24,10 @@ const (
 	side        = 1600
 	thumbSide   = 400
 	jpegQuality = 82
-	// maxPixels bounds the time an image can take, and maxDecoded the
-	// memory, in a container that has 128 MB.
+	// maxPixels bounds the time an image can take, and maxFile (its bytes,
+	// all read at once) and maxDecoded the memory, in a container that has
+	// 128 MB.
+	maxFile    = 20 << 20
 	maxPixels  = 40_000_000
 	maxDecoded = 48 << 20
 	maxSide    = 1 << 15
@@ -41,9 +43,12 @@ func shrink(from io.Reader) (photo, thumb []byte, size image.Point, err error) {
 	decodeMu.Lock()
 	defer decodeMu.Unlock()
 	defer debug.FreeOSMemory()
-	body, err := io.ReadAll(from)
+	body, err := io.ReadAll(io.LimitReader(from, maxFile+1))
 	if err != nil {
 		return nil, nil, size, err
+	}
+	if len(body) > maxFile {
+		return nil, nil, size, fmt.Errorf("%w: over %d bytes", ErrTooBig, maxFile)
 	}
 	img, err := load(body)
 	if err != nil {

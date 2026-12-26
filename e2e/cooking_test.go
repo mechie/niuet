@@ -293,6 +293,30 @@ func TestPhotoOfCook(t *testing.T) {
 	s.eventually("it on the cook", s.shows(`.cook .shots img`))
 }
 
+// Photos shared to the app wait for someone to say what they're of. The
+// phone sends them as a form would.
+func TestSharePhoto(t *testing.T) {
+	s := start(t, seeded)
+	s.emulate(tourSetup{name: "share", width: screenW, height: screenH, mobile: true, locale: "en"})
+	s.open("/cooking/shared")
+	step(s, "pick a photo", chromedp.SetUploadFiles(chromedp.CSS(`input[type=file]`), []string{bigPhoto(t)}))
+	s.eventually("what it could be of", s.shows(`button[value="recipe:5"]`))
+	s.checkPage()
+	if found := s.axe("document"); len(found) > 0 {
+		t.Errorf("axe: %v", found)
+	}
+	if shots := os.Getenv("NIUET_QA_SHOTS"); shots != "" {
+		png := step(s, "screenshot", chromedp.FullScreenshot(100))
+		if err := os.WriteFile(filepath.Join(shots, "shared.png"), png, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	step(s, "search", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "noodles"))
+	s.eventually("only the noodles", s.shows(`#found:has(li:only-child button[value="recipe:3"])`))
+	s.tapToLoad(`button[value^="cook:"]`)
+	s.eventually("it on the cook", s.shows(`.cook .shots img`))
+}
+
 func TestWriteRecipe(t *testing.T) {
 	s := start(t, seeded)
 	s.open("/cooking")

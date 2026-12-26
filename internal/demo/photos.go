@@ -84,7 +84,7 @@ func (sd *seeder) shots(by house.User, recipe int64, files ...photos.File) int64
 	if sd.err != nil {
 		return 0
 	}
-	if _, sd.err = sd.cooking.AddPhotos(sd.ctx, house.By{User: by.ID}, recipe, files); sd.err != nil {
+	if _, sd.err = sd.cooking.AddPhotos(sd.ctx, house.By{User: by.ID}, recipe, 0, files); sd.err != nil {
 		return 0
 	}
 	r, err := sd.cooking.Recipe(sd.ctx, recipe, 0)
