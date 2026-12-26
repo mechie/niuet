@@ -274,18 +274,18 @@ func (s *pages) dishSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *pages) noteAdd(w http.ResponseWriter, r *http.Request) {
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if !sent.saved {
+	if !sent.Saved {
 		action, err := s.AddNote(r.Context(), s.By(r), recipeID(r), r.PostForm.Get("text"))
 		if err != nil {
 			s.Fail(w, r, err)
 			return
 		}
-		sent.saved, sent.action = true, action
+		sent.Saved, sent.Action = true, action
 	}
-	s.Did(w, r, sent.action)
+	s.Did(w, r, sent.Action)
 	web.SeeOther(w, r, Path(recipeID(r), ""))
 }
 

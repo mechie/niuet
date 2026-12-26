@@ -14,4 +14,14 @@
 {{else if $n.Archived}}<p class="card padded">{{t "notes.is_archived"}}</p>{{end}}
 {{with $n.Text}}<div class="paper reading{{with $n.Colour}} {{.}}{{end}}">{{markdown .}}</div>{{end}}
 <p class="meta written">{{if $n.Pinned}}{{t "notes.pinned"}} · {{end}}{{with $n.By}}{{.}} · {{end}}{{$d.On}}</p>
+{{if not $d.Old}}
+<section class="part photos" id="photos">
+  {{with $n.Photos}}{{template "photos" dict "Photos" . "Of" $n.Title}}{{end}}
+  <form method="post" action="{{$d.URL}}/photos" enctype="multipart/form-data" class="stack" data-autosave data-hook="add-photo">
+    <input type="hidden" name="key" value="{{$d.Key}}">
+    {{template "pick" true}}
+    <button class="primary" data-save>{{t "action.save"}}</button>
+  </form>
+</section>
+{{end}}
 {{end}}

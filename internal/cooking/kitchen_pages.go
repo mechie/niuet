@@ -170,7 +170,7 @@ func itemURL(part, name string, who int64) string {
 // itemPage is the form for one thing in the kitchen.
 type itemPage struct {
 	Part, URL string
-	Key       string // tells the form from another, for sentForms
+	Key       string // tells the form from another, for web.SentForms
 	// Was is what it's called, "" for a new one: its place in the kitchen,
 	// along with Who.
 	Was                        string
@@ -378,17 +378,17 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if sent.saved {
-		s.kitchenDone(w, r, part, sent.action, nil)
+	if sent.Saved {
+		s.kitchenDone(w, r, part, sent.Action, nil)
 		return
 	}
 	c, err := kitchenSent(part, f)
 	if err == nil {
-		_, sent.action, err = s.UpdateKitchen(r.Context(), s.By(r), c)
-		sent.saved = err == nil
+		_, sent.Action, err = s.UpdateKitchen(r.Context(), s.By(r), c)
+		sent.Saved = err == nil
 	}
 	shown, was := map[string]string{}, f.Get("was")
 	for _, k := range shownFields {
@@ -409,7 +409,7 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.itemForm(w, r, d, f.Get(field), err)
 		return
 	}
-	s.kitchenDone(w, r, part, sent.action, err)
+	s.kitchenDone(w, r, part, sent.Action, err)
 }
 
 func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {

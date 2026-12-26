@@ -362,6 +362,7 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .paper.straw { background: var(--note-straw); }
 .papers .name { display: flex; justify-content: space-between; gap: var(--s-2); font-size: 1.0625rem; font-weight: 700; line-height: 1.25; }
 .papers .name svg { width: 18px; height: 18px; }
+.papers img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--r-md); }
 .papers .start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; white-space: pre-line; }
 .reading { display: block; padding: var(--s-4); font-size: 1.0625rem; line-height: 1.5; }
 .reading > * { margin: 0; }

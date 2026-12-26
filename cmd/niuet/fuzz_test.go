@@ -235,6 +235,8 @@ var forms = [][2]string{
 	{"/notes/1/edit", "base=1&title=Paint&text=Blue&colour=straw"},
 	{"/notes/1/restore", "version=1"},
 	{"/notes/1/delete", ""},
+	{"/notes/1/photos", ""},
+	{"/notes/1/photos/1", "caption=The+tin"},
 }
 
 type patterns struct {

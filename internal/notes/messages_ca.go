@@ -1,14 +1,17 @@
 package notes
 
 var ca = map[string]string{
-	"act.note.add":       "Nota escrita: %s",
-	"act.note.edit":      "Nota canviada: %s",
-	"act.note.pin":       "Nota fixada: %s",
-	"act.note.unpin":     "Nota sense fixar: %s",
-	"act.note.archive":   "Nota arxivada: %s",
-	"act.note.unarchive": "Nota treta de l'arxiu: %s",
-	"act.note.restore":   "Versió anterior recuperada: %s",
-	"act.note.delete":    "Nota eliminada: %s",
+	"act.note.add":          "Nota escrita: %s",
+	"act.note.edit":         "Nota canviada: %s",
+	"act.note.pin":          "Nota fixada: %s",
+	"act.note.unpin":        "Nota sense fixar: %s",
+	"act.note.archive":      "Nota arxivada: %s",
+	"act.note.unarchive":    "Nota treta de l'arxiu: %s",
+	"act.note.restore":      "Versió anterior recuperada: %s",
+	"act.note.delete":       "Nota eliminada: %s",
+	"act.note.photo.add":    "Fotos afegides: %s",
+	"act.note.photo.edit":   "Foto canviada: %s",
+	"act.note.photo.remove": "Foto treta: %s",
 
 	"notes.error.empty": "Primer escriu alguna cosa.",
 

@@ -3,6 +3,7 @@
 {{if $d.Gone}}<p class="error" role="alert">{{t "notes.gone"}}</p>{{end}}
 {{if $d.Newer}}<p class="error" role="alert">{{t "notes.newer"}}</p>{{end}}
 <form method="post" action="{{$d.URL}}" class="stack">
+  <input type="hidden" name="key" value="{{$d.Key}}">
   {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}"><input type="hidden" name="was" value="{{$d.Was}}">{{end}}
   <label class="field">{{t "notes.name"}}<input type="text" name="title" value="{{$d.Content.Title}}" autocomplete="off"></label>
   <label class="field">{{t "notes.text"}}<textarea class="long" name="text" aria-describedby="text-hint">{{$d.Content.Text}}</textarea></label>

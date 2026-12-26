@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"crypto/rand"
 	"embed"
 	"errors"
 	"fmt"
@@ -31,14 +32,18 @@ func Section() web.Section {
 			"note":     reflect.TypeFor[notePage](),
 			"write":    reflect.TypeFor[writePage](),
 			"versions": reflect.TypeFor[versionsPage](),
+			"photo":    reflect.TypeFor[photoPage](),
 		},
 		Funcs: func(*i18n.Printer) template.FuncMap {
-			return template.FuncMap{"markdown": markdown.Render, "excerpt": func(s string) string { return excerpt(s, 280) }, "noteURL": noteURL}
+			return template.FuncMap{
+				"markdown": markdown.Render, "excerpt": func(s string) string { return excerpt(s, 280) }, "noteURL": noteURL,
+			}
 		},
-		Routes:       routes,
-		Tabs:         []web.Tab{{Path: home, Label: "notes.title", Icon: "notes"}},
-		Messages:     Messages,
-		Kinds:        []string{"note.add", "note.edit", "note.pin", "note.unpin", "note.archive", "note.unarchive", "note.restore", "note.delete"},
+		Routes:   routes,
+		Tabs:     []web.Tab{{Path: home, Label: "notes.title", Icon: "notes"}},
+		Messages: Messages,
+		Kinds: []string{"note.add", "note.edit", "note.pin", "note.unpin", "note.archive", "note.unarchive", "note.restore", "note.delete",
+			"note.photo.add", "note.photo.edit", "note.photo.remove"},
 		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
@@ -106,6 +111,7 @@ func excerpt(text string, n int) string {
 type pages struct {
 	*web.App
 	*Store
+	sent web.SentForms
 }
 
 func routes(a *web.App, mux web.Router) {
@@ -121,6 +127,9 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("GET /notes/{note}/versions", p.versions)
 	mux.HandleFunc("POST /notes/{note}/restore", p.restore)
 	mux.HandleFunc("POST /notes/{note}/delete", p.remove)
+	mux.HandleFunc("POST /notes/{note}/photos", p.photoAdd)
+	mux.HandleFunc("GET /notes/{note}/photos/{photo}", p.photoOpen)
+	mux.HandleFunc("POST /notes/{note}/photos/{photo}", p.photoSave)
 }
 
 // noteID is the note an address names; 0, which is nobody's, for what
@@ -158,6 +167,7 @@ func (s *pages) notes(w http.ResponseWriter, r *http.Request) {
 
 type notePage struct {
 	URL  string
+	Key  string // tells the form for photos from others, for web.SentForms
 	Note Note
 	Old  bool // an earlier version
 	On   string
@@ -171,7 +181,7 @@ func (s *pages) note(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.Printer(r)
-	d := notePage{URL: noteURL(n.ID), Note: n, Old: n.Number != n.Current, On: s.on(r, n)}
+	d := notePage{URL: noteURL(n.ID), Key: rand.Text(), Note: n, Old: n.Number != n.Current, On: s.on(r, n)}
 	back := &web.Link{URL: home, Label: p.T("notes.title")}
 	if d.Old {
 		back = &web.Link{URL: d.URL, Label: n.Title}
@@ -186,6 +196,7 @@ func (s *pages) on(r *http.Request, n Note) string {
 
 type writePage struct {
 	URL     string
+	Key     string // tells the form from another, for web.SentForms
 	Content Content
 	Colour  string
 	Was     string // the colour when it was opened
@@ -203,7 +214,7 @@ func (s *pages) newForm(w http.ResponseWriter, r *http.Request) {
 func (s *pages) write(w http.ResponseWriter, r *http.Request, n Note, d writePage, refused error) {
 	p := s.Printer(r)
 	page := &web.Page{Title: p.T("notes.new"), Tab: home, Back: &web.Link{URL: home, Label: p.T("notes.title")}}
-	d.URL, d.Colours = home+"/new", Colours
+	d.URL, d.Key, d.Colours = home+"/new", rand.Text(), Colours
 	if n.ID != 0 {
 		d.URL = noteURL(n.ID) + "/edit"
 		page.Title, page.Back = p.T("notes.edit"), &web.Link{URL: noteURL(n.ID), Label: n.Title}
@@ -224,20 +235,29 @@ func (s *pages) write(w http.ResponseWriter, r *http.Request, n Note, d writePag
 	s.Render(w, r, status, "notes/write", page)
 }
 
-func sent(r *http.Request) writePage {
+// written is what a note's form says.
+func written(r *http.Request) writePage {
 	base, _ := strconv.Atoi(r.PostForm.Get("base"))
 	return writePage{Content: Content{r.PostForm.Get("title"), r.PostForm.Get("text")}, Colour: r.PostForm.Get("colour"), Was: r.PostForm.Get("was"), Base: base}
 }
 
 func (s *pages) newSave(w http.ResponseWriter, r *http.Request) {
-	d := sent(r)
+	d, sent := written(r), s.sent.Of(r)
+	sent.Lock()
+	defer sent.Unlock()
+	if sent.Saved {
+		s.Did(w, r, sent.Action)
+		web.SeeOther(w, r, sent.To)
+		return
+	}
 	id, action, err := s.Add(r.Context(), s.By(r), Details{Colour: d.Colour}, d.Content)
 	if err != nil {
 		s.write(w, r, Note{}, d, err)
 		return
 	}
+	sent.Saved, sent.Action, sent.To = true, action, noteURL(id)
 	s.Did(w, r, action)
-	web.SeeOther(w, r, noteURL(id))
+	web.SeeOther(w, r, sent.To)
 }
 
 func (s *pages) editForm(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +270,7 @@ func (s *pages) editForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *pages) editSave(w http.ResponseWriter, r *http.Request) {
-	d := sent(r)
+	d := written(r)
 	n, err := s.Note(r.Context(), noteID(r), 0)
 	if errors.Is(err, house.ErrNotFound) && d.Content != (Content{}) {
 		s.write(w, r, Note{}, d, err)

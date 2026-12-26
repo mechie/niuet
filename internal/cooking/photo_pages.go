@@ -15,11 +15,11 @@ func (s *pages) photoRoutes(mux web.Router) {
 
 func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 	to := Path(recipeID(r), "") + "#photos"
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if sent.saved {
-		s.Did(w, r, sent.action)
+	if sent.Saved {
+		s.Did(w, r, sent.Action)
 		web.SeeOther(w, r, to)
 		return
 	}
@@ -38,7 +38,7 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	sent.saved, sent.action = true, action
+	sent.Saved, sent.Action = true, action
 	s.Did(w, r, action)
 	web.SeeOther(w, r, to)
 }
@@ -46,19 +46,19 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 // photoPage is a photo to look at, and what can be done with it.
 type photoPage struct {
 	Photo
-	URL    string
 	Recipe string
 	On     string // when it was added
 	Cover  bool
 }
 
-func photoURL(photo int64) string { return fmt.Sprintf("/cooking/photos/%d", photo) }
+// Page is where the photo is to look at.
+func (p Photo) Page() string { return fmt.Sprintf("/cooking/photos/%d", p.ID) }
 
 // photoOf is the photo an address names.
 func (s *pages) photoOf(r *http.Request) (d photoPage, of Named, err error) {
 	id, _ := web.PathID(r, "photo")
 	d.Photo, of, d.Cover, err = s.Photo(r.Context(), id)
-	d.URL, d.Recipe = photoURL(id), of.Title
+	d.Recipe = of.Title
 	return d, of, err
 }
 
@@ -70,7 +70,7 @@ func (s *pages) photoOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	d.On = day(s.Printer(r), d.At, s.Today(r).Location())
 	s.Render(w, r, http.StatusOK, "cooking/photo", &web.Page{
-		Title: s.Printer(r).T("cooking.photo_of", of.Title), Tab: home, Data: d,
+		Title: s.Printer(r).T("photo.of", of.Title), Tab: home, Data: d,
 		Back: &web.Link{URL: Path(of.ID, of.Title), Label: of.Title},
 	})
 }
