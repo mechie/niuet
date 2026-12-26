@@ -149,7 +149,7 @@ func put(dir, name string, body []byte) error {
 // recipe can be undone.
 func (s *Files) Drop(files ...File) {
 	for _, f := range files {
-		for _, name := range []string{f.Name, thumb(f.Name)} {
+		for _, name := range f.Files() {
 			_ = os.Remove(filepath.Join(s.Dir, name)) // at worst it takes up space
 		}
 	}
@@ -170,10 +170,33 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, os.DirFS(s.Dir), name) // #nosec G703 -- it matched names
 }
 
+// Named are the pictures a text names, such as a stored row.
+func Named(text string) []File {
+	var out []File
+	for _, name := range mentioned.FindAllString(text, -1) {
+		out = append(out, File{Name: name})
+	}
+	return out
+}
+
+// mentioned finds their names.
+var mentioned = regexp.MustCompile(`\b[a-z2-7]{26}\.jpg\b`)
+
+// Files are the names of what's kept of a picture.
+func (f File) Files() []string { return []string{f.Name, thumb(f.Name)} }
+
+// Open opens one of a picture's Files.
+func (s *Files) Open(name string) (*os.File, error) {
+	if !names.MatchString(name) {
+		return nil, fs.ErrNotExist
+	}
+	return os.Open(filepath.Join(s.Dir, name)) // #nosec G304 -- it matched names
+}
+
 // Prune deletes pictures nothing ever had, such as ones shared to the app
-// and never said what of, a day after they came or were last looked at. Those that something had
-// are in the change log, where an undo finds them. It returns how many
-// files it deleted.
+// and never said what of, a day after they came or were last looked at.
+// Those that something had are in the change log, where an undo finds
+// them. It returns how many files it deleted.
 func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
 	files, err := os.ReadDir(s.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -189,8 +212,8 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 		return 0, err
 	}
 	for _, row := range rows {
-		for _, name := range mentioned.FindAllString(row, -1) {
-			had[name], had[thumb(name)] = true, true
+		for _, f := range Named(row) {
+			had[f.Name], had[thumb(f.Name)] = true, true
 		}
 	}
 	n := 0
@@ -223,9 +246,6 @@ func (s *Files) expire(name string, before time.Time) (bool, error) {
 	}
 	return true, os.Remove(file) // #nosec G703 -- a name from the folder
 }
-
-// mentioned finds the names in a logged row.
-var mentioned = regexp.MustCompile(`\b[a-z2-7]{26}\.jpg\b`)
 
 // Copy puts what's in the folder from and not in to there, or there but
 // not whole: photos are added and never change, so a backup of them only
@@ -263,28 +283,38 @@ func copyFile(to, from, name string) error {
 	return put(to, name, body)
 }
 
-// Missing are the pictures the database names that aren't in dir:
-// each section says in the file column of its _photos table what it has.
-// d may be from before any of them.
+// Shown are the pictures that something has now: each section says in the
+// file column of its _photos table what it has. The database may be from
+// before any of them.
+func Shown(ctx context.Context, q db.Querier) ([]File, error) {
+	tables, err := db.Collect(ctx, q, func(r *sql.Rows, s *string) error { return r.Scan(s) }, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []File
+	for _, t := range tables {
+		files, err := db.Collect(ctx, q, func(r *sql.Rows, f *File) error { return r.Scan(&f.Name) }, `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, files...)
+	}
+	return out, nil
+}
+
+// Missing are the files of those that aren't in dir.
 func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
-	one := func(r *sql.Rows, s *string) error { return r.Scan(s) }
-	tables, err := db.Collect(ctx, d, one, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	files, err := Shown(ctx, d)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for _, t := range tables {
-		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			for _, name := range []string{f, thumb(f)} {
-				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
-					out = append(out, name)
-				} else if err != nil {
-					return nil, err
-				}
+	for _, f := range files {
+		for _, name := range f.Files() {
+			if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
+				out = append(out, name)
+			} else if err != nil {
+				return nil, err
 			}
 		}
 	}

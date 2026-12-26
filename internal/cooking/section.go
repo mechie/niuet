@@ -25,6 +25,7 @@ func Section() web.Section {
 			"taste.add", "taste.edit", "taste.remove", "equipment.add", "equipment.edit", "equipment.remove",
 			"house_note.add", "house_note.edit", "house_note.remove", "kitchen.update",
 		},
+		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
 	}

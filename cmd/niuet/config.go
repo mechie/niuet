@@ -20,6 +20,9 @@ commands (niuet <command> -h tells more):
   migrate      apply pending migrations
   snapshot     write a verified snapshot and the new photos to the backup folder,
                and prune old snapshots
+  export [-o FILE]
+               write everything to a zip to read without Niuet: recipes and notes
+               as text, all the data as JSON, and the photos
   sql [-json] [-db FILE] [-timeout D] QUERY
                run one read-only statement and print the rows (-timeout 30s)
   restore [-force] FILE
