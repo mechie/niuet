@@ -102,6 +102,27 @@ week's shopping would bury everything else.
 Lists and the kitchen's stock are apart: ticking tomatoes doesn't say
 there are tomatoes.
 
+### Lists work without signal (2026-12-22)
+In a shop the signal is poor and the other person may be adding things.
+So an open list asks for itself every few seconds, and the service worker
+keeps the lists' pages, the only ones it does (every other page must be
+fresh): each as it was last seen, shown when the server can't be reached
+or takes too long. What's ticked shows at once and waits on the phone
+until it can be sent, from whatever page is open then. It says how long
+ago it was: if the item has changed since, from any other device, that
+stands, since what was ticked may have been put back to buy again. Only ticks
+wait: anything else says there's no signal and keeps what was typed. A
+kept page stays on a phone until its
+browser's data is cleared, also on one that's no longer let in.
+
+Rejected: a server that pushes changes, since a question every few
+seconds is nothing to a server for one household and survives a bad
+network better; a list the script draws from data, a second copy of
+the page to keep in step; and numbering an item's versions to say which of
+two changes came first. "Ago" is off by the seconds a request takes, which
+only matters if someone changed the same item twice within them, shows at
+once and is one tap to put right.
+
 ### Search reads everything (2026-12-22)
 A household has hundreds of recipes, so finding some loads them all and
 matches in Go, where accents, plurals and "egg isn't eggplant" are a few

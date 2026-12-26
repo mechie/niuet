@@ -45,5 +45,7 @@ var en = map[string]string{
 	"lists.item":        "What",
 	"lists.on":          "On",
 	"lists.remove":      "Remove",
+	"lists.no_signal":   "No signal. What you tick is sent once there is.",
+	"lists.not_kept":    "This phone won't keep what you tick: leave this open until there's signal.",
 	"lists.is_archived": "This list is archived.",
 }

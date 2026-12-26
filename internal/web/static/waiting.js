@@ -1,0 +1,174 @@
+"use strict";
+// What's done without signal, such as ticking something off a list, waits
+// here until it can be sent: in localStorage, so also after the app is
+// closed, and it's sent from whatever page is open next. This knows
+// nothing of the page (app.js does), so that it's tested by itself
+// (e2e/unit_test.go). A page loads this script again when another is written in
+// its place; what waits is the same.
+//
+// how is what it uses of the browser: storage, fetch, locks (may be
+// missing), and now, the time in milliseconds.
+window.niuetWaiting = window.niuetWaiting || function (how) {
+  var PREFIX = "waiting:";
+  var PATIENCE = 10000; // how long to wait for an answer
+  var mine = {}; // what the browser wouldn't store: gone with this page
+  var last = 0, going = null;
+  var w = {
+    sent: 0, // goes up as they're sent, for telling an answer from before
+  };
+
+  // elsewhere is told of each change to what's stored that another page
+  // makes, by its key (null: all of it): it may have sent one.
+  w.elsewhere = function (key) {
+    if (key !== null && key.indexOf(PREFIX) !== 0) return;
+    w.sent++;
+    delete mine[key]; // what it made of one is newer
+  };
+
+  // all are those waiting, oldest first.
+  w.all = function () { return stored().filter(function (e) { return !e.done; }); };
+
+  // behind are those sent since page (any, without one) was last seen: the
+  // copy of it that's kept for when there's no signal doesn't have them.
+  w.behind = function (page) {
+    return stored().filter(function (e) { return e.done && (!page || e.page === page); });
+  };
+
+  // Each is stored by itself, under a key no other page can come up with,
+  // so two pages adding at once don't lose one another's.
+  function stored() {
+    var found = Object.keys(mine).map(function (k) { return [k, mine[k]]; }); // which is newer than what's stored
+    try {
+      for (var i = 0; i < how.storage.length; i++) {
+        var k = how.storage.key(i);
+        if (k.indexOf(PREFIX) === 0 && !mine[k]) found.push([k, how.storage.getItem(k)]);
+      }
+    } catch (e) {}
+    return found.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (f) {
+      try {
+        return Object.assign(JSON.parse(f[1]), { key: f[0] });
+      } catch (e) {
+        return null;
+      }
+    }).filter(function (e) { return e && e.url && e.body; });
+  }
+
+  // last is what the last of them says url should be, one that's still to be
+  // sent before any that was; null: nothing.
+  w.last = function (url) {
+    var found = stored().reduce(function (found, e) {
+      return e.url === url && (!e.done || !found || found.done) ? e : found;
+    }, null);
+    return found && found.body;
+  };
+
+  // lasting is whether they'd all still be here after closing the app.
+  w.lasting = function () { return !w.all().some(function (e) { return !isStored(e.key); }); };
+
+  function isStored(key) {
+    try {
+      return how.storage.getItem(key) !== null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // put leaves something to be sent. It says what url should be, rather
+  // than to change it: it goes instead of what waits for the same url, and
+  // sending it twice does no harm. If one of those was being sent, it may
+  // have arrived, whether or not an answer comes back, and this has to count
+  // as from after it: after is the latest that can have been. page is the
+  // address of a page that shows it: what was sent stays until that's seen
+  // again (behind). room is for what note adds, which other pages have to
+  // see also when there's no room for more.
+  w.put = function (url, body, page) {
+    last = Math.max(last + 1, how.now());
+    var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
+    var before = stored().filter(function (e) { return e.url === url; });
+    var after = before.reduce(function (t, e) {
+      return e.done ? t : Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
+    }, 0);
+    var text = JSON.stringify({ url: url, body: body, page: page, at: last, after: after, room: "-".repeat(50) });
+    try {
+      how.storage.setItem(key, text);
+    } catch (e) { // full, or not allowed
+      mine[key] = text;
+    }
+    before.forEach(w.drop);
+  };
+
+  // drop forgets one.
+  w.drop = function (e) {
+    delete mine[e.key];
+    try {
+      how.storage.removeItem(e.key);
+    } catch (err) {}
+  };
+
+  // note stores more about one. With no room for that, this page alone
+  // remembers it, and what's stored goes unless it's still to be sent: it
+  // would be sent over and over. One that was dropped meanwhile isn't
+  // brought back.
+  function note(e, more) {
+    if (!mine[e.key] && !isStored(e.key)) return;
+    var text = JSON.stringify(Object.assign({}, e, more, { key: undefined, room: undefined }));
+    try {
+      how.storage.setItem(e.key, text);
+      delete mine[e.key];
+    } catch (err) {
+      if (!more.tried) w.drop(e);
+      mine[e.key] = text;
+    }
+  }
+
+  // send sends them, one at a time and one page at a time, and says
+  // whether nothing's left.
+  w.send = function () {
+    if (going) return going;
+    if (!w.all().length) return Promise.resolve(true);
+    going = alone(drain).catch(function () { return false; }).then(function (all) {
+      going = null;
+      return all ? w.send() : false; // more may have come meanwhile
+    });
+    return going;
+  };
+
+  // alone keeps other pages from sending the same: an older one arriving
+  // last would undo a newer one. Every browser that can show the app has
+  // locks, though not over plain HTTP, which is only for trying it out.
+  function alone(f) {
+    if (!how.locks) return f();
+    return how.locks.request("niuet-waiting", { signal: soon(20000) }, f);
+  }
+
+  function drain() {
+    var e = w.all()[0];
+    if (!e) return Promise.resolve(true);
+    // How long ago, since this clock and the server's may not agree. No
+    // more than it is: what's done here before it would count as since.
+    var from = Math.max(e.at, e.after || 0);
+    var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - from) / 1000)) }, e.body));
+    note(e, { tried: how.now() }); // for put
+    return how.fetch(e.url, {
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
+    }).then(function (r) {
+      // Refused, or on something that's gone, it won't do better later. An
+      // answer that isn't the app's (a café's sign-in page) doesn't count.
+      if (!(r.ok && r.headers.get("Niuet-Go")) && [400, 404, 409, 410, 422].indexOf(r.status) < 0) return false;
+      if (r.ok && e.page) note(e, { done: true });
+      else w.drop(e);
+      w.sent++;
+      return drain();
+    });
+  }
+
+  // soon is for a request: poor signal can leave one hanging.
+  function soon(ms) {
+    var c = new AbortController();
+    setTimeout(function () { c.abort(); }, ms);
+    return c.signal;
+  }
+  w.soon = soon;
+
+  return w;
+};

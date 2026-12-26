@@ -2,9 +2,9 @@ package web
 
 import (
 	"context"
+	_ "embed" // sw.js
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"github.com/mechie/niuet/internal/house"
 )
@@ -38,54 +38,36 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 }
 
 // serviceWorker keeps the app shell for starting offline and shows the
-// offline page when a navigation fails. Pages themselves are never cached:
-// they must be fresh. The cache name carries the static files' hash and
-// the app's version, which the offline page's texts change with: a new one
-// replaces the shell. It's fetched past the browser's own
-// cache, which keeps static files for a day: some of an older version
-// would stay in the new one's shell.
+// offline page when a navigation fails. The cache name carries the static
+// files' hash and the app's version, which the offline page's texts change
+// with: a new one replaces the shell. It's fetched past the
+// browser's own cache, which keeps static files for a day, or some of an
+// older version would stay in the new one's shell. Pages must be fresh, so
+// the only ones it keeps are those sections say are for reading without
+// signal (Section.Kept), each as it was last seen: it shows that when the
+// network fails, or hasn't answered in a few seconds. A page that keeps
+// itself up to date asks for itself with the header Niuet-Open, which
+// makes it the one its section's tab opens; the answer's Niuet-Page says
+// which page that is, so that it goes when the page is gone.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	v, cache := strconv.Quote(assetVersion), strconv.Quote(a.shell())
-	w.Write([]byte(`"use strict";
-const CACHE = ` + cache + `;
-const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `, "/static/fonts/figtree-latin.woff2",
-  "/static/favicon.svg", "/static/art/asleep.svg", "/offline"];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
-});
-
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then((res) => {
-      // Saving the settings ends here: the page for no signal looks and
-      // reads as they say.
-      if (new URL(req.url).pathname === "/settings") {
-        e.waitUntil(fetch("/offline", { cache: "reload" }).then(async (res) => {
-          // One of a newer version asks for files that this doesn't keep.
-          if (res.ok && res.headers.get("Niuet-Shell") === CACHE) await (await caches.open(CACHE)).put("/offline", res);
-        }).catch(() => {}));
-      }
-      return res;
-    }, () => caches.match("/offline")));
-    return;
-  }
-  if (new URL(req.url).pathname.startsWith("/static/")) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
-  }
-});
-`))
+	v := "?v=" + assetVersion
+	w.Write([]byte("\"use strict\";\nconst APP = "))
+	json.NewEncoder(w).Encode(map[string]any{
+		"cache": a.shell(),
+		"shell": []string{
+			"/static/app.css" + v, "/static/app.js" + v, "/static/waiting.js" + v, "/static/fonts/figtree-latin.woff2",
+			"/static/favicon.svg", "/static/art/asleep.svg", "/static/art/nest.svg", "/static/art/all-done.svg", "/offline",
+		},
+		"kept":     a.kept, // tabs' paths, and what the pages to keep match
+		"patience": 3000,   // in milliseconds, for a page with a copy; without one, three times that
+	})
+	w.Write([]byte(serviceWorkerJS))
 }
+
+//go:embed sw.js
+var serviceWorkerJS string
 
 // shell is the name of the cache with the app shell of this version.
 func (a *App) shell() string { return "niuet-" + assetVersion + "-" + a.Version }

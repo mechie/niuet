@@ -1,0 +1,276 @@
+"use strict";
+// Tests of waiting.js.
+const make = window.niuetWaiting;
+
+// shelf is a localStorage of its own.
+const shelf = () => {
+  const m = new Map();
+  return {
+    get length() { return m.size; }, key: (i) => [...m.keys()][i],
+    getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); },
+  };
+};
+const yes = () => new Response("", { status: 200, headers: { "Niuet-Go": "/" } });
+
+// phone is one page's: what it asked the server for is in asked, as
+// "/tick on=yes ago=0".
+const phone = (more) => {
+  const how = Object.assign({ storage: shelf(), clock: 1000000, asked: [], answer: yes }, more);
+  how.now = () => how.clock;
+  how.fetch = async (url, o) => {
+    const b = o.body;
+    how.asked.push([url, ...[...b.entries()].filter(([k]) => k !== "ago").map((p) => p.join("=")), "ago=" + b.get("ago")].join(" "));
+    return how.answer(url);
+  };
+  how.w = make(how);
+  return how;
+};
+
+test("sends in order, says how long ago, and forgets", async () => {
+  const p = phone();
+  p.w.put("/a", { on: "yes" });
+  p.clock += 5000;
+  p.w.put("/b", { on: "no" });
+  p.clock += 60400;
+  equal(p.w.last("/a"), { on: "yes" }, "what /a should be");
+  equal(p.w.last("/c"), null, "what /c should be");
+  equal(await p.w.send(), true, "sent");
+  equal(p.asked, ["/a on=yes ago=65", "/b on=no ago=60"], "asked");
+  equal([p.w.all().length, p.w.sent, p.storage.length], [0, 2, 0], "after");
+  equal(await p.w.send(), true, "with nothing");
+  equal(p.asked.length, 2, "asked in all");
+});
+
+test("a second word on the same thing goes instead of the first", async () => {
+  const p = phone();
+  p.w.put("/a", { on: "yes" });
+  p.w.put("/b", { on: "yes" });
+  p.w.put("/a", { on: "no" });
+  equal(p.w.all().map((e) => e.url), ["/b", "/a"], "waiting");
+  await p.w.send();
+  equal(p.asked, ["/b on=yes ago=0", "/a on=no ago=0"], "asked");
+});
+
+test("without signal it all stays, and goes later", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/a", { on: "yes" });
+  p.w.put("/b", { on: "yes" });
+  equal(await p.w.send(), false, "sent");
+  equal([p.asked.length, p.w.all().length, p.w.sent], [1, 2, 0], "after");
+  p.answer = yes;
+  equal(await p.w.send(), true, "then");
+});
+
+test("what was sent stays until its page is seen again", async () => {
+  const p = phone();
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  p.w.put("/l/2/items/3", { on: "yes" }, "/l/2");
+  equal(p.w.behind().length, 0, "before");
+  equal(await p.w.send(), true, "sent");
+  equal([p.w.all().length, p.w.lasting(), p.w.behind().map((e) => e.page), p.w.behind("/l/2").length], [0, true, ["/l/1", "/l/2"], 1], "after");
+  equal(p.w.last("/l/1/items/2"), { on: "yes" }, "what it should be");
+  p.w.behind("/l/2").forEach(p.w.drop);
+  equal(await p.w.send(), true, "again");
+  equal([p.asked.length, p.w.behind().length, p.w.last("/l/2/items/3")], [2, 1, null], "after seeing one");
+  // Another word on it goes instead, and what's refused isn't behind.
+  p.w.put("/l/1/items/2", { on: "no" }, "/l/1");
+  equal([p.w.behind().length, p.w.last("/l/1/items/2")], [0, { on: "no" }], "changed");
+  p.answer = () => new Response("", { status: 404 });
+  equal([await p.w.send(), p.w.behind().length], [true, 0], "refused");
+});
+
+test("with no room left it's still sent once", async () => {
+  const p = phone();
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  p.storage.setItem = () => { throw new Error("full"); };
+  equal(await p.w.send(), true, "sent");
+  equal([p.asked.length, p.storage.length, p.w.lasting(), p.w.behind().length], [1, 0, true, 1], "after");
+});
+
+test("only an answer of the app's counts", async () => {
+  const p = phone();
+  for (const [status, headers, left] of [[200, {}, 1], [502, {}, 1], [403, {}, 1], [429, {}, 1], [404, {}, 0], [409, {}, 0], [422, {}, 0], [400, {}, 0]]) {
+    p.answer = () => new Response("", { status, headers });
+    p.w.put("/a", { on: "yes" });
+    equal(await p.w.send(), left === 0, `sent, on ${status}`);
+    equal(p.w.all().length, left, `waiting after ${status}`);
+  }
+});
+
+test("closing the app loses nothing", async () => {
+  const p = phone();
+  p.w.put("/a", { on: "yes" });
+  const again = phone({ storage: p.storage });
+  equal(again.w.last("/a"), { on: "yes" }, "after opening it again");
+  equal(again.w.lasting(), true, "lasting");
+});
+
+test("two pages at once lose nothing of one another's", async () => {
+  const a = phone(), b = phone({ storage: a.storage });
+  a.w.put("/a", { on: "yes" });
+  b.w.put("/b", { on: "yes" });
+  a.w.put("/c", { on: "yes" });
+  equal(b.w.all().map((e) => e.url).sort(), ["/a", "/b", "/c"], "waiting");
+});
+
+test("two pages don't send the same twice", async () => {
+  const first = later();
+  const a = phone({ locks: navigator.locks, answer: () => first }), b = phone({ locks: navigator.locks, storage: a.storage });
+  a.w.put("/a", { on: "yes" });
+  const sent = [a.w.send(), b.w.send()];
+  while (!a.asked.length) await settle(); // the browser gives the lock when it gets to it
+  await settle();
+  equal([a.asked.length, b.asked.length], [1, 0], "asked");
+  b.w.put("/a", { on: "no" });
+  first.done(yes());
+  equal(await Promise.all(sent), [true, true], "sent");
+  equal([...a.asked, ...b.asked], ["/a on=yes ago=0", "/a on=no ago=0"], "asked in all");
+});
+
+test("what's put while it's sending goes too", async () => {
+  const first = later();
+  const p = phone({ answer: () => first });
+  p.w.put("/a", { on: "yes" });
+  const sent = p.w.send();
+  p.w.put("/a", { on: "no" });
+  equal(p.w.send() === sent, true, "one sending");
+  first.done(yes());
+  p.answer = yes;
+  equal(await sent, true, "sent");
+  equal([p.asked.length, p.w.all().length], [2, 0], "after");
+});
+
+test("what's put while the same is sent isn't from before it", async () => {
+  const first = later();
+  const p = phone({ answer: () => first });
+  p.w.put("/a", { on: "yes" });
+  p.w.put("/b", { on: "yes" });
+  const sent = p.w.send();
+  p.w.put("/a", { on: "no" });
+  p.clock += 9900;
+  first.done(yes());
+  equal(await sent, true, "sent");
+  equal(p.asked, ["/a on=yes ago=0", "/b on=yes ago=9", "/a on=no ago=0"], "asked");
+});
+
+test("nor when no answer comes, though it may have arrived", async () => {
+  const lost = later();
+  const p = phone({ answer: () => lost });
+  p.w.put("/a", { on: "yes" });
+  const sent = p.w.send();
+  p.clock += 2000;
+  p.w.put("/a", { on: "maybe" });
+  p.w.put("/a", { on: "no" });
+  p.clock += 7900;
+  lost.done(Promise.reject(new Error("no signal")));
+  equal([await sent, p.w.all().length], [false, 1], "not sent");
+  p.answer = yes;
+  // As if the app was closed and opened an hour later.
+  const next = phone({ storage: p.storage, clock: p.clock + 3600000 });
+  equal(await next.w.send(), true, "sent");
+  equal(next.asked, ["/a on=no ago=3599"], "asked");
+});
+
+test("nor does it miss what's put as it ends", async () => {
+  const end = later();
+  const p = phone({ locks: { request: async (_, how, f) => { const all = await f(); await end; return all; } } });
+  p.w.put("/a", { on: "yes" });
+  const sent = p.w.send();
+  await settle();
+  p.w.put("/b", { on: "yes" });
+  end.done();
+  equal([await sent, p.asked.length], [true, 2], "sent");
+});
+
+test("a browser that won't store still sends, and says so", async () => {
+  for (const storage of [undefined, Object.assign(shelf(), { setItem: () => { throw new Error("full"); } })]) {
+    const p = phone({ storage });
+    p.w.put("/a", { on: "yes" });
+    p.w.put("/a", { on: "no" });
+    equal([p.w.lasting(), p.w.all().length], [false, 1], "waiting");
+    equal(await p.w.send(), true, "sent");
+    equal([p.w.lasting(), p.asked], [true, ["/a on=no ago=0"]], "after");
+  }
+});
+
+test("what else is stored is left alone", async () => {
+  const p = phone();
+  p.storage.setItem("timers", "[]");
+  p.storage.setItem("waiting:x", "not JSON");
+  equal(await p.w.send(), true, "sent");
+  equal([p.asked.length, p.storage.getItem("timers")], [0, "[]"], "after");
+});
+
+test("sending one with no room left doesn't forget it", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/a", { on: "yes" });
+  const set = p.storage.setItem;
+  p.storage.setItem = () => { throw new Error("full"); };
+  equal([await p.w.send(), p.w.all().length, p.w.lasting()], [false, 1, true], "without signal");
+  const next = phone({ storage: p.storage });
+  equal(next.w.all().length, 1, "after opening the app again");
+  const key = p.storage.key(0);
+  equal([await next.w.send(), p.w.all().length], [true, 1], "sent by another page");
+  p.w.elsewhere(key);
+  equal(p.w.all().length, 0, "once that's known");
+  p.storage.setItem = set;
+  p.w.put("/a", { on: "yes" });
+  p.storage.setItem = () => { throw new Error("full"); };
+  await p.w.send();
+  p.answer = yes;
+  equal([await p.w.send(), p.w.all().length, p.storage.length], [true, 0, 0], "with signal");
+  // Room again, it's stored as any other.
+  p.w.put("/b", { on: "yes" });
+  equal(p.w.lasting(), false, "not stored");
+  p.storage.setItem = set;
+  p.answer = () => Promise.reject(new TypeError("no signal"));
+  equal([await p.w.send(), p.w.all().length, p.w.lasting()], [false, 1, true], "with room");
+});
+
+test("with no room left, another page still knows what was tried", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/a", { on: "yes" }, "/list");
+  const size = () => Object.keys(Array(p.storage.length).fill()).reduce((n, i) => n + p.storage.getItem(p.storage.key(i)).length, 0);
+  const { setItem } = p.storage, full = size();
+  p.storage.setItem = (k, v) => {
+    if (size() - (p.storage.getItem(k) || "").length + v.length > full) throw new Error("full");
+    setItem(k, v);
+  };
+  equal(await p.w.send(), false, "sent");
+  const other = phone({ storage: p.storage, clock: p.clock + 2000 });
+  other.w.put("/a", { on: "no" }, "/list");
+  other.clock += 10000;
+  await other.w.send();
+  equal(other.asked, ["/a on=no ago=2"], "from when the first could last arrive");
+  equal([other.w.last("/a"), other.w.all().length], [{ on: "no" }, 0], "after");
+});
+
+test("what's to be sent counts before what was", async () => {
+  const p = phone();
+  p.w.put("/a", { on: "no" });
+  p.storage.setItem("waiting:999999999999999:x", JSON.stringify({ url: "/a", body: { on: "yes" }, done: true }));
+  equal(p.w.last("/a"), { on: "no" }, "what /a should be");
+});
+
+test("what's sent as something newer goes in its place isn't brought back", async () => {
+  const first = later();
+  const p = phone({ answer: () => first });
+  p.w.put("/l/1/items/2", { on: "yes" }, "/l/1");
+  const sent = p.w.send();
+  p.clock -= 5000; // the phone's clock is put right
+  const next = phone({ storage: p.storage, clock: p.clock });
+  next.w.put("/l/1/items/2", { on: "no" }, "/l/1");
+  p.answer = () => Promise.reject(new TypeError("no signal"));
+  first.done(yes());
+  equal(await sent, false, "all sent");
+  equal([p.w.last("/l/1/items/2"), p.w.behind().length], [{ on: "no" }, 0], "what it should be");
+});
+
+test("a change made by another page counts as sent", async () => {
+  const p = phone();
+  p.w.elsewhere("timer 1");
+  equal(p.w.sent, 0, "something else");
+  p.w.elsewhere("waiting:1:x");
+  p.w.elsewhere(null);
+  equal(p.w.sent, 2, "one of these, and all");
+});
