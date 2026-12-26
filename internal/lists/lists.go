@@ -230,25 +230,46 @@ func about(text, list string) string { return text + " (" + list + ")" }
 // AddItem puts something on a list. One that's there already isn't added
 // again: ticked, it's put back.
 func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.add(ctx, by, "item.add", id, text)
+	return s.LateAdd(ctx, by, id, "", text, 0)
+}
+
+// LateAdd is AddItem for one written that long ago, on a phone without
+// signal. If it was ticked since, it stays so, or stays off the list once
+// it's cleared: they have it. With a key, one that has arrived before does
+// nothing, whatever has become of it since: ticked off, corrected or gone.
+func (s *Store) LateAdd(ctx context.Context, by house.By, id int64, key, text string, ago time.Duration) (int64, error) {
+	return s.add(ctx, by, "item.add", id, key, text, max(ago, 0))
 }
 
 // PutItem is AddItem for what the house ran out of: Shopping goes by
 // where it went.
 func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.add(ctx, by, "item.put", id, text)
+	return s.add(ctx, by, "item.put", id, "", text, 0)
 }
 
-func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string) (int64, error) {
+func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, key, text string, ago time.Duration) (int64, error) {
 	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
+		if key != "" {
+			res, err := a.ExecContext(ctx, `INSERT INTO lists_received (key) VALUES (?) ON CONFLICT DO NOTHING`, key)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
+				return err
+			}
+			a.Keep = true
+		}
 		l, err := list(ctx, a, id)
 		if err != nil {
 			return err
 		}
-		if l.Archived && kind == "item.put" { // since it was offered: nobody would find it there
-			return house.ErrNotFound
+		if l.Archived { // since the page was seen: nobody would find it there
+			return house.Invalid("text", "lists.error.archived", l.Name)
 		}
-		i, isNew, err := addItem(ctx, a, l.ID, text)
+		if ago > 0 {
+			a.Made = a.At.Add(-ago)
+		}
+		i, isNew, err := addItem(ctx, a, l.ID, text, ago)
 		a.Subject = about(i.Text, l.Name)
 		if err == nil && kind == "item.put" && (isNew || i.Ticked) {
 			_, err = a.ExecContext(ctx, `UPDATE lists_items SET put = ? WHERE id = ?`, a.ID, i.ID)
@@ -258,7 +279,7 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 }
 
 // addItem returns the item as it was, and whether it's new.
-func addItem(ctx context.Context, a *house.Act, list int64, text string) (i Item, isNew bool, err error) {
+func addItem(ctx context.Context, a *house.Act, list int64, text string, ago time.Duration) (i Item, isNew bool, err error) {
 	if text = words.Line(text); text == "" {
 		return i, false, house.Invalid("text", "lists.error.item")
 	}
@@ -266,16 +287,29 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string) (i Item
 	if err != nil {
 		return i, false, err
 	}
+	at := tickedAt(a.At.Add(-ago))
 	if i = pick(there, itemText, text); i.ID == 0 {
 		i.Text = text
+		if ago > 0 {
+			var bought bool
+			if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
+				LEFT JOIN lists_said s ON s.item_id = c.row_id AND s.ticked
+				WHERE a.undone_by IS NULL AND table_name = 'lists_items' AND op = 'delete' AND before ->> 'list_id' = ? AND before ->> 'folded' = ?
+				AND max(before ->> 'ticked_at', coalesce(s.at, '')) > ?)`,
+				list, words.Key(text), at).Scan(&bought); err != nil || bought {
+				return i, false, err
+			}
+		}
 		err = a.QueryRowContext(ctx, `INSERT INTO lists_items (list_id, text, position, added_by, folded) VALUES (?1, ?2, `+last+`, nullif(?3, 0), ?4) RETURNING id`,
 			list, text, a.By.User, words.Key(text)).Scan(&i.ID)
 		return i, true, err
 	}
-	if i.Ticked {
-		_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2`,
-			list, i.ID, a.By.User)
+	if !i.Ticked {
+		return i, false, tick(ctx, a, i, false, a.At.Add(-ago))
 	}
+	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND (?5 OR ticked_at <= ?4
+		AND NOT EXISTS (SELECT 1 FROM lists_said WHERE item_id = ?2 AND ticked AND at > ?4))`,
+		list, i.ID, a.By.User, at, ago == 0) // now is after all there is, even if the clock went back
 	return i, false, err
 }
 
@@ -298,25 +332,43 @@ func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool
 		kind = "item.untick"
 	}
 	return s.onItem(ctx, by, kind, id, it, func(a *house.Act, i Item, _ List) error {
-		var since bool
+		at := a.At
+		if ago > 0 {
+			at = at.Add(-ago)
+			a.Made = at
+		}
+		var since bool // for now, nothing is, even if the clock went back
+		if ago <= 0 {
+			return tick(ctx, a, i, on, at)
+		}
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
-			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?)`,
-			it, db.Time(a.At.Add(-max(ago, 0)))).Scan(&since); err != nil || since {
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?)
+			OR EXISTS (SELECT 1 FROM lists_said WHERE item_id = ? AND ticked <> ? AND at > ?)`,
+			it, db.Time(at), it, on, tickedAt(at)).Scan(&since); err != nil || since {
 			return err
 		}
-		return tick(ctx, a, i, on)
+		return tick(ctx, a, i, on, at)
 	})
 }
 
-func tick(ctx context.Context, a *house.Act, i Item, on bool) error {
+// tickedAt writes a moment as ticked_at and lists_said have it.
+func tickedAt(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+// tick makes an item ticked or not, as of a moment. On one that is as they
+// say already it only writes down that it's so as late as that: what was
+// done before, on a phone that's still to have signal, doesn't change it.
+func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) error {
 	if i.Ticked == on {
-		return nil
+		a.Keep = true
+		_, err := a.ExecContext(ctx, `INSERT INTO lists_said (item_id, ticked, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = max(at, excluded.at)`,
+			i.ID, on, tickedAt(at))
+		return err
 	}
 	if !on {
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, a.At.UTC().Format("2006-01-02T15:04:05.000Z"), a.By.User, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(at), a.By.User, i.ID)
 	return err
 }
 

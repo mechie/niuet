@@ -142,6 +142,18 @@ func TestListsOffline(t *testing.T) {
 		s.eventually("still ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
 		s.tap(`#items [aria-label="Tick Tomatoes"]`)
 		s.tap(`#items [aria-label="Untick Tomatoes"]`) // no, not that one
+		for _, text := range []string{"Oat milk", "Fgis", "Figs"} {
+			step(s, "add "+text, chromedp.SendKeys(chromedp.CSS(`#add input`), text+kb.Enter))
+		}
+		s.wantText(`#open li:last-child [data-text]`, "Figs")
+		if n := s.count(`#open li:last-child .wait[aria-label="Not sent yet"] ~ button[aria-label="Don't add it: Figs"]`); n != 1 {
+			t.Error("a screen reader isn't told what waits")
+		}
+		s.tap(`#open li:nth-last-child(2) button`) // no, not that either
+		s.open("/lists/1")
+		if n := s.count(`#open [data-late]`); n != 2 {
+			t.Errorf("%d wait to be added, want 2", n)
+		}
 		s.open("/lists/2")
 		s.wantText("h1", "Hardware store")
 		s.open("/cooking")
@@ -158,13 +170,59 @@ func TestListsOffline(t *testing.T) {
 		s.open("/lists/1")
 		s.eventually("it's ticked still", s.shows(`#items [aria-label="Untick Carrots"]`))
 		s.eventually("it says the list may be old", s.shows(`[data-unsent]:not([hidden])`))
+		// One that was added and the page already has isn't shown twice.
+		step(s, "something sent as the app was closed", chromedp.Evaluate[bool](`localStorage.setItem("waiting:1:x", JSON.stringify(
+			{url: "/lists/1/items", body: {text: "Tomatoes"}, about: "tomatoes", page: "/lists/1", at: 1, done: true})), true`))
+		s.open("/lists/1")
+		s.eventually("it says so again", s.shows(`[data-unsent]:not([hidden])`))
+		if twice := step(s, "what waits", chromedp.Evaluate[bool](`[...document.querySelectorAll("[data-late]")].some(l => l.textContent.includes("Tomatoes"))`)); twice {
+			t.Error("what was added is there twice")
+		}
 	})
+	other.eventually("what was added is there", other.shows(`#open [aria-label="Tick Figs"]`))
+	if n := other.count(`#open [aria-label="Tick Oat milk"]`) + 2*other.count(`#open [aria-label="Tick Fgis"]`); n != 1 {
+		t.Errorf("the others added aren't as they should be: %d", n)
+	}
 	s.open("/lists/1")
 	s.eventually("there's signal again", s.shows(`[data-unsent][hidden]`))
 	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
 	if s.count(ticked) != 1 {
 		t.Error("the tick wasn't sent")
 	}
+}
+
+// One added to a list that has gone meanwhile isn't lost without a word.
+func TestListsAddRefused(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/2")
+	other := s.as(otherLogin)
+	s.offline(func() {
+		step(s, "add an item", chromedp.SendKeys(chromedp.CSS(`#add input`), "Hinges"+kb.Enter))
+		s.eventually("it's there", s.shows(`#open [data-late]`))
+		other.open("/lists/2")
+		other.tap(`[data-hook=list-menu] summary`)
+		other.tapToLoad(`form[action$="/delete"] button`)
+		s.expectError(s.base + "/lists/2/items")
+	})
+	s.open("/lists/1")
+	s.wantText(`.toast`, "Hinges: It couldn't be added. That list may have been archived or deleted.")
+}
+
+// Nor when the page it was typed on goes with the list.
+func TestListsAddRefusedWhereTyped(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/2")
+	other := s.as(otherLogin)
+	s.offline(func() {
+		step(s, "add an item", chromedp.SendKeys(chromedp.CSS(`#add input`), "Hinges"+kb.Enter))
+		s.eventually("it's there", s.shows(`#open [data-late]`))
+		other.open("/lists/2")
+		other.tap(`[data-hook=list-menu] summary`)
+		other.tapToLoad(`form[action$="/delete"] button`)
+		s.expectError(s.base+"/lists/2/items", s.base+"/lists/2")
+	})
+	s.eventually("the page says the list is gone, and what wasn't added", s.shows(`main:not(:has(#add)) .toast`))
+	s.wantText(`.toast`, "Hinges: It couldn't be added. That list may have been archived or deleted.")
 }
 
 // What the other does with the list itself shows too, and what's being

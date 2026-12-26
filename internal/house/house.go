@@ -67,15 +67,22 @@ type Act struct {
 	*sql.Tx
 	ID int64
 	At time.Time
-	By By
+	// Made is when it was done, if that's before it got here: a callback
+	// of Do sets it for what waited on a phone without signal.
+	Made time.Time
+	By   By
 	// Kind and Subject are what the history calls it. Do's callback may
 	// set them when they're only known once the work is under way.
 	Kind, Subject string
+	// Keep is set by a callback that wrote something no history has, in a
+	// table that isn't audited, and wants it kept though it changed
+	// nothing else.
+	Keep bool
 }
 
 // Do runs do as one action: everything it writes is saved together,
 // recorded under kind and subject, and undone together. It returns the
-// action's ID, or 0 if do changed nothing, which leaves no trace. Audited
+// action's ID, or 0 if do changed nothing, which leaves no action. Audited
 // tables can only be written here.
 func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Act) error) (int64, error) {
 	tx, err := h.DB.BeginTx(ctx, nil)
@@ -106,10 +113,21 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 		return 0, err
 	}
 	if !changed {
-		return 0, nil
+		if !a.Keep {
+			return 0, nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, a.ID); err != nil {
+			return 0, err
+		}
+		return 0, tx.Commit()
 	}
 	if a.Kind != kind || a.Subject != subject {
 		if _, err := tx.ExecContext(ctx, `UPDATE actions SET kind = ?, subject = ? WHERE id = ?`, a.Kind, a.Subject, a.ID); err != nil {
+			return 0, err
+		}
+	}
+	if !a.Made.IsZero() {
+		if _, err := tx.ExecContext(ctx, `UPDATE actions SET made_at = ? WHERE id = ?`, db.Time(a.Made), a.ID); err != nil {
 			return 0, err
 		}
 	}

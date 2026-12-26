@@ -357,6 +357,10 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .todo button[value="no"] > span { background: var(--accent); color: var(--accent-fg); }
 .todo li:has(button[value="no"]) a { color: var(--muted); font-weight: 500; text-decoration: line-through; }
 #adding { display: contents; }
+.todo li .wait { width: 32px; height: 32px; margin: 14px; border: 2.5px dashed var(--muted); border-radius: 50%; }
+.todo li [data-text] { flex: 1; min-width: 0; color: var(--muted); font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
+.todo li[data-late] button { width: 44px; height: 44px; }
+.todo:has([data-late]) .empty { display: none; }
 .adding { position: sticky; z-index: 1; bottom: calc(var(--bar) + var(--s-2)); margin-top: auto; padding-top: var(--s-4); }
 .adding .search { min-height: 56px; margin: 0; }
 .adding .search svg { color: var(--accent); }

@@ -126,6 +126,6 @@ func TestShopping(t *testing.T) {
 			t.Errorf("%s: on %v", thing, on)
 		}
 	}
-	b.Post("/lists/3/put", url.Values{"text": {"Eggs"}}).OK(404)
+	b.Post("/lists/3/put", url.Values{"text": {"Eggs"}}).OK(422).Has("Pharmacy is archived")
 	b.Post("/lists/9/put", url.Values{"text": {"Eggs"}}).OK(404)
 }

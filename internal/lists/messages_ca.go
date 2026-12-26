@@ -16,10 +16,11 @@ var ca = map[string]string{
 	"act.item.remove":    "%s: tret",
 	"act.lists.update":   "Llistes al dia: %s",
 
-	"lists.error.name":  "Posa-hi un nom.",
-	"lists.error.taken": "Ja hi ha una llista que es diu %s.",
-	"lists.error.item":  "Digues què és.",
-	"lists.error.there": "%s ja és a %s.",
+	"lists.error.name":     "Posa-hi un nom.",
+	"lists.error.taken":    "Ja hi ha una llista que es diu %s.",
+	"lists.error.item":     "Digues què és.",
+	"lists.error.there":    "%s ja és a %s.",
+	"lists.error.archived": "%s està arxivada: treu-la primer de l'arxiu.",
 
 	"lists.title":       "Llistes",
 	"lists.which":       "Quina llista",
@@ -46,7 +47,10 @@ var ca = map[string]string{
 	"lists.item":        "Què",
 	"lists.on":          "A",
 	"lists.remove":      "Treu",
-	"lists.no_signal":   "No hi ha cobertura. El que marquis s'enviarà quan torni.",
-	"lists.not_kept":    "Aquest mòbil no desa el que marques: deixa això obert fins que hi hagi cobertura.",
+	"lists.no_signal":   "No hi ha cobertura. El que marquis o afegeixis s'enviarà quan torni.",
+	"lists.not_added":   "No s'ha pogut afegir. Potser han arxivat o esborrat la llista.",
+	"lists.dont_add":    "No ho afegeixis",
+	"lists.waiting":     "Encara no s'ha enviat",
+	"lists.not_kept":    "Aquest mòbil no desa el que marques ni el que afegeixes: deixa això obert fins que hi hagi cobertura.",
 	"lists.is_archived": "Aquesta llista està arxivada.",
 }
