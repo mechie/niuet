@@ -271,17 +271,21 @@ func (s *Store) Delete(ctx context.Context, by house.By, recipe int64) (action i
 // AddNote adds a comment to a recipe, by whoever adds it.
 func (s *Store) AddNote(ctx context.Context, by house.By, recipe int64, note string) (action int64, err error) {
 	return s.House.Do(ctx, by, "recipe.note", "", func(a *house.Act) error {
-		if note = text(note); note == "" {
-			return invalid("text", "cooking.error.note")
-		}
 		var err error
 		if a.Subject, err = title(ctx, a, recipe); err != nil {
 			return err
 		}
-		_, err = a.ExecContext(ctx, `INSERT INTO cooking_recipe_notes (recipe_id, user_id, text, created_at) VALUES (?, ?, ?, ?)`,
-			recipe, null(a.By.User), note, stamp(a))
-		return err
+		return insertNote(ctx, a, recipe, note)
 	})
+}
+
+func insertNote(ctx context.Context, a *house.Act, recipe int64, note string) error {
+	if note = text(note); note == "" {
+		return invalid("text", "cooking.error.note")
+	}
+	_, err := a.ExecContext(ctx, `INSERT INTO cooking_recipe_notes (recipe_id, user_id, text, created_at) VALUES (?, ?, ?, ?)`,
+		recipe, null(a.By.User), note, stamp(a))
+	return err
 }
 
 // EditNote changes a comment's text from was; "" removes it. If someone has

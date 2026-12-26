@@ -23,6 +23,9 @@ commands (niuet <command> -h tells more):
   export [-o FILE]
                write everything to a zip to read without Niuet: recipes and notes
                as text, all the data as JSON, and the photos
+  import [-check] FILE
+               add recipes, with their versions and cooks, and the kitchen from
+               a JSON file (-check: only say what it would do)
   sql [-json] [-db FILE] [-timeout D] QUERY
                run one read-only statement and print the rows (-timeout 30s)
   restore [-force] FILE

@@ -60,21 +60,21 @@ func (a *App) Assistant(c Caller, write bool) *mcp.Server {
 	for i, t := range s.Tools {
 		s.Tools[i].Call = func(ctx context.Context, args json.RawMessage) (string, error) {
 			out, err := t.Call(ctx, args)
-			return out, a.explain(t.Name, err)
+			if broken := (*sqlite3.Error)(nil); errors.As(err, &broken) {
+				a.Log.Error("assistant's tool", "tool", t.Name, "err", err)
+				return "", errors.New("something broke in Niuet, and nothing was changed. Its log says what")
+			}
+			return out, a.Explain(err)
 		}
 	}
 	return s
 }
 
-// explain puts a refusal in words an assistant can act on. What isn't one,
-// the database's own errors, goes to the log.
-func (a *App) explain(tool string, err error) error {
+// Explain puts a refusal in words, in English, that an assistant or
+// whoever is at the server can act on.
+func (a *App) Explain(err error) error {
 	var v *house.ValidationError
-	var broken *sqlite3.Error
 	switch {
-	case errors.As(err, &broken):
-		a.Log.Error("assistant's tool", "tool", tool, "err", err)
-		return errors.New("something broke in Niuet, and nothing was changed. Its log says what")
 	case errors.As(err, &v):
 		msg := a.English().T(v.Msg, v.Args...)
 		if v.Field != "" {

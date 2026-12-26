@@ -628,9 +628,19 @@ func Path(id int64, title string) string {
 
 // recipeArgs is what add_recipe and edit_recipe can set; nil: not given.
 type recipeArgs struct {
-	Title       *string
-	Status      *Status
-	Source      *string
+	detailArgs
+	contentArgs
+}
+
+type detailArgs struct {
+	Title  *string
+	Status *Status
+	Source *string
+	Tags   *[]Tag
+	Dish   *Dish
+}
+
+type contentArgs struct {
 	Makes       *string
 	Active      *int `json:"active_minutes"`
 	Total       *int `json:"total_minutes"`
@@ -641,17 +651,23 @@ type recipeArgs struct {
 	}
 	Steps *[]string
 	Tips  *string
-	Tags  *[]Tag
-	Dish  *Dish
 }
 
 // onto puts what was given over d and c.
 func (in recipeArgs) onto(d *Details, c *Content) error {
+	in.detailArgs.onto(d)
+	return in.contentArgs.onto(c)
+}
+
+func (in detailArgs) onto(d *Details) {
 	set(&d.Title, in.Title)
 	set(&d.Status, in.Status)
 	set(&d.Source, in.Source)
 	set(&d.Tags, in.Tags)
 	set(&d.Dish, in.Dish)
+}
+
+func (in contentArgs) onto(c *Content) error {
 	set(&c.Active, in.Active)
 	set(&c.Total, in.Total)
 	set(&c.Steps, in.Steps)
@@ -736,16 +752,20 @@ func namedText(rs []Named) string {
 // asWritten names the amounts that couldn't be read, so an assistant can
 // send again one that should scale.
 func asWritten(gs []Ingredient) string {
-	var out []string
+	out := unread(gs)
+	if len(out) == 0 {
+		return ""
+	}
+	return "Kept as written, so they don't scale: " + strings.Join(out, ", ") + ".\n"
+}
+
+func unread(gs []Ingredient) (out []string) {
 	for _, g := range gs {
 		if g.Amount.Text != "" && g.Amount.Low == 0 {
 			out = append(out, fmt.Sprintf("%s (%q)", g.Name, g.Amount.Text))
 		}
 	}
-	if len(out) == 0 {
-		return ""
-	}
-	return "Kept as written, so they don't scale: " + strings.Join(out, ", ") + ".\n"
+	return out
 }
 
 // done names the action, which undoes what an answer says was done.
@@ -936,20 +956,30 @@ func (c Cook) by(users []int64) bool {
 		})
 }
 
-// person finds the one with name, or the one with that first name. "me"
-// is who the tools act for, whatever anyone is called.
+// person finds someone by name. "me" is who the tools act for, whatever
+// anyone is called.
 func (t *tools) person(ctx context.Context, name string) (house.User, error) {
 	users, err := t.House.Users(ctx)
 	if err != nil {
 		return house.User{}, err
 	}
-	me := strings.EqualFold(line(name), "me")
+	if strings.EqualFold(line(name), "me") {
+		if i := slices.IndexFunc(users, func(u house.User) bool { return u.ID == t.c.By.User }); i >= 0 {
+			return users[i], nil
+		}
+	}
+	return called(users, name)
+}
+
+// called finds the one of users with name, or the one with that first
+// name.
+func called(users []house.User, name string) (house.User, error) {
+	if len(users) == 0 {
+		return house.User{}, fmt.Errorf("%s has to open the app once first: nobody has yet", line(name))
+	}
 	var names []string
 	var full, first []house.User
 	for _, u := range users {
-		if me && u.ID == t.c.By.User {
-			return u, nil
-		}
 		if words.Key(name) == words.Key(u.Name) {
 			full = append(full, u)
 		}
@@ -988,33 +1018,33 @@ func (t *tools) note(ctx context.Context, raw json.RawMessage) (string, error) {
 	}) + t.limits(ctx), nil
 }
 
-func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string, error) {
-	var in struct {
-		Stock []struct {
-			Name, Tier, Rename string
-			Category, Note     *string
-			Out                *bool
-			Remove             bool
-		}
-		Tastes []struct {
-			Person, Subject, Strength, Rename string
-			Note                              *string
-			Remove                            bool
-		}
-		Equipment []struct {
-			Name, Rename string
-			Have         *bool
-			Note         *string
-			Remove       bool
-		}
-		HouseNotes []struct {
-			Topic, Text, Rename string
-			Remove              bool
-		} `json:"house_notes"`
+// kitchenArgs are update_kitchen's.
+type kitchenArgs struct {
+	Stock []struct {
+		Name, Tier, Rename string
+		Category, Note     *string
+		Out                *bool
+		Remove             bool
 	}
-	if err := mcp.DecodeArgs(raw, &in); err != nil {
-		return "", err
+	Tastes []struct {
+		Person, Subject, Strength, Rename string
+		Note                              *string
+		Remove                            bool
 	}
+	Equipment []struct {
+		Name, Rename string
+		Have         *bool
+		Note         *string
+		Remove       bool
+	}
+	HouseNotes []struct {
+		Topic, Text, Rename string
+		Remove              bool
+	} `json:"house_notes"`
+}
+
+// changes are what the arguments ask for; person finds who a taste is of.
+func (in kitchenArgs) changes(person func(name string) (house.User, error)) ([]KitchenChange, error) {
 	var changes []KitchenChange
 	for _, c := range in.Stock {
 		if c.Remove {
@@ -1026,9 +1056,9 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 	for _, c := range in.Tastes {
 		var user int64
 		if p := line(c.Person); p != "" && !strings.EqualFold(p, "household") {
-			u, err := t.person(ctx, p)
+			u, err := person(p)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			user = u.ID
 		}
@@ -1052,17 +1082,25 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 		}
 		changes = append(changes, SetHouseNote{Topic: c.Topic, Rename: c.Rename, Text: c.Text})
 	}
+	return changes, nil
+}
+
+func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string, error) {
+	var in kitchenArgs
+	if err := mcp.DecodeArgs(raw, &in); err != nil {
+		return "", err
+	}
+	changes, err := in.changes(func(name string) (house.User, error) { return t.person(ctx, name) })
+	if err != nil {
+		return "", err
+	}
 	if len(changes) == 0 {
 		return "", errors.New("nothing to change: give stock, tastes, equipment or house_notes")
 	}
 	did, action, err := t.UpdateKitchen(ctx, t.c.By, changes...)
 	var u *UnknownError
 	if errors.As(err, &u) {
-		msg := fmt.Sprintf("nothing was changed: %q isn't on the list", u.Name)
-		if len(u.Like) > 0 {
-			return "", fmt.Errorf("%s. Did they mean %s?", msg, strings.Join(u.Like, " or "))
-		}
-		return "", fmt.Errorf("%s. To add it, say its tier or strength, or for equipment, that they have it", msg)
+		return "", errors.New("nothing was changed: " + u.explain())
 	}
 	if err != nil {
 		return "", err
@@ -1075,6 +1113,15 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 		lines[i] = d.text()
 	}
 	return strings.Join(lines, "; ") + ". For " + t.c.Name + ". " + t.done(action), nil
+}
+
+// explain says what to do about it.
+func (e *UnknownError) explain() string {
+	msg := fmt.Sprintf("%q isn't on the list. ", e.Name)
+	if len(e.Like) > 0 {
+		return msg + "Did they mean " + strings.Join(e.Like, " or ") + "?"
+	}
+	return msg + "To add it, say its tier or strength, or for equipment, that they have it"
 }
 
 // text says a change in a few words: "gochujang: always to sometimes".

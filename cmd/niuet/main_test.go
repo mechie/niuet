@@ -375,6 +375,59 @@ func TestExportCmd(t *testing.T) {
 	}
 }
 
+func TestImportCmd(t *testing.T) {
+	testEnv(t)
+	file := filepath.Join(t.TempDir(), "recipes.json")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"recipes": [{"title": "Rice", "versions": [{}]}]}`)
+	is := func(code int, out, errOut string, args ...string) {
+		t.Helper()
+		gotCode, gotOut, gotErr := runCmd(t, append([]string{"import"}, args...)...)
+		if gotCode != code || gotOut != out || !strings.Contains(gotErr, errOut) || errOut == "" && gotErr != "" {
+			t.Errorf("import %v: %d %q %q", args, gotCode, gotOut, gotErr)
+		}
+	}
+	is(1, "", "no such file", file) // no database
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	is(2, "", "usage: niuet import")
+	is(2, "", "usage: niuet import", file, file)
+	is(1, "", "no such file", file+"x")
+	const did = "R1 Rice (queued): 1 version, 0 cooks, 0 notes\n"
+	is(0, did+"nothing was changed: without -check it will be\n", "", "-check", file)
+	is(0, did, "", file)
+	is(1, "", "niuet: nothing was imported: recipe 1 (Rice): there's already R1 Rice\n", file)
+	write(`{"recipes": [{"title": "Beans", "status": "eaten", "versions": [{}]}]}`)
+	is(1, "", "recipe 1 (Beans): Pick one of the options. (status)", file)
+	write(`{"kitchen": {}}`)
+	is(0, "nothing to change: it was already so\n", "", file)
+	is(0, "nothing to change: it was already so\n", "", "-check", file)
+
+	write(`{"recipes": [{"title": "Peas", "versions": [{}]}]}`)
+	var stderr strings.Builder
+	if code := run(t.Context(), []string{"import", file}, fullDisk{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "it was imported, but") {
+		t.Errorf("a report nobody got: %d %q", code, &stderr)
+	}
+	is(1, "", "there's already R2 Peas", file)
+	write(`{"kitchen": {}}`)
+
+	// - is standard input.
+	stdin := os.Stdin
+	defer func() { os.Stdin = stdin }()
+	var err error
+	if os.Stdin, err = os.Open(file); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Stdin.Close()
+	is(0, "nothing to change: it was already so\n", "", "-")
+}
+
 func TestWriteTable(t *testing.T) {
 	var b bytes.Buffer
 	writeTable(&b, &db.Result{
