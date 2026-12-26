@@ -179,6 +179,7 @@ func TestShow(t *testing.T) {
 		"1 to 2 cups":     {"1–2 cups", "1–2 tasses"},
 		"1/2 to 1 cup":    {"½–1 cup", "½–1 tassa"},
 		"2,5 kg":          {"2.5 kg", "2,5 kg"},
+		"1/200":           {"0.01", "0,01"},
 		"0.333 cup":       {"⅓ cup", "⅓ tassa"},
 		"1.1 tbsp":        {"1.1 tbsp", "1,1 cullerades"},
 		"3 eggs, or more": {"3 eggs, or more", "3 eggs, or more"},
@@ -189,6 +190,9 @@ func TestShow(t *testing.T) {
 		"0.0004 kg":       {"0.0004 kg", "0,0004 kg"},
 		"0.004 tsp":       {"0.004 tsp", "0,004 culleradeta"},
 		"2.004 tsp":       {"2 tsp", "2 culleradetes"},
+		"1-1.001 kg":      {"1 kg", "1 kg"},
+		"1.001-1.002 cup": {"1 cup", "1 tassa"},
+		"1.99-2.001 cups": {"1.99–2 cups", "1,99–2 tasses"},
 	} {
 		a := Parse(text)
 		if got := [2]string{a.Show(en), a.Show(ca)}; got != want {
@@ -272,6 +276,7 @@ func TestConvert(t *testing.T) {
 	p := printer(t, "en")
 	for text, want := range map[string]string{
 		"1 cup":        "240 ml",
+		"1-1000 tbsp":  "15–14790 ml",
 		"1/4 cup":      "60 ml",
 		"1/3 cup":      "80 ml",
 		"1/2 cup":      "120 ml",

@@ -16,14 +16,17 @@ func (a Amount) Show(p *i18n.Printer) string {
 	n := show(p, a.Low, a.Unit)
 	last := a.Low
 	if a.High > 0 {
-		n += "–" + show(p, a.High, a.Unit)
 		last = a.High
+		// Two ends so close that they show the same are one number.
+		if to := show(p, a.High, a.Unit); to != n {
+			n += "–" + to
+		}
 	}
 	if a.Unit == "" {
 		return n
 	}
 	form := ".other"
-	if last <= 1 {
+	if math.Round(last*100) <= 100 { // it shows as 1, or less
 		form = ".one"
 	}
 	return n + " " + p.T("unit."+a.Unit+form)
