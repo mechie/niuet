@@ -154,7 +154,27 @@ func (s *Store) UpdateKitchen(ctx context.Context, by house.By, changes ...Kitch
 
 // The Set changes add what isn't there when they say enough of it, as
 // each says, and don't rename it: a change to a name nothing has is an
-// UnknownError.
+// UnknownError. Only makes them just add, or just change.
+
+// Only is which of the two a change is for: what an assistant says of
+// something may be new or not, and a form knows.
+type Only int
+
+const (
+	Either  Only = iota
+	OnlyNew      // refused when it's there
+	OnlyOld      // an UnknownError when it isn't
+)
+
+func (o Only) check(id int64, name string, like []string) error {
+	switch {
+	case o == OnlyNew && id != 0:
+		return invalid("name", "cooking.error.taken", name)
+	case o == OnlyOld && id == 0:
+		return &UnknownError{name, like}
+	}
+	return nil
+}
 
 // SetTaste adds a taste, with its Strength, or changes the one its person
 // has of the same subject. The person is by ID; 0 is the household.
@@ -164,6 +184,7 @@ type SetTaste struct {
 	Strength string  // "": as it was
 	Rename   string  // "": as it was
 	Note     *string // nil: as it was
+	Only     Only
 }
 
 // RemoveTaste takes one away.
@@ -180,6 +201,7 @@ type SetStock struct {
 	Category *string
 	Note     *string
 	Out      *bool
+	Only     Only
 }
 
 // RemoveStock takes something out of the stock for good.
@@ -191,12 +213,24 @@ type SetEquipment struct {
 	Rename string
 	Have   *bool // nil: as it was
 	Note   *string
+	Only   Only
 }
 
 type RemoveEquipment struct{ Name string }
 
 // SetHouseNote writes what's said about a topic.
-type SetHouseNote struct{ Topic, Rename, Text string }
+type SetHouseNote struct {
+	Topic, Rename, Text string
+	Was                 *string // the text it's changed from; nil: any
+	Only                Only
+}
+
+// A RewrittenError is a new text for a house note that someone else has
+// given another one since.
+type RewrittenError struct{ Now string }
+
+func (e *RewrittenError) Error() string { return "the note says something else now" }
+func (e *RewrittenError) Unwrap() error { return house.ErrChanged }
 
 type RemoveHouseNote struct{ Topic string }
 
@@ -286,6 +320,9 @@ const tasteNames = `SELECT id, subject FROM cooking_tastes WHERE coalesce(user_i
 
 func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	id, name, like, err := named(ctx, a, c.Subject, tasteNames, c.User)
+	if err == nil {
+		err = c.Only.check(id, name, like)
+	}
 	if err != nil {
 		return Changed{}, err
 	}
@@ -347,6 +384,9 @@ const stockNames = `SELECT id, name FROM cooking_stock ORDER BY id`
 
 func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	id, name, like, err := named(ctx, a, c.Name, stockNames)
+	if err == nil {
+		err = c.Only.check(id, name, like)
+	}
 	if err != nil {
 		return Changed{}, err
 	}
@@ -396,6 +436,9 @@ const equipmentNames = `SELECT id, name FROM cooking_equipment ORDER BY id`
 
 func (c SetEquipment) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	id, name, like, err := named(ctx, a, c.Name, equipmentNames)
+	if err == nil {
+		err = c.Only.check(id, name, like)
+	}
 	if err != nil {
 		return Changed{}, err
 	}
@@ -430,6 +473,9 @@ const noteTopics = `SELECT id, topic FROM cooking_house_notes ORDER BY id`
 
 func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) {
 	id, name, like, err := named(ctx, a, c.Topic, noteTopics)
+	if err == nil {
+		err = c.Only.check(id, name, like)
+	}
 	if err != nil {
 		return Changed{}, err
 	}
@@ -444,6 +490,9 @@ func (c SetHouseNote) apply(ctx context.Context, a *house.Act) (Changed, error) 
 	}
 	now := HouseNote{Topic: to(was.Topic, c.Rename), Text: was.Text}
 	if t := text(c.Text); t != "" {
+		if id != 0 && c.Was != nil && was.Text != text(*c.Was) && was.Text != t {
+			return Changed{}, &RewrittenError{was.Text}
+		}
 		now.Text = t
 	}
 	if now.Text == "" {
