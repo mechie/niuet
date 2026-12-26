@@ -1,0 +1,17 @@
+{{define "content"}}
+{{$url := .Data.URL}}
+<ol class="plain">
+  {{range .Data.Rows}}
+  <li class="card padded version" data-hook="version">
+    <div class="heading"><h2>{{t "notes.version" .Number}}</h2>{{if eq .Number .Current}}<span class="tag">{{t "notes.newest"}}</span>{{end}}</div>
+    <p class="says">{{.Title}}</p>
+    {{with excerpt .Text}}<p class="prose">{{.}}</p>{{end}}
+    <p class="meta">{{with .By}}{{.}} · {{end}}{{.On}}</p>
+    {{if ne .Number .Current}}<div class="buttons">
+      <a class="button" href="{{.URL}}">{{t "notes.view"}}</a>
+      <form method="post" action="{{$url}}/restore"><input type="hidden" name="version" value="{{.Number}}"><button>{{t "notes.use"}}</button></form>
+    </div>{{end}}
+  </li>
+  {{end}}
+</ol>
+{{end}}

@@ -1,0 +1,22 @@
+{{define "header"}}{{if .Back}}<header class="top"><a class="back" href="{{.Back.URL}}">{{icon "back"}}<span class="clip">{{.Back.Label}}</span></a></header>{{end}}{{end}}
+{{define "heading"}}<div class="heading name"><h1>{{.Title}}</h1>{{if not .Data.Archived}}<a class="icon-button add" href="/notes/new" aria-label="{{t "notes.new"}}">{{icon "plus"}}</a>{{end}}</div>{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Any}}<form method="get" action="{{$d.URL}}" role="search" class="search" data-swap="found" data-live>
+  {{icon "search"}}
+  <input type="search" name="q" value="{{$d.Text}}" placeholder="{{t "notes.search_short"}}" aria-label="{{t "notes.search"}}" autocomplete="off" enterkeyhint="search">
+</form>{{end}}
+<div id="found">
+{{if $d.Notes}}
+<ul class="papers">{{range $d.Notes}}
+    <li><a class="paper{{with .Colour}} {{.}}{{end}}" href="{{noteURL .ID}}">
+      <span class="name">{{.Title}}{{if .Pinned}}<span role="img" aria-label="{{t "notes.pinned"}}">{{icon "pin"}}</span>{{end}}</span>
+      {{with excerpt .Text}}<span class="start">{{.}}</span>{{end}}
+    </a></li>{{end}}
+</ul>
+{{else if $d.Any}}{{template "empty" dict "Art" "not-found" "Text" (t "notes.none_found") "Head" false "URL" $d.URL "Action" (t "notes.show_all")}}
+{{else if $d.Archived}}{{template "empty" dict "Art" "nest" "Text" (t "notes.no_archive") "Head" false "URL" "" "Action" ""}}
+{{else}}{{template "empty" dict "Art" "nest" "Text" (t "notes.none") "Head" false "URL" "/notes/new" "Action" (t "notes.new")}}{{end}}
+</div>
+{{if not $d.Archived}}<p class="more"><a class="button" href="/notes/archived">{{icon "archive"}}{{t "notes.archived"}}</a></p>{{end}}
+{{end}}

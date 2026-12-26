@@ -1,0 +1,17 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Gone}}<p class="error" role="alert">{{t "notes.gone"}}</p>{{end}}
+{{if $d.Newer}}<p class="error" role="alert">{{t "notes.newer"}}</p>{{end}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  {{if $d.Base}}<input type="hidden" name="base" value="{{$d.Base}}"><input type="hidden" name="was" value="{{$d.Was}}">{{end}}
+  <label class="field">{{t "notes.name"}}<input type="text" name="title" value="{{$d.Content.Title}}" autocomplete="off"></label>
+  <label class="field">{{t "notes.text"}}<textarea class="long" name="text" aria-describedby="text-hint">{{$d.Content.Text}}</textarea></label>
+  <p class="meta" id="text-hint">{{t "notes.text_hint"}}</p>
+  <fieldset class="field">
+    <legend>{{t "notes.colour"}}</legend>
+    <div class="chips wrap">{{range $d.Colours}}<label class="chip"><input type="radio" name="colour" value="{{.}}"{{if eq . $d.Colour}} checked{{end}}>{{t (printf "notes.colour.%s" .)}}</label>
+      {{end}}</div>
+  </fieldset>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{end}}

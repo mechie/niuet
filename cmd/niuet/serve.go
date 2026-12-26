@@ -21,11 +21,14 @@ import (
 	"github.com/mechie/niuet/internal/health"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
+	"github.com/mechie/niuet/internal/notes"
 	"github.com/mechie/niuet/internal/web"
 )
 
 // sections are the parts of the app, in the order of their tabs.
-func sections() []web.Section { return []web.Section{cooking.Section(), lists.Section()} }
+func sections() []web.Section {
+	return []web.Section{cooking.Section(), lists.Section(), notes.Section()}
+}
 
 func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
