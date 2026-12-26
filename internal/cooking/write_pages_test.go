@@ -156,6 +156,18 @@ func TestEditRecipeTogether(t *testing.T) {
 	if got := fmt.Sprint(r.Title, r.Source, r.Tags, r.Status, r.Version.Tips); got != "Bean stewSam[{other Lunch}]to_retryCold." || !reflect.DeepEqual(r.Dish, dish) {
 		t.Errorf("together they saved %s, %+v", got, r.Dish)
 	}
+	// A save sent again once someone has changed what it did isn't the same
+	// one; it is with a tag as others write it.
+	f := form(map[string]string{"title": "Pie", "tags": "lunch, Dinner", "tips": "Warm.", "base": "2"})
+	b.Post(at, f).To("/cooking/r/1-pie")
+	b.Post(at, f).To("/cooking/r/1-pie")
+	if _, err := b.s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Title = "Cake" }); err != nil {
+		t.Fatal(err)
+	}
+	b.Post(at, f).OK(409)
+	if r = b.recipe(t, id); r.Title != "Cake" || r.Current != 3 {
+		t.Errorf("sent again, it's %s, version %d", r.Title, r.Current)
+	}
 	// Without where it started from, or refused, it's still a form.
 	b.Post(at, url.Values{"title": {"Pie"}, "base": {"2"}, "status": {"queued"}, "makes": {"x"}}).OK(422).
 		Has(`name="was" value="` + html.EscapeString(wasOf(write(printer(t, "en"), r))) + `"`)
@@ -168,15 +180,25 @@ func TestRecipeMenu(t *testing.T) {
 	const at = "/cooking/r/1-stew"
 	b.Get(at).OK(200).Has(`name="status" value="archived"`)
 	b.Post(at+"/status", url.Values{"status": {"archived"}}).To("/cooking/r/1")
-	b.Get(at).OK(200).Has("Archived Stew", `name="status" value="queued"`).Lacks(`value="archived"`)
+	b.Get(at).OK(200).Has("Archived Stew", `name="status" value=""`).Lacks(`value="archived"`)
+	// Out of the archive, it's what the last cook that was rated makes of it.
+	out := func(want Status) {
+		t.Helper()
+		b.Post(at+"/status", url.Values{"status": {""}}).To("/cooking/r/1")
+		b.Get(at).OK(200).Has("Took Stew out of the archive")
+		b.Post(at+"/status", url.Values{"status": {""}}).To("/cooking/r/1") // tapped twice
+		if r := b.recipe(t, 1); r.Status != want {
+			t.Errorf("out of the archive it's %s, want %s", r.Status, want)
+		}
+		b.Post(at+"/status", url.Values{"status": {"archived"}}).To("/cooking/r/1")
+	}
+	out(Queued)
 	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 3}}})
-	b.Get(at).OK(200).Has(`name="status" value="to_retry"`)
+	out(ToRetry)
 	b.cook(t, 1, CookLog{Ratings: []Rating{{User: alex.User, Score: 8}}})
-	b.Get(at).OK(200).Has(`name="status" value="keeper"`)
+	out(Keeper)
 	b.cook(t, 1, CookLog{}) // unrated, it says nothing of the recipe
-	b.Get(at).OK(200).Has(`name="status" value="keeper"`)
-	b.Post(at+"/status", url.Values{"status": {"keeper"}}).To("/cooking/r/1")
-	b.Get(at).OK(200).Has("Took Stew out of the archive")
+	out(Keeper)
 	b.Post(at+"/status", url.Values{"status": {"lost"}}).OK(422)
 	b.Post("/cooking/r/9/status", url.Values{"status": {"keeper"}}).OK(404)
 

@@ -7,7 +7,7 @@
       <div class="card">
         <a href="{{$at}}/edit">{{icon "edit"}}{{t "cooking.edit"}}</a>
         <a href="{{$at}}/dish">{{icon "recipes"}}{{t "cooking.change_dish"}}</a>
-        <form method="post" action="{{$at}}/status">{{if eq .Data.Status "archived"}}<button name="status" value="{{.Data.Unarchived}}">{{icon "archive"}}{{t "cooking.unarchive"}}</button>
+        <form method="post" action="{{$at}}/status">{{if eq .Data.Status "archived"}}<button name="status" value="">{{icon "archive"}}{{t "cooking.unarchive"}}</button>
           {{- else}}<button name="status" value="archived">{{icon "archive"}}{{t "cooking.archive"}}</button>{{end}}</form>
         <form method="post" action="{{$at}}/delete"><button class="remove">{{icon "trash"}}{{t "cooking.delete"}}</button></form>
       </div>
