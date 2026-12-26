@@ -811,9 +811,10 @@ func TestMarkdown(t *testing.T) {
 	t.Parallel()
 	f := File{Name: "x.jpg"}
 	for caption, want := range map[string]string{
-		"":            "![Photo](../photos/x.jpg)",
-		`[a] tin\`:    `![\[a\] tin\\](../photos/x.jpg)`,
-		`the \ [lid]`: `![the \\ \[lid\]](../photos/x.jpg)`,
+		"":                    "![Photo](../photos/x.jpg)",
+		`[a] tin\`:            `![\[a\] tin\\](../photos/x.jpg)`,
+		`http://a.example/_\`: `![http://a.example/_\\](../photos/x.jpg)`,
+		`the \ [lid]`:         `![the \\ \[lid\]](../photos/x.jpg)`,
 	} {
 		if got := f.Markdown("..", caption); got != want {
 			t.Errorf("%s: %s", caption, got)

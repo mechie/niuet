@@ -1,7 +1,9 @@
 package web
 
 import (
-	"fmt"
+	"crypto/sha256"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"sync"
@@ -39,7 +41,11 @@ func (f *SentForms) Of(r *http.Request) *SentForm {
 	if r.MultipartForm != nil {
 		for name, files := range r.MultipartForm.File {
 			for _, file := range files {
-				says.Add(name, fmt.Sprint(file.Filename, file.Size))
+				is, err := sum(file)
+				if err != nil {
+					return &SentForm{} // what saves it will say what's wrong
+				}
+				says.Add(name, is)
 			}
 		}
 	}
@@ -60,4 +66,17 @@ func (f *SentForms) Of(r *http.Request) *SentForm {
 	f.saved[key] = s
 	f.order = append(f.order, key)
 	return s
+}
+
+// sum tells a file from any other: the app's scripts call every photo the
+// same, and two can be of one size.
+func sum(file *multipart.FileHeader) (string, error) {
+	f, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return string(h.Sum(nil)), err
 }

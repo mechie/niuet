@@ -70,7 +70,7 @@ func markdown(s string, links bool) string {
 
 var (
 	starts       = regexp.MustCompile(`^[ \t]*(?:(?:[-+]|[0-9]{1,9}[.)])[ \t]+)*`)
-	address      = regexp.MustCompile(`^https?://[^\s<]+`)
+	address      = regexp.MustCompile(`^https?://[^\s<\\\[\]]+`)
 	startsEntity = regexp.MustCompile(`^` + entity.String())
 	entity       = regexp.MustCompile(`&((?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)`)
 )

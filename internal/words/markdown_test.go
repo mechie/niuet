@@ -27,7 +27,7 @@ func TestMarkdown(t *testing.T) {
 		"Budget #":                          `Budget \#`,
 		"Budget ## ":                        `Budget \## `,
 		"C# # is #1, C#":                    "C# # is #1, C#",
-		"See https://a.example/_x_*[1], *h": `See https://a.example/_x_*[1], \*h`,
+		"See https://a.example/_x_*[1], *h": `See https://a.example/_x_*\[1\], \*h`,
 		"http://a.example/?b=&lt;c&#38;":    "http://a.example/?b=&amp;lt;c&amp;#38;",
 		"http://a.example<b> xhttp://_":     `http://a.example\<b> xhttp://\_`,
 		"hot é_à":                           "hot é_à",
