@@ -1,0 +1,39 @@
+{{define "heading"}}{{""}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack rate">
+  {{with $d.Was}}<input type="hidden" name="was" value="{{.}}">{{end}}
+  <input type="hidden" name="key" value="{{$d.Key}}">
+  {{if $d.Newer}}<div class="error" role="alert">{{t "cooking.cook_newer"}}
+    {{- range $d.Theirs}}<p>{{.}}</p>{{end}}</div>{{end}}
+  {{template "faces"}}
+  <div class="asks"><h1>{{.Title}}</h1><p class="meta">{{$d.Recipe}}</p></div>
+  <fieldset class="halves">
+    <legend class="unseen">{{t "cooking.rating"}}</legend>
+    {{range $d.Scores}}<label><input type="radio" name="rating" value="{{.}}"{{if eq . $d.Mine}} checked{{end}} data-cat="{{catFace .}}" data-dog="{{dogFace .}}" aria-label="{{starLabel .}}">{{half .}}</label>
+    {{end}}
+    <label class="none"><input type="radio" name="rating" value="0" aria-label="{{t "cooking.no_rating"}}"><span>{{t "cooking.clear_rating"}}</span></label>
+  </fieldset>
+  {{range $d.Others}}<p class="score other-score">{{stars .Score}}{{with .Who}}<span>{{.}}</span>{{end}}</p>
+  {{end}}
+  <label class="field">{{t "cooking.note"}}<textarea name="notes" rows="3">{{$d.Log.Notes}}</textarea></label>
+  <label class="field">{{t "cooking.did_change"}}<textarea name="changes" rows="2">{{$d.Log.Changes}}</textarea></label>
+  <div class="fields">
+    <label class="field">{{t "cooking.on"}}
+      {{- if $d.Fuzzy}}<input type="text" name="on" value="{{$d.Log.On}}" inputmode="numeric" autocomplete="off"><span class="meta">{{t "cooking.on_hint"}}</span>
+      {{- else}}<input type="date" name="on" value="{{$d.Log.On}}">{{end}}</label>
+    {{if gt (len $d.Versions) 1}}<label class="field">{{t "cooking.which"}}<select name="version">
+      {{range $d.Versions}}<option value="{{.}}"{{if eq . $d.Log.Version}} selected{{end}}>{{t "cooking.version" .}}</option>
+      {{end}}</select></label>{{else}}<input type="hidden" name="version" value="{{$d.Log.Version}}">{{end}}
+  </div>
+  {{if gt (len $d.People) 1}}<fieldset class="field">
+    <legend>{{t "cooking.who"}}</legend>
+    <div class="chips wrap">
+      {{range $d.People}}<label class="chip"><input type="checkbox" name="by" value="{{.ID}}"{{if $d.Cooked .ID}} checked{{end}}>{{.Name}}</label>
+      {{end}}
+    </div>
+  </fieldset>{{else}}{{range $d.People}}{{if $d.Cooked .ID}}<input type="hidden" name="by" value="{{.ID}}">{{end}}{{end}}{{end}}
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{if $d.Cook}}<form method="post" action="{{$d.URL}}/delete" class="away"><button class="remove">{{t "cooking.remove_cook"}}</button></form>{{end}}
+{{end}}

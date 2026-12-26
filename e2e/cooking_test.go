@@ -122,3 +122,38 @@ func TestRestoreVersion(t *testing.T) {
 	s.tapToLoad(`[data-hook=toast] button`)
 	s.wantText(`a[href$="/versions"] strong`, "Version 2")
 }
+
+// The faces follow the stars, and what's sent is on the recipe.
+func TestRateCook(t *testing.T) {
+	for name, opts := range map[string][]option{"": {seeded}, "without JavaScript": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/cooking/r/5")
+			s.tapToLoad(`main > a.primary`)
+			shown := func(face string) bool {
+				return step(s, "faces", chromedp.Evaluate[string](`getComputedStyle(document.querySelector(".faces `+face+`")).display`)) != "none"
+			}
+			if !shown(".cat-fine") || !shown(".dog-fine") || shown(".cat-happy") {
+				t.Error("unrated, the two aren't just fine")
+			}
+			s.tap(`.halves label:nth-of-type(2)`)
+			if !shown(".cat-yuck") || !shown(".dog-sad") || shown(".cat-fine") || shown(".dog-fine") {
+				t.Error("one star doesn't show in their faces")
+			}
+			s.tap(`.halves label:nth-of-type(9)`)
+			if !shown(".cat-happy") || !shown(".dog-happy") || shown(".cat-yuck") {
+				t.Error("four and a half stars don't show in their faces")
+			}
+			// Taking the stars off with the keyboard keeps it there.
+			step(s, "to no rating", chromedp.SendKeys(chromedp.CSS(`.halves input[value="1"]`), kb.ArrowLeft))
+			s.eventually("no rating has the focus", s.shows(`.halves input[value="0"]:checked:focus`))
+			s.tap(`.halves label:nth-of-type(9)`)
+			step(s, "write a note", chromedp.SendKeys(chromedp.CSS(`textarea[name=notes]`), "Lovely."))
+			s.tapToLoad(`button.primary`)
+			s.wantText(`.cook .prose`, "Lovely.")
+			if n := s.count(`.cook [aria-label="4.5 stars"]`); n != 1 {
+				t.Errorf("%d ratings of 4.5 stars, want 1", n)
+			}
+		})
+	}
+}

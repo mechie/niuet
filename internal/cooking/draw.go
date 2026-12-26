@@ -117,6 +117,16 @@ const (
 	starHalf = "M12 2.6V17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"
 )
 
+// drawHalf is the half of a star that takes a score to s.
+func drawHalf(s Score) template.HTML {
+	// The left one goes a little under the right, or a line shows between.
+	left, d := 0, "M12 2.6l.4.8v13.9l-.4.2-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"
+	if s%2 == 0 {
+		left, d = 12, "M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5z"
+	}
+	return template.HTML(fmt.Sprintf(`<svg viewBox="%d 0 12 24" aria-hidden="true" focusable="false"><path d="%s"/></svg>`, left, d)) // #nosec G203 -- constants
+}
+
 // drawStars is a score as five stars, called label.
 func drawStars(s Score, label string) template.HTML {
 	var b strings.Builder
