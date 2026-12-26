@@ -227,6 +227,31 @@ test("sending one with no room left doesn't forget it", async () => {
   equal([await p.w.send(), p.w.all().length, p.w.lasting()], [false, 1, true], "with room");
 });
 
+test("with no room left, another page still knows what was tried", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/a", { on: "yes" }, "/list");
+  const size = () => Object.keys(Array(p.storage.length).fill()).reduce((n, i) => n + p.storage.getItem(p.storage.key(i)).length, 0);
+  const { setItem } = p.storage, full = size();
+  p.storage.setItem = (k, v) => {
+    if (size() - (p.storage.getItem(k) || "").length + v.length > full) throw new Error("full");
+    setItem(k, v);
+  };
+  equal(await p.w.send(), false, "sent");
+  const other = phone({ storage: p.storage, clock: p.clock + 2000 });
+  other.w.put("/a", { on: "no" }, "/list");
+  other.clock += 10000;
+  await other.w.send();
+  equal(other.asked, ["/a on=no ago=2"], "from when the first could last arrive");
+  equal([other.w.last("/a"), other.w.all().length], [{ on: "no" }, 0], "after");
+});
+
+test("what's to be sent counts before what was", async () => {
+  const p = phone();
+  p.w.put("/a", { on: "no" });
+  p.storage.setItem("waiting:999999999999999:x", JSON.stringify({ url: "/a", body: { on: "yes" }, done: true }));
+  equal(p.w.last("/a"), { on: "no" }, "what /a should be");
+});
+
 test("what's sent as something newer goes in its place isn't brought back", async () => {
   const first = later();
   const p = phone({ answer: () => first });
