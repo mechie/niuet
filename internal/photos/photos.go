@@ -214,8 +214,12 @@ func (s *Files) expire(name string, before time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	file := filepath.Join(s.Dir, name)
-	if fi, err := os.Stat(file); err != nil || fi.ModTime().After(before) {
+	fi, err := os.Stat(file)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && fi.ModTime().After(before) {
 		return false, nil // gone already, or something may be about to have it
+	}
+	if err != nil {
+		return false, err
 	}
 	return true, os.Remove(file) // #nosec G703 -- a name from the folder
 }
