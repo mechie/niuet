@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"math/rand/v2"
@@ -447,6 +448,57 @@ func TestScaleStep(t *testing.T) {
 	}
 }
 
+// Once it's opened step by step, a recipe is cooked to the end without
+// signal, also when the phone closed the app meanwhile.
+func TestCookingWithoutSignal(t *testing.T) {
+	s := start(t, seeded)
+	const at = "/cooking/r/2-smoky-black-bean-chili"
+	s.open(at + "/steps?for=6&version=2")
+	s.tap(`[data-hook=all-ingredients] summary`)
+	s.tap(`#all [data-key=more]`)
+	s.eventually("the way out to follow", s.shows(`#stop[href$="?for=7"]`))
+	s.eventually("the steps to be read", func(ctx context.Context) bool {
+		all, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`caches.open("niuet-ahead").then((c) =>
+			Promise.all(document.querySelector("[data-ahead]").dataset.ahead.split(" ").map((a) => c.match(a)))).then((all) => all.every(Boolean))`, chromedp.EvalAwaitPromise))
+		return err == nil && all
+	})
+	s.offline(func() {
+		s.tap(`[data-key=next]`)
+		s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
+		s.tap(`[data-hook=all-ingredients] summary`)
+		s.tap(`#all [data-key=more]`)
+		s.eventually("it says there's no signal for more servings", s.shows(`[data-hook=toast][role=alert]`))
+		if s.count(`.at .past:nth-of-type(2)`) != 1 || s.count(`:root.loading`) != 0 {
+			t.Error("it isn't where it was")
+		}
+		s.open("/")
+		s.eventually("the step it was at", s.shows(`.at .past:nth-of-type(2)`))
+		s.tapToLoad(`.steps-top a[href="` + at + `?for=7"]`)
+		s.wantText("h1", "Smoky black bean chili")
+		if s.count(`:root[data-is-copy] .is-copy`) != 1 {
+			t.Error("the recipe doesn't say it's a copy")
+		}
+		s.tapToLoad(`#start .primary`)
+		for s.count(`[data-key=next][data-swap]`) == 1 {
+			n := s.count(`.at .past`)
+			s.tap(`[data-key=next]`)
+			s.eventually("the next step", s.shows(fmt.Sprintf(`.at .past:nth-of-type(%d)`, n+1)))
+		}
+		s.tapToLoad(`[data-key=next]`)
+		if s.count(`.rate`) != 1 {
+			t.Errorf("it ends at %s", s.path())
+		}
+	})
+	s.open("/cooking/r/2/edit")
+	s.tapToLoad(`main form button.primary`)
+	s.offline(func() {
+		s.open(at + "?for=7")
+		if s.count(`[data-art=asleep]`) != 1 {
+			t.Error("the copy from before a change is still shown")
+		}
+	})
+}
+
 func TestCookingMode(t *testing.T) {
 	s := start(t, seeded)
 	s.open("/cooking/r/2")
@@ -475,7 +527,7 @@ func TestCookingMode(t *testing.T) {
 	if s.count(`.timer`) != 1 {
 		t.Error("the next step has no timer")
 	}
-	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili"]`)
+	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili?for=7"]`)
 	s.eventually("it to ring", s.shows(`.timer.done`))
 	s.wantText(`body > [role=alert].unseen`, "Time's up: Step 2 of 4")
 	s.tap(`.timer`)

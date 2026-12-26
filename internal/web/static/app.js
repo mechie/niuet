@@ -33,6 +33,9 @@
 //                  sent when there's signal. If it can't be added,
 //                  data-lost says so
 //   data-near      links to pages worth having without signal (pwa.go)
+//   data-ahead="/url /url"  pages that will be wanted next, to be read now
+//                  and kept a while: a swap to one of them doesn't wait,
+//                  and they open without signal
 //   data-key       names an element across a swap, to keep the focus on it,
 //                  and a tapped link that the swap under way is to redraw
 //   data-top       link whose swap is another page's worth: shown from its
@@ -90,11 +93,13 @@
     // The server would have gone there. Without it, only a page that's kept
     // (sw.js) is worth going to: any other is this one again.
     if (location.pathname === "/" && window.caches) {
-      caches.open("niuet-pages").then(function (kept) {
+      Promise.all([caches.open("niuet-pages"), caches.open("niuet-ahead")]).then(function (kept) {
         return [cookie("at"), cookie("tab")].reduce(function (before, to) {
           return before.then(function (found) {
             if (found || !/^\/[^/\\]/.test(to)) return found;
-            return kept.match(to, { ignoreSearch: true }).then(function (page) { return page && to; });
+            return Promise.all([kept[0].match(to, { ignoreSearch: true }), kept[1].match(to)]).then(function (pages) {
+              return (pages[0] || (pages[1] && Number(pages[1].headers.get("Niuet-Until")) > Date.now())) && to;
+            });
           });
         }, Promise.resolve());
       }).then(function (to) {
@@ -250,6 +255,19 @@
     return page.body.dataset.at;
   };
 
+  // ahead has the service worker read the pages that will be wanted next,
+  // those it has too if again. It says whether url is one of them.
+  var ahead = function (url, again) {
+    var e = document.querySelector("[data-ahead]");
+    if (!e || !navigator.serviceWorker) return false;
+    var all = e.dataset.ahead.split(" ");
+    if (!url) {
+      navigator.serviceWorker.ready.then(function (r) { r.active.postMessage({ ahead: all, again: again }); });
+    }
+    return all.some(function (a) { return new URL(a, location).href === new URL(url || "", location).href; });
+  };
+  ahead("", true);
+
   // swap asks for a page and puts only its elements with these ids in
   // this one. Of two asked for at once, the last one counts.
   // Links tapped meanwhile that it's to change (by data-key) wait for their
@@ -257,9 +275,10 @@
   var asking, tapped, parts = "", taps = [];
   var swap = function (url, ids, preview, top) {
     if (asking) asking.abort();
-    var mine = (asking = new AbortController());
+    var mine = (asking = new AbortController()), answered = false;
     root.classList.add("loading");
-    fetch(url, { credentials: "same-origin", signal: mine.signal }).then(function (r) {
+    fetch(url, { credentials: "same-origin", headers: ahead(url) ? { "Niuet-Ahead": "1" } : {}, signal: mine.signal }).then(function (r) {
+      answered = true;
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {
@@ -269,6 +288,7 @@
         else delete document.body.dataset.at;
         history.replaceState(history.state, "", url);
         here();
+        ahead("");
       }
       root.classList.remove("loading");
       if (top) scrollTo(0, 0);
@@ -279,6 +299,15 @@
       if (next) follow(next);
     }).catch(function (err) {
       if (err.name === "AbortError") return;
+      // Without signal, a page there's a copy of, or that's being cooked
+      // from, is worth more than one that says so.
+      if (!answered && (root.dataset.isCopy !== undefined || document.querySelector("[data-ahead]"))) {
+        root.classList.remove("loading");
+        if (asking === mine) asking = null;
+        taps = [];
+        say(document.body.dataset.offline);
+        return;
+      }
       location.assign(url); // the browser says what's wrong
     });
   };
@@ -793,8 +822,11 @@
       // app starts again), wouldn't leave anything of what was written.
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
       if (to) {
-        go(new URL(to, location.href));
-        return;
+        // What was changed shows where it goes too: a note of a recipe's
+        // has an address of its own.
+        to = new URL(to, location.href);
+        var on = go.bind(null, to);
+        return outdate([new URL(form.getAttribute("action") || "", location.href).pathname, to.pathname]).then(on, on);
       }
       return r.text().then(function (page) {
         document.open();
@@ -814,6 +846,27 @@
   // files lets photos be picked in a form, or not.
   function files(form, on) {
     each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
+  }
+
+  // outdate lets go of the pages read ahead that changes at these paths may
+  // show in: the ones they were made to and those they're under, or any if
+  // it's an undo. An address may have a
+  // name after its number, or not ("/2-stew/edit", "/2/edit"). The worker
+  // goes by the same (under in sw.js) for those it's reading.
+  function outdate(paths) {
+    var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1") + "/"; };
+    if (!window.caches) return Promise.resolve();
+    var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (worker) worker.postMessage({ changed: paths });
+    return caches.open("niuet-ahead").then(function (c) {
+      return c.keys().then(function (all) {
+        return Promise.all(all.map(function (page) {
+          return paths.some(function (path) {
+            return path.indexOf("/history/") === 0 || bare(path).indexOf(bare(new URL(page.url).pathname)) === 0;
+          }) && c.delete(page);
+        }));
+      });
+    });
   }
 
   // ready lets a form be sent again.

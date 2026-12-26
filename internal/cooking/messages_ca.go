@@ -234,6 +234,7 @@ var ca = map[string]string{
 	"cooking.item.category":       "Prestatge",
 	"cooking.item.text":           "Com ho fem aquí",
 	"cooking.start":               "Comença a cuinar",
+	"cooking.is_copy":             "És una còpia, de quan has començat a cuinar.",
 	"cooking.stop":                "Deixa de cuinar",
 	"cooking.step_of":             "Pas %d de %d",
 	"cooking.previous":            "Pas anterior",

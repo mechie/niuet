@@ -234,3 +234,194 @@ swTest("of two kept at once, the later stays", async () => {
   }
   equal([await kept("/lists/1"), await kept("/lists")], ["new", "new"], "kept");
 });
+
+// tell sends the worker a page's message, and is done when it's acted on.
+const tell = async (data, origin = location.origin) => {
+  const e = new Event("message"), work = [];
+  Object.assign(e, { data, origin });
+  e.waitUntil = (p) => { work.push(p); };
+  window.dispatchEvent(e);
+  await Promise.all(work);
+};
+const near = async () => (await (await caches.open("niuet-ahead")).keys()).map((r) => r.url.slice(location.origin.length)).sort();
+
+swTest("what's read ahead opens without signal, and a swap to it doesn't wait", async () => {
+  answers["/r/2"] = page("the recipe");
+  answers["/r/2/steps"] = page("a step");
+  await tell({ ahead: ["/r/2", "/r/2/steps?step=1", "/r/2/steps?step=2"], again: true });
+  answers = {};
+  equal(await open("/r/2"), "the recipe", "opened");
+  equal(await open("/r/2/steps?step=2"), "a step", "a step opened");
+  equal(await open("/r/2/steps?step=3"), "no signal", "one that wasn't read");
+  answers["/r/2/steps"] = page("a newer step");
+  equal(await ask("/r/2/steps?step=1", { headers: { "Niuet-Ahead": "1" } }).text, "a step", "a swap");
+  equal(await ask("/r/2/steps?step=3", { headers: { "Niuet-Ahead": "1" } }).text, "a newer step", "a swap to another");
+  equal(await open("/r/2/steps?step=1"), "a newer step", "opened with signal");
+  answers["/r/2/steps"] = page("failed", { status: 502 });
+  equal(await open("/r/2/steps?step=1"), "a step", "when the server fails");
+  answers["/r/2/steps"] = () => later();
+  equal(await open("/r/2/steps?step=1"), "a step", "when it's slow");
+});
+
+swTest("what's read ahead is read again only when asked to", async () => {
+  let n = 0;
+  answers["/r/2"] = () => new Response("read " + ++n);
+  await tell({ ahead: ["/r/2"], again: true });
+  await tell({ ahead: ["/r/2"] });
+  equal(n, 1, "times read");
+  await tell({ ahead: ["/r/2"], again: true });
+  answers = {};
+  equal(await open("/r/2"), "read 2", "the copy");
+  await tell({ ahead: ["/r/2"], again: true });
+  equal(await open("/r/2"), "read 2", "without signal, the one there was");
+  await tell({ other: true });
+});
+
+swTest("what's read ahead goes when it's not wanted", async () => {
+  answers["/r/2"] = answers["/r/2/steps"] = answers["/r/3"] = page("ok");
+  answers["/r/4"] = page("gone", { status: 404 });
+  await tell({ ahead: ["/r/2", "/r/2/steps?for=4"] });
+  await tell({ ahead: ["/r/2", "/r/2/steps?for=6"] });
+  equal(await near(), ["/r/2", "/r/2/steps?for=6"], "for others");
+  await tell({ ahead: ["/r/3", "/r/4"] });
+  equal(await near(), ["/r/2", "/r/2/steps?for=6", "/r/3"], "two cooked at once");
+  const now = Date.now;
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    await tell({ ahead: ["/r/3"] });
+  } finally {
+    Date.now = now;
+  }
+  equal(await near(), ["/r/3"], "half a day later");
+});
+
+swTest("one that's cut short doesn't stop the others", async () => {
+  const slow = later();
+  answers["/r/2"] = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("cut")) }));
+  answers["/r/2/steps"] = () => slow;
+  answers["/r/3"] = page("ok");
+  const all = tell({ ahead: ["/r/2", "/r/2/steps", "/r/3"] });
+  await settle();
+  slow.done(page("a step")());
+  await all;
+  equal(await near(), ["/r/2/steps", "/r/3"], "kept");
+});
+
+swTest("saving the settings, or an undo, lets go of what was read ahead", async () => {
+  answers["/r/2"] = answers["/settings"] = page("ok");
+  await tell({ ahead: ["/r/2"] });
+  const slow = later();
+  answers["/r/3"] = () => slow;
+  const reading = tell({ ahead: ["/r/3"] });
+  await settle();
+  ask("/history/7/undo", { method: "POST" });
+  slow.done(page("before")());
+  await reading;
+  equal(await near(), ["/r/2"], "read before the undo");
+  answers["/offline"] = page("no signal");
+  await open("/settings");
+  equal(await near(), [], "after the settings");
+});
+
+swTest("of two read ahead at once, the last asked for stays", async () => {
+  const slow = later();
+  answers["/r/2"] = page("the recipe");
+  answers["/r/2/steps"] = () => slow.then((r) => r.clone());
+  const first = tell({ ahead: ["/r/2?for=7", "/r/2/steps?for=7&step=1"], again: true });
+  await settle();
+  const second = tell({ ahead: ["/r/2?for=8", "/r/2/steps?for=8&step=1"] });
+  await settle();
+  slow.done(page("a step")());
+  await Promise.all([first, second]);
+  equal(await near(), ["/r/2/steps?for=8&step=1", "/r/2?for=8"], "the first ends last");
+  await Promise.all([7, 8, 9].map((n) => tell({ ahead: ["/r/2?for=" + n, "/r/2/steps?for=" + n + "&step=1"] })));
+  equal(await near(), ["/r/2/steps?for=9&step=1", "/r/2?for=9"], "of three");
+});
+
+swTest("what's read ahead isn't from before a change to it", async () => {
+  const slow = later();
+  answers["/r/2-stew"] = answers["/r/2-stew/steps"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());
+  const all = tell({ ahead: ["/r/2-stew", "/r/2-stew/steps", "/r/21-pie"] });
+  await settle();
+  ask("/r/2/edit", { method: "POST" });
+  for (let i = 0; i < 60; i++) ask("/lists/1/items/" + i, { method: "POST" });
+  slow.done(page("before")());
+  await all;
+  equal(await near(), ["/r/2-stew/steps", "/r/21-pie"], "kept");
+  answers["/r/2-stew"] = page("after");
+  await tell({ ahead: ["/r/2-stew"] });
+  answers = {};
+  equal(await open("/r/2-stew"), "after", "read since");
+});
+
+swTest("nor from before a change that only its answer says is to it", async () => {
+  const slow = later();
+  answers["/r/2-stew"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());
+  const all = tell({ ahead: ["/r/2-stew", "/r/21-pie"] });
+  await settle();
+  ask("/notes/7", { method: "POST" });
+  await tell({ changed: ["/notes/7", "/r/2"] }, "https://elsewhere.example");
+  await tell({ changed: ["/notes/7", "/r/2"] });
+  slow.done(page("before")());
+  await all;
+  equal(await near(), ["/r/21-pie"], "kept");
+});
+
+swTest("only the app says what to read ahead, and of its own", async () => {
+  let n = 0;
+  answers["/r/2"] = () => new Response("read " + ++n);
+  await tell({ ahead: ["/r/2"] }, "https://elsewhere.example");
+  await tell({ ahead: ["https://elsewhere.example/r/2"] });
+  equal(n, 0, "times read");
+  equal(await near(), [], "kept");
+});
+
+swTest("letting go of an old one doesn't take the new one that's kept meanwhile", async () => {
+  answers["/r/2"] = page("old");
+  answers["/r/3"] = page("another");
+  await tell({ ahead: ["/r/2"] });
+  const now = Date.now, match = Cache.prototype.match, looked = later();
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    let second;
+    Cache.prototype.match = async function (req) {
+      const was = await match.call(this, req);
+      if (req.url && !second) { // the sweep's, which has a request
+        answers["/r/2"] = page("new");
+        second = tell({ ahead: ["/r/2"], again: true });
+        await Promise.race([second, new Promise((r) => setTimeout(r, 200))]);
+        looked.done();
+      }
+      return was;
+    };
+    await tell({ ahead: ["/r/3"] });
+    await looked;
+    await second;
+    answers = {};
+    equal(await open("/r/2"), "new", "the copy");
+  } finally {
+    Date.now = now;
+    Cache.prototype.match = match;
+  }
+});
+
+swTest("what's read ahead isn't shown once it's old", async () => {
+  answers["/r/2"] = page("<!doctype html><html lang=en>");
+  await tell({ ahead: ["/r/2"] });
+  answers = {};
+  equal(await open("/r/2"), "<!doctype html><html data-is-copy lang=en>", "the copy, which says so");
+  const now = Date.now;
+  Date.now = () => now() + 13 * 3600000;
+  try {
+    await tell({ ahead: ["/r/2"] });
+    equal(await near(), ["/r/2"], "one still wanted stays, to be read again");
+    equal(await open("/r/2"), "no signal", "half a day later");
+    answers["/r/2"] = page("new");
+    equal(await ask("/r/2", { headers: { "Niuet-Ahead": "1" } }).text, "new", "a swap");
+    await tell({ ahead: ["/r/2"] });
+    answers = {};
+    equal(await open("/r/2"), "new", "read again, unasked");
+  } finally {
+    Date.now = now;
+  }
+});

@@ -234,6 +234,7 @@ var en = map[string]string{
 	"cooking.item.category":       "Shelf",
 	"cooking.item.text":           "How it's done here",
 	"cooking.start":               "Start cooking",
+	"cooking.is_copy":             "This is a copy, from when you started cooking.",
 	"cooking.stop":                "Stop cooking",
 	"cooking.step_of":             "Step %d of %d",
 	"cooking.previous":            "Previous step",
