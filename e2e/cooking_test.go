@@ -290,6 +290,25 @@ func TestKitchen(t *testing.T) {
 	}
 }
 
+// More and fewer servings while cooking leave the focus on their buttons
+// and a temperature in the scale it was turned to.
+func TestScaleStep(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/4/steps?step=3")
+	s.tap(`.now button.other`)
+	turned := s.text(`.now button.other`)
+	if !strings.Contains(turned, "°C") {
+		t.Fatalf("the oven is at %s", turned)
+	}
+	s.tap(`[data-hook=all-ingredients] summary`)
+	s.tap(`#all a[data-key=more]`)
+	s.eventually("the amounts for 2", s.shows(`#all a[data-key=more][href*="for=3"]`))
+	s.eventually("the button keeps the focus", s.shows(`#all a[data-key=more]:focus`))
+	if got := s.text(`.now button.other`); got != turned {
+		t.Errorf("for 2, the oven is at %s, not %s", got, turned)
+	}
+}
+
 func TestCookingMode(t *testing.T) {
 	s := start(t, seeded)
 	s.open("/cooking/r/2")

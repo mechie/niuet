@@ -1,15 +1,18 @@
 package cooking
 
 import (
+	"strings"
 	"testing"
 )
 
 func TestStepsPage(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
+	uses := ingredients("300 g lentils", "1 cup wine", "Salt")
+	uses[2].Optional = true
 	id := add(t, b.s, Details{Title: "Stew"}, Content{
 		Yield:       Yield{Low: 4},
-		Ingredients: ingredients("300 g lentils", "1 cup wine", "Salt"),
+		Ingredients: uses,
 		Steps:       []string{"Boil the lentils 25-30 min at 90 °C.", "Add the wine for 90 s.\nStir.", "Salt it."},
 	})
 	at := Path(id, "Stew")
@@ -17,7 +20,7 @@ func TestStepsPage(t *testing.T) {
 	b.Get(at + "?for=8").OK(200).Has(`href="` + at + `/steps?for=8&amp;version=1"`)
 
 	page := b.Get(at + "/steps").OK(200)
-	page.Has(`data-theme="dark"`, "Step 1 of 3", `<span data-other="194 °F">90 °C</span>`, `data-timer="1500"`, "Set a timer: 25 min", "Serves 4", "Stop cooking",
+	page.Has(`data-theme="dark"`, "Step 1 of 3", `<span data-other="194 °F" data-key="step1-1">90 °C</span>`, `data-timer="1500"`, "Set a timer: 25 min", "Serves 4", "Stop cooking",
 		`href="`+at+`/steps?step=2&amp;version=1" data-swap="all step" data-top data-key="next"`, `href="`+at+`/steps?for=3&amp;step=1&amp;version=1"`, `href="`+at+`/steps?for=5&amp;step=1&amp;version=1"`)
 	page.Lacks("Previous step", `class="tabs"`, "[cooking.")
 	// In its own list and in the one with everything.
@@ -31,6 +34,9 @@ func TestStepsPage(t *testing.T) {
 		t.Errorf("step 2 for 8 has %s", got)
 	}
 	b.Get(at+"/steps?step=3").OK(200).Has(`href="`+at+`/cook?version=1" data-key="next">Done`, `<span class="past"></span><span class="past"></span><span class="past"></span></div>`).Lacks("Next step", "data-timer=")
+	if n := strings.Count(b.Get(at+"/steps?step=3").Body.String(), "(optional)"); n != 2 { // there too
+		t.Errorf("the salt is optional in %d places, want 2", n)
+	}
 	b.Get(at + "/steps?step=77").OK(200).Has("Step 3 of 3")
 	b.Get(at+"/steps?step=x").OK(200).Has("Step 1 of 3", `<span class="past"></span><span></span><span></span></div>`)
 

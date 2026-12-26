@@ -172,7 +172,7 @@
       return r.text();
     }).then(function (text) {
       var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
-      var focus = document.activeElement && document.activeElement.dataset.key;
+      var focused = document.activeElement, focus = focused && focused.dataset.key;
       ids.split(" ").forEach(function (id) {
         var was = document.getElementById(id), now = page.getElementById(id);
         if (!was || !now) return;
@@ -182,7 +182,7 @@
         var says = function (s) { return s && (s.dataset.say || s.textContent); };
         if (said && say && says(say) !== says(old)) said.textContent = says(say);
         timers(now);
-        if (focus && !now.contains(document.activeElement)) {
+        if (focus && was.contains(focused)) {
           // At the last of them there's only the way back, beside what's said.
           var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
             (say && say.parentNode.querySelector("a[data-key]"));

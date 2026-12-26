@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -36,6 +37,7 @@ const longest = 4 * 3600
 func Times(text string) []int {
 	text = bareRE.ReplaceAllStringFunc(text, func(s string) string {
 		m := bareRE.FindStringSubmatch(s)
+		m[1] = strings.Replace(m[1], ".", "", 1) // "1 h. 30"
 		if m[2] != "" {
 			return m[1] + " min" + m[3]
 		}
