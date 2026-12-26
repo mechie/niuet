@@ -61,6 +61,7 @@ type tourSetup struct {
 	mobile        bool
 	dark          bool
 	locale        string
+	long          bool // on the house whose every text is long
 }
 
 // tour is one setup's run: where its screenshots and findings go.
@@ -96,6 +97,10 @@ func TestTourSmallPhone(t *testing.T) {
 	tourIn(t, tourSetup{name: "small-phone-ca", width: 320, height: 640, mobile: true, locale: "ca"})
 }
 
+func TestTourSmallPhoneLong(t *testing.T) {
+	tourIn(t, tourSetup{name: "small-phone-long-en", width: 320, height: 640, mobile: true, locale: "en", long: true})
+}
+
 func TestTourDesktop(t *testing.T) {
 	tourIn(t, tourSetup{name: "desktop-en", width: 1280, height: 800, locale: "en"})
 }
@@ -105,7 +110,11 @@ var tourFindings report
 
 func tourIn(t *testing.T, setup tourSetup) {
 	shots := os.Getenv("NIUET_QA_SHOTS")
-	s := start(t, seeded)
+	house := seeded
+	if setup.long {
+		house = seededLong
+	}
+	s := start(t, house)
 	if shots != "" {
 		t.Cleanup(func() {
 			if err := tourFindings.save(filepath.Join(shots, "report.txt")); err != nil {
@@ -416,12 +425,17 @@ var tourScript = `(root => {
 
 // spillsIn lists text inside root that sticks out of the sides of the box
 // it sits in (the nearest element with a border, background or shadow),
-// as a word too long for a chip. Text an overflow rule clips or scrolls
-// is meant to.
+// as a word too long for a chip, or, along with that box, out of what cuts
+// it off, as a chip too wide for a card. Text that scrolls, ends in an ellipsis or is only for screen readers is meant to.
 var spillsIn = `(root => {
 	const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
 	const name = el => (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
 	const boxed = cs => parseFloat(cs.borderLeftWidth) > 0 || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || cs.boxShadow !== "none";
+	const meant = cs => ["auto", "scroll"].includes(cs.overflowX) || cs.textOverflow === "ellipsis" || cs.clipPath === "inset(50%)";
+	const past = (el, cs, r) => {
+		const b = el.getBoundingClientRect();
+		return Math.max(b.left + parseFloat(cs.borderLeftWidth) - r.left, r.right - b.right + parseFloat(cs.borderRightWidth));
+	};
 	const spills = [];
 	const range = document.createRange();
 	for (const el of root.querySelectorAll("*")) {
@@ -429,18 +443,50 @@ var spillsIn = `(root => {
 		if (!texts.length || el.closest("svg") || !visible(el)) continue;
 		let box = el, cs = getComputedStyle(el);
 		while (box !== document.body && cs.overflowX === "visible" && !boxed(cs)) cs = getComputedStyle(box = box.parentElement);
-		if (box === document.body || cs.overflowX !== "visible") continue;
-		const b = box.getBoundingClientRect();
-		const left = b.left + parseFloat(cs.borderLeftWidth), right = b.right - parseFloat(cs.borderRightWidth);
-		let over = 0;
+		if (box === document.body || meant(cs)) continue;
+		const rects = [];
 		for (const t of texts) {
 			range.selectNodeContents(t);
-			for (const r of range.getClientRects()) if (r.width > 0) over = Math.max(over, left - r.left, r.right - right);
+			rects.push(...[...range.getClientRects()].filter(r => r.width > 0));
 		}
+		let over = Math.max(0, ...rects.map(r => past(box, cs, r)));
+		let cut = box.parentElement, ccs = getComputedStyle(cut);
+		while (cut !== document.body && ccs.overflowX === "visible") ccs = getComputedStyle(cut = cut.parentElement);
+		if (cut !== document.body && !meant(ccs)) over = Math.max(over, ...[...rects, box.getBoundingClientRect()].map(r => past(cut, ccs, r)));
 		if (over > 0.5) spills.push(el.tagName.toLowerCase() + ' "' + name(el) + '" by ' + Math.ceil(over) + "px");
 	}
 	return spills;
 })`
+
+// TestSpills checks spillsIn on a card 100 pixels wide.
+func TestSpills(t *testing.T) {
+	s := start(t)
+	s.open("/settings")
+	for name, c := range map[string]struct{ card, chip, want string }{
+		"fits":                  {"overflow: hidden", "width: 60px", "[]"},
+		"a chip too wide":       {"overflow: hidden", "width: 140px", `[span "Word" by 40px]`},
+		"one too wide, not cut": {"", "width: 140px", "[]"},
+		"in a row that scrolls": {"overflow-x: auto", "width: 140px", "[]"},
+		"text too wide":         {"", "width: 10px", `[span "Word" by `},
+	} {
+		got := step(s, name, chromedp.Evaluate[[]string](fmt.Sprintf(`(() => {
+			const card = document.createElement("div"), chip = document.createElement("span");
+			card.style.cssText = "position: absolute; width: 100px; background: white; %s";
+			chip.style.cssText = "display: block; background: teal; font: 16px monospace; white-space: nowrap; %s";
+			chip.textContent = "Word";
+			card.append(chip);
+			const root = document.createElement("div");
+			root.append(card);
+			document.body.append(root);
+			const out = %s(root);
+			root.remove();
+			return out;
+		})()`, c.card, c.chip, spillsIn)))
+		if !strings.HasPrefix(fmt.Sprint(got), c.want) {
+			t.Errorf("%s: %v, want %s", name, got, c.want)
+		}
+	}
+}
 
 // visit checks the page that's open, as path, then each sheet, menu and
 // fold on it.
