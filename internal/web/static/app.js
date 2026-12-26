@@ -127,6 +127,7 @@
       var on = key !== undefined && turned[key];
       b.type = "button";
       b.className = "other";
+      if (key !== undefined) b.dataset.key = key; // for the focus
       b.textContent = texts[on ? 1 : 0];
       b.addEventListener("click", function () {
         on = !on;
@@ -169,7 +170,7 @@
         if (said && say) said.textContent = say.textContent;
         if (focus && !now.contains(document.activeElement)) {
           // At the last of them there's only the way back.
-          var again = now.querySelector('a[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
+          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
           if (again) again.focus({ preventScroll: true });
         }
       });
