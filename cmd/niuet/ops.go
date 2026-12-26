@@ -139,7 +139,25 @@ the check that nothing has the database open, for one too broken to ask.
 		return err
 	}
 	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
-	return copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir))
+	return errors.Join(copyPhotos(stdout, cfg.photosDir(), backup.PhotosIn(cfg.BackupDir)), lacking(ctx, cfg, stdout))
+}
+
+// lacking says which photos of the restored database's are nowhere, for
+// them to be looked for in another backup.
+func lacking(ctx context.Context, cfg config, stdout io.Writer) error {
+	d, err := openExisting(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	missing, err := photos.Missing(ctx, d, cfg.photosDir())
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	for _, name := range missing {
+		fmt.Fprintln(stdout, "missing", name)
+	}
+	return fmt.Errorf("the database is restored, but %d photo files it names are neither in %s nor in the backup", len(missing), cfg.photosDir())
 }
 
 func copyPhotos(stdout io.Writer, to, from string) error {

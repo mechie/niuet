@@ -284,6 +284,34 @@ func TestRestoreCmd(t *testing.T) {
 	}
 }
 
+// A restored database that names photos no folder has says so.
+func TestRestoreLacksPhotos(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	d, err := db.Open(t.Context(), filepath.Join(dataDir, "niuet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&house.House{DB: d}).Do(t.Context(), house.By{}, "test", "", func(a *house.Act) error {
+		_, err := a.Exec(`INSERT INTO cooking_recipes (id, title, status) VALUES (1, 'Stew', 'keeper');
+			INSERT INTO cooking_photos (recipe_id, file, width, height, created_at) VALUES (1, 'abcdefghijklmnopqrstuvwxyz.jpg', 9, 9, '2026-03-01T10:00:00Z')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, snap, _ := runCmd(t, "snapshot")
+	code, out, errOut := runCmd(t, "restore", filepath.Base(strings.TrimSpace(snap)))
+	if code != 1 || !strings.Contains(out, "\nrestored ") || !strings.HasSuffix(out, "\nmissing abcdefghijklmnopqrstuvwxyz.jpg\nmissing abcdefghijklmnopqrstuvwxyz-t.jpg\n") ||
+		!strings.Contains(errOut, "the database is restored, but 2 photo files it names are neither in ") {
+		t.Errorf("restore: %d %q %q", code, out, errOut)
+	}
+}
+
 func TestWriteTable(t *testing.T) {
 	var b bytes.Buffer
 	writeTable(&b, &db.Result{

@@ -16,10 +16,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mechie/niuet/internal/db"
 )
 
 var (
@@ -304,6 +307,12 @@ func TestBytesPerPixel(t *testing.T) {
 	if got := bytesPerPixel(image.Config{ColorModel: color.NYCbCrAModel}, "webp", nil); got != 7 {
 		t.Errorf("a WebP: %g, want 7", got)
 	}
+	// Go copies some to be in one piece, however few samples they have.
+	for model, want := range map[color.Model]float64{color.YCbCrModel: 1.5, color.RGBAModel: 5.5, color.CMYKModel: 5.5} {
+		if got := bytesPerPixel(image.Config{ColorModel: model}, "jpeg", header(0xc0, 9, 9, 0x22, 0x11, 0x11)); got != want {
+			t.Errorf("%T: %g, want %g", model, got, want)
+		}
+	}
 	for name, c := range map[string]struct {
 		jpg  []byte
 		want float64
@@ -312,13 +321,22 @@ func TestBytesPerPixel(t *testing.T) {
 		"a phone's":        {header(0xc0, 9, 9, 0x22, 0x11, 0x11), 1.5},
 		"extended":         {header(0xc1, 9, 9, 0x21, 0x11, 0x11), 2},
 		"progressive":      {header(0xc2, 9, 9, 0x22, 0x11, 0x11), 7.5},
-		"not subsampled":   {header(0xc0, 9, 9, 0x11, 0x11, 0x11), 7},
-		"four colours":     {header(0xc0, 9, 9, 0x11, 0x11, 0x11, 0x11), 8},
-		"no samples":       {header(0xc0, 9, 9, 0x00), 24},
-		"no components":    {header(0xc0, 9, 9), 24},
-		"no header":        {[]byte{0xff, 0xd8, 0xff, 0xe0, 0, 2}, 24},
-		"cut":              {[]byte{0xff, 0xd8, 0xff, 0xc0, 0, 4, 8, 0}, 24},
-		"cut in the parts": {[]byte{0xff, 0xd8, 0xff, 0xc0, 0, 9, 8, 0, 9, 0, 9, 1, 1}, 24},
+		"not subsampled":   {header(0xc0, 9, 9, 0x11, 0x11, 0x11), 3},
+		"four colours":     {header(0xc0, 9, 9, 0x11, 0x11, 0x11, 0x11), 4},
+		"half of two":      {header(0xc0, 9, 9, 0x22, 0x11, 0x11, 0x22), 2.5},
+		"a quarter":        {header(0xc0, 9, 9, 0x42, 0x11, 0x11), 1.25},
+		"half of four":     {header(0xc0, 9, 9, 0x44, 0x22, 0x22), 1.5},
+		"sharper colours":  {header(0xc0, 9, 9, 0x11, 0x22, 0x11), 3},
+		"uneven colours":   {header(0xc2, 9, 9, 0x22, 0x21, 0x12), 11},
+		"less across":      {header(0xc0, 9, 9, 0x12, 0x21, 0x21), 3},
+		"tall":             {header(0xc0, 9, 9, 0x14, 0x11, 0x11), 3},
+		"no colours":       {header(0xc0, 9, 9, 0x22, 0x01, 0x01), 3},
+		"no colours' rows": {header(0xc0, 9, 9, 0x22, 0x10, 0x10), 3},
+		"no samples":       {header(0xc0, 9, 9, 0x00), 20},
+		"no components":    {header(0xc0, 9, 9), 20},
+		"no header":        {[]byte{0xff, 0xd8, 0xff, 0xe0, 0, 2}, 20},
+		"cut":              {[]byte{0xff, 0xd8, 0xff, 0xc0, 0, 4, 8, 0}, 20},
+		"cut in the parts": {[]byte{0xff, 0xd8, 0xff, 0xc0, 0, 9, 8, 0, 9, 0, 9, 1, 1}, 20},
 	} {
 		if got := jpegBytesPerPixel(c.jpg); got != c.want {
 			t.Errorf("%s: %g, want %g", name, got, c.want)
@@ -439,6 +457,49 @@ func TestWholeGone(t *testing.T) {
 	t.Parallel()
 	if same, err := whole(t.TempDir(), goneEntry{}); !same || err != nil {
 		t.Errorf("a deleted one is left to copy: %v, %v", same, err)
+	}
+}
+
+// What's missing is what any section's rows name, in a database of any
+// age, and isn't in the folder, the small one included.
+func TestMissing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d, err := db.Open(t.Context(), filepath.Join(dir, "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	s := &Files{Dir: filepath.Join(dir, "photos")}
+	missing := func(want ...string) {
+		t.Helper()
+		if got, err := Missing(t.Context(), d, s.Dir); !slices.Equal(got, want) || err != nil {
+			t.Errorf("missing %q (%v), want %q", got, err, want)
+		}
+	}
+	missing()
+	f, err := s.Save(bytes.NewReader(jpg(t, corner(30, 20))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`CREATE TABLE a_photos (id INTEGER PRIMARY KEY, file TEXT);
+		CREATE TABLE b_photos (id INTEGER PRIMARY KEY, file TEXT);
+		CREATE TABLE photos (x TEXT); -- not a section's
+		INSERT INTO a_photos (file) VALUES ('` + f.Name + `');
+		INSERT INTO b_photos (file) VALUES ('b.jpg')`); err != nil {
+		t.Fatal(err)
+	}
+	missing("b.jpg", "b-t.jpg")
+	if err := os.Remove(filepath.Join(s.Dir, thumb(f.Name))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "b.jpg"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing(thumb(f.Name), "b.jpg", "b-t.jpg") // an empty one is no picture
+	s.Dir = filepath.Join(s.Dir, f.Name)       // no folder: it can't tell
+	if got, err := Missing(t.Context(), d, s.Dir); err == nil {
+		t.Errorf("in a file: %q", got)
 	}
 }
 
