@@ -182,12 +182,26 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 	if action == 0 {
 		return "Nothing changed: it was already so.", nil
 	}
-	out := fmt.Sprintf("%s note %d, %s, for %s: version %d", verb, n.ID, n.Title, t.c.Name, n.Number)
+	// The version is what a later change to the text goes by, so it's said
+	// only to who has seen that text: pinning needs none.
+	seen := in.Note == 0 || in.Title != nil || in.Text != nil || in.Version == n.Number
+	var about []string
+	if seen {
+		about = append(about, fmt.Sprintf("version %d", n.Number))
+	}
 	if n.Pinned {
-		out += ", pinned"
+		about = append(about, "pinned")
 	}
 	if n.Archived {
-		out += ", archived"
+		about = append(about, "archived")
 	}
-	return fmt.Sprintf("%s.\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
+	out := fmt.Sprintf("%s note %d, %s, for %s", verb, n.ID, n.Title, t.c.Name)
+	if len(about) > 0 {
+		out += ": " + strings.Join(about, ", ")
+	}
+	out += "."
+	if !seen && in.Version != 0 {
+		out += " Someone has changed its text since the version you read: read it again before you change that."
+	}
+	return fmt.Sprintf("%s\n%s\nAction %d: undo_action takes it back.", out, t.link(n), action), nil
 }
