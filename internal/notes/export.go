@@ -7,6 +7,7 @@ import (
 
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // Export writes each note as it is now, to read without the app.
@@ -20,7 +21,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 		if n.Archived {
 			name = "archived/" + name
 		}
-		if err := file("notes/"+name+".md", strings.TrimSpace("# "+n.Title+"\n\n"+n.Text)+"\n"); err != nil {
+		if err := file("notes/"+name+".md", strings.TrimSpace("# "+words.Markdown(n.Title)+"\n\n"+n.Text)+"\n"); err != nil {
 			return err
 		}
 	}

@@ -283,30 +283,48 @@ func copyFile(to, from, name string) error {
 	return put(to, name, body)
 }
 
-// Missing are the pictures the database names that aren't in dir: each
-// section says in the file column of its _photos table what it has, and the
-// change log what it had, which an undo can bring back. d may be from before
-// any of them.
+// Shown are the pictures that something has now: each section says in the
+// file column of its _photos table what it has. The database may be from
+// before any of them.
+func Shown(ctx context.Context, q db.Querier) ([]File, error) { return files(ctx, q, false) }
+
+// files are those, and with had also those that something had and an undo
+// can bring back, which are in the change log.
+func files(ctx context.Context, q db.Querier, had bool) ([]File, error) {
+	tables, err := db.Collect(ctx, q, func(r *sql.Rows, s *string) error { return r.Scan(s) }, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []File
+	for _, t := range tables {
+		query, args := `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`, []any(nil)
+		if had {
+			query, args = `SELECT file FROM `+db.QuoteIdent(t)+` UNION
+				SELECT coalesce(before, after) ->> '$.file' FROM change_log WHERE table_name = ? ORDER BY file`, []any{t}
+		}
+		files, err := db.Collect(ctx, q, func(r *sql.Rows, f *File) error { return r.Scan(&f.Name) }, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, files...)
+	}
+	return out, nil
+}
+
+// Missing are the files of the pictures that something has, or had and an
+// undo can bring back, that aren't in dir.
 func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
-	one := func(r *sql.Rows, s *string) error { return r.Scan(s) }
-	tables, err := db.Collect(ctx, d, one, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	files, err := files(ctx, d, true)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for _, t := range tables {
-		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` UNION
-			SELECT coalesce(before, after) ->> '$.file' FROM change_log WHERE table_name = ? ORDER BY file`, t)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			for _, name := range []string{f, thumb(f)} {
-				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && (fi.Size() == 0 || !fi.Mode().IsRegular()) {
-					out = append(out, name)
-				} else if err != nil {
-					return nil, err
-				}
+	for _, f := range files {
+		for _, name := range f.Files() {
+			if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && (fi.Size() == 0 || !fi.Mode().IsRegular()) {
+				out = append(out, name)
+			} else if err != nil {
+				return nil, err
 			}
 		}
 	}

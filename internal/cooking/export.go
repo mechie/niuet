@@ -9,7 +9,11 @@ import (
 
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
 )
+
+// md is a text as people typed it, for a Markdown file.
+func md(s string) string { return words.Markdown(s) }
 
 // Export writes the kitchen, and each recipe with all its versions, to
 // read without the app.
@@ -59,7 +63,7 @@ func kitchenMarkdown(k Kitchen) string {
 		by := newGroups()
 		for _, t := range k.Tastes {
 			if t.Strength == s.strength {
-				by.add(who(t), noted(t.Subject, t.Note))
+				by.add(md(who(t)), md(noted(t.Subject, t.Note)))
 			}
 		}
 		part(s.title, by)
@@ -70,11 +74,11 @@ func kitchenMarkdown(k Kitchen) string {
 			if i.Tier != tier {
 				continue
 			}
-			name := noted(i.Name, i.Note)
+			name := md(noted(i.Name, i.Note))
 			if i.Out {
 				name += " [out]"
 			}
-			by.add(i.Category, name)
+			by.add(md(i.Category), name)
 		}
 		part(strings.ToUpper(tier[:1])+tier[1:]+" there", by)
 	}
@@ -84,12 +88,12 @@ func kitchenMarkdown(k Kitchen) string {
 		if !e.Have {
 			have = "There isn't"
 		}
-		by.add(have, noted(e.Name, e.Note))
+		by.add(have, md(noted(e.Name, e.Note)))
 	}
 	part("Equipment", by)
 	by = newGroups()
 	for _, n := range k.Notes {
-		by.add(n.Topic, indent(n.Text, 2))
+		by.add(md(n.Topic), indent(md(n.Text), 2))
 	}
 	part("How this house does things", by)
 	return b.String()
@@ -100,18 +104,18 @@ func kitchenMarkdown(k Kitchen) string {
 func recipeMarkdown(r Recipe, versions []Version, zone *time.Location) string {
 	day := func(at time.Time) string { return at.In(zone).Format("2006-01-02") }
 	var b strings.Builder
-	fmt.Fprintf(&b, "# R%d %s\n\n- Status: %s\n", r.ID, r.Title, statusText(r.Status))
+	fmt.Fprintf(&b, "# R%d %s\n\n- Status: %s\n", r.ID, md(r.Title), statusText(r.Status))
 	if r.Source != "" {
-		fmt.Fprintf(&b, "- Source: %s\n", r.Source)
+		fmt.Fprintf(&b, "- Source: %s\n", md(r.Source))
 	}
 	if len(r.Tags) > 0 {
-		fmt.Fprintf(&b, "- Tags: %s\n", tagNames(r.Tags))
+		fmt.Fprintf(&b, "- Tags: %s\n", md(tagNames(r.Tags)))
 	}
 	shots(&b, "", r.Photos)
 	for _, v := range versions {
-		fmt.Fprintf(&b, "\n## Version %d\n\nWritten %s%s", v.Number, day(v.At), comma(v.Author))
+		fmt.Fprintf(&b, "\n## Version %d\n\nWritten %s%s", v.Number, day(v.At), md(comma(v.Author)))
 		if v.Reason != "" {
-			fmt.Fprintf(&b, ": %s", v.Reason)
+			fmt.Fprintf(&b, ": %s", md(v.Reason))
 		}
 		if v.Restores > 0 {
 			fmt.Fprintf(&b, ". It goes back to version %d", v.Restores)
@@ -119,7 +123,7 @@ func recipeMarkdown(r Recipe, versions []Version, zone *time.Location) string {
 		b.WriteString(".\n")
 		facts := "\n"
 		if y := yieldText(v.Yield); y != "" {
-			facts += "- Makes: " + y + "\n"
+			facts += "- Makes: " + md(y) + "\n"
 		}
 		if t := timeText(v.Content); t != "" {
 			facts += "- Time: " + t + "\n"
@@ -134,37 +138,37 @@ func recipeMarkdown(r Recipe, versions []Version, zone *time.Location) string {
 			}
 			if g.Section != section {
 				if section = g.Section; section != "" {
-					fmt.Fprintf(&b, "\n%s:\n", section)
+					fmt.Fprintf(&b, "\n%s:\n", md(section))
 				} else if i > 0 { // or it reads as one of the group before
 					b.WriteString("\nOther:\n")
 				}
 				b.WriteString("\n")
 			}
-			b.WriteString("- " + ingredientText(g) + "\n")
+			b.WriteString("- " + md(ingredientText(g)) + "\n")
 		}
 		for i, s := range v.Steps {
 			if i == 0 {
 				b.WriteString("\n### Steps\n\n")
 			}
 			mark := fmt.Sprintf("%d. ", i+1)
-			b.WriteString(mark + indent(s, len(mark)) + "\n")
+			b.WriteString(mark + indent(md(s), len(mark)) + "\n")
 		}
 		if v.Tips != "" {
-			b.WriteString("\n### Tips\n\n" + v.Tips + "\n")
+			b.WriteString("\n### Tips\n\n" + md(v.Tips) + "\n")
 		}
 	}
 	for i, c := range r.Cooks {
 		if i == 0 {
 			b.WriteString("\n## Cooks\n\n")
 		}
-		b.WriteString("- " + indent(cookText(c), 2) + "\n")
+		b.WriteString("- " + indent(md(cookText(c)), 2) + "\n")
 		shots(&b, "  ", c.Photos)
 	}
 	for i, n := range r.Notes {
 		if i == 0 {
 			b.WriteString("\n## Notes\n\n")
 		}
-		fmt.Fprintf(&b, "- %s%s: %s\n", day(n.At), comma(n.Who), indent(n.Text, 2))
+		fmt.Fprintf(&b, "- %s%s: %s\n", day(n.At), md(comma(n.Who)), indent(md(n.Text), 2))
 	}
 	return b.String()
 }
@@ -182,6 +186,6 @@ func shots(b *strings.Builder, margin string, ps []Photo) {
 		if what == "" {
 			what = "Photo"
 		}
-		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, strings.NewReplacer(`\`, `\\`, "[", "(", "]", ")").Replace(what), p.Name)
+		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, md(what), p.Name)
 	}
 }

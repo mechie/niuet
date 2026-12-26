@@ -76,6 +76,9 @@ func TestWrite(t *testing.T) {
 	if err := os.WriteFile(taken, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := (&notes.Store{House: h}).Add(t.Context(), house.By{User: 1}, notes.Details{}, notes.Content{Title: filepath.Base(taken)}); err != nil {
+		t.Fatal(err)
+	}
 	got := write(t, h, files)
 
 	var all everything
