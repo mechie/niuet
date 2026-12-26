@@ -5,7 +5,9 @@
 package photos
 
 import (
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mechie/niuet/internal/db"
 )
 
 var (
@@ -148,6 +152,34 @@ func copyFile(to, from, name string) error {
 		return err
 	}
 	return put(to, name, body)
+}
+
+// Missing are the pictures the database names that aren't in dir:
+// each section says in the file column of its _photos table what it has.
+// d may be from before any of them.
+func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
+	one := func(r *sql.Rows, s *string) error { return r.Scan(s) }
+	tables, err := db.Collect(ctx, d, one, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range tables {
+		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			for _, name := range []string{f, thumb(f)} {
+				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
+					out = append(out, name)
+				} else if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // Uncopied is how many of the pictures in the folder from were there

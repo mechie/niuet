@@ -85,7 +85,11 @@ func load(body []byte) (*image.RGBA, error) {
 func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 	switch {
 	case format == "jpeg":
-		return jpegBytesPerPixel(body)
+		need := jpegBytesPerPixel(body)
+		if cfg.ColorModel == color.RGBAModel || cfg.ColorModel == color.CMYKModel { // these are copied to be so
+			need += 4
+		}
+		return need
 	case format == "png":
 		need := 4.
 		switch cfg.ColorModel { // a see-through grey one is decoded in colour
@@ -106,12 +110,12 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 // in.
 func interlaced(png []byte) bool { return len(png) > 28 && png[28] != 0 }
 
-// jpegBytesPerPixel works out from its header what image/jpeg needs for a
-// JPEG: a byte for each sample a pixel has after subsampling, 4 more for
-// each of a progressive file's, and a 4-byte copy for one that turns out
-// to be in RGB, which only one without subsampling can be.
+// jpegBytesPerPixel works out from its header what image/jpeg needs to
+// decode a JPEG: a byte for each sample a pixel has after subsampling, or
+// for each of its three colours if that's done in a way image.YCbCr has no
+// name for, and 4 more for each sample of a progressive file's.
 func jpegBytesPerPixel(jpg []byte) float64 {
-	const worst = 24
+	const worst = 20
 	for marker, seg := range segments(jpg) {
 		if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
 			continue
@@ -129,15 +133,28 @@ func jpegBytesPerPixel(jpg []byte) float64 {
 		}
 		samples := float64(sum) / float64(h*v)
 		need := samples
+		if seg[5] == 3 && !named(h, v, seg[7], seg[10], seg[13]) {
+			need = 3
+		}
 		if marker == 0xc2 {
 			need += 4 * samples
-		}
-		if samples >= 3 {
-			need += 4
 		}
 		return need
 	}
 	return worst
+}
+
+// named says whether image.YCbCr can hold a JPEG with these sampling
+// factors as it is: h and v are the largest.
+func named(h, v int, y, cb, cr byte) bool {
+	if cb != cr || cb>>4 == 0 || cb&15 == 0 || int(y>>4) != h || int(y&15) != v {
+		return false
+	}
+	switch [2]int{h / int(cb>>4), v / int(cb&15)} {
+	case [2]int{1, 1}, [2]int{1, 2}, [2]int{2, 1}, [2]int{2, 2}, [2]int{4, 1}, [2]int{4, 2}:
+		return true
+	}
+	return false
 }
 
 // segments yields a JPEG's marker segments up to the image data. It stops

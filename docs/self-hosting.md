@@ -107,9 +107,11 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
    It checks the snapshot, moves the current database into
    `/data/replaced-<time>/`, copies the snapshot in, and brings back
-   any photo `/data/photos/` lacks. It refuses
-   if it finds the database in use, which it can't always tell; if that one is too broken to
-   ask, put `-force` before the file's name.
+   any photo `/data/photos/` lacks. If some are nowhere, it ends by
+   naming their files: copy them to `/data/photos/` from another backup,
+   if there's one. It refuses if it finds the database in use, which it
+   can't always tell; if that one is too broken to ask, put `-force`
+   before the file's name.
 3. Start it again with `docker compose up -d niuet` (`start` would bring
    back the image it had), check that `docker
    ps` shows it healthy, and open the app.
