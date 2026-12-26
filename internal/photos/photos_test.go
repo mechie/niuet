@@ -518,6 +518,22 @@ func TestMissing(t *testing.T) {
 	}
 }
 
+// One that's gone already is fine, and one that can't be looked at isn't.
+func TestExpire(t *testing.T) {
+	t.Parallel()
+	s := &Files{Dir: t.TempDir()}
+	if gone, err := s.expire("a.jpg", time.Now()); gone || err != nil {
+		t.Errorf("one that's gone: %v, %v", gone, err)
+	}
+	s.Dir = filepath.Join(s.Dir, "file")
+	if err := os.WriteFile(s.Dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := s.expire("a.jpg", time.Now()); gone || err == nil {
+		t.Errorf("in what's no folder: %v, %v", gone, err)
+	}
+}
+
 func TestUncopied(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
