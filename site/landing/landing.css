@@ -1,0 +1,35 @@
+/* The demo site's landing page, on the app's own tokens and components
+   (/static/app.css). */
+body { max-width: 72rem; padding-bottom: var(--s-6); }
+header.top { margin: 0; flex-wrap: wrap; }
+header .wordmark { padding: 0; }
+header nav { display: flex; gap: var(--s-4); font-size: 0.9375rem; font-weight: 600; }
+header nav a { min-height: var(--tap); display: flex; align-items: center; }
+main { display: grid; gap: var(--s-6); }
+.intro h1 { margin: var(--s-5) 0 var(--s-4); font-size: clamp(2rem, 8vw, 2.875rem); }
+.intro p { max-width: 34rem; }
+.intro .meta { margin-top: var(--s-3); }
+/* It fills as the app downloads. */
+[data-open] { position: relative; overflow: hidden; max-width: 22rem; }
+[data-open] span { position: relative; }
+[data-open]:disabled { background: var(--accent-soft); color: var(--accent-soft-fg); cursor: progress; }
+[data-open]:disabled::before {
+  content: ""; position: absolute; inset: 0; background: var(--accent); opacity: 0.25;
+  transform: scaleX(var(--downloaded, 0)); transform-origin: left; transition: transform 0.15s linear;
+}
+/* On a phone the pictures are a strip to slide along, to the screen's edge. */
+.pictures {
+  display: grid; grid-auto-flow: column; grid-auto-columns: min(72%, 17rem); gap: var(--s-4);
+  margin: 0 calc(-1 * var(--s-4)); padding: 0 var(--s-4) var(--s-5); overflow-x: auto;
+  scroll-snap-type: x proximity; scroll-padding: var(--s-4);
+}
+figure { margin: 0; scroll-snap-align: start; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-1); }
+figcaption { margin: var(--s-3) 4px 0; font-weight: 600; }
+@media (min-width: 60rem) {
+  main { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; }
+  .pictures { grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-open]:disabled::before { transition: none; }
+}

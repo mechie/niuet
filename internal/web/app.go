@@ -33,6 +33,12 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
+// StaticFS are the files served under /static/.
+func StaticFS() fs.FS {
+	static, _ := fs.Sub(staticFS, "static")
+	return static
+}
+
 func init() {
 	// Go's own table lacks it, and a distroless image has no mime.types.
 	mime.AddExtensionType(".woff2", "font/woff2")
@@ -128,8 +134,7 @@ func New(cfg Config) (*App, error) {
 			s.Routes(a, mux)
 		}
 	}
-	static, _ := fs.Sub(staticFS, "static")
-	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", staticFiles(static))))
+	mux.Handle("GET /static/", cacheStatic(http.StripPrefix("/static/", staticFiles(StaticFS()))))
 	mux.Handle("GET "+photos.Path, a.Photos)
 	mux.HandleFunc("/", a.NotFound)
 

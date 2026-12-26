@@ -26,6 +26,16 @@ for free. Sections never import each other. Left out: a plugin system,
 section settings and any generic "item" model, until a third section
 shows what they'd need.
 
+### The demo is the app itself, in the browser (2026-12-22)
+The demo site runs the real app on an invented house inside the visitor's
+browser, as Butaca's does, from static files.
+- **Rejected: a copy of its pages**, on which nothing could be tapped, and
+  a server for it, which would be a public one to keep safe.
+- **What a visitor does stays in their browser.** Nobody sees anybody
+  else's, and no assistant can connect, since nothing outside reaches it.
+- **It has a landing page**, because the app is several megabytes: nothing
+  of it downloads until the button is pressed.
+
 ## People and data
 
 ### One shared household (2026-12-22)

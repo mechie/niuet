@@ -17,20 +17,13 @@ import (
 	"time"
 
 	"github.com/mechie/niuet/internal/backup"
-	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/health"
 	"github.com/mechie/niuet/internal/house"
-	"github.com/mechie/niuet/internal/lists"
-	"github.com/mechie/niuet/internal/notes"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/sections"
 	"github.com/mechie/niuet/internal/web"
 )
-
-// sections are the parts of the app, in the order of their tabs.
-func sections() []web.Section {
-	return []web.Section{cooking.Section(), lists.Section(), notes.Section()}
-}
 
 func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -63,7 +56,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		return err
 	}
 	app, err := web.New(web.Config{
-		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections.All(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
 		Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
