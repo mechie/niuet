@@ -303,9 +303,14 @@ func TestLanding(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "demo", "niuet.wasm")); err != nil {
 		t.Skip("no site: make site")
 	}
-	var newSchema, broken, noLibrary, slow, clicked, release atomic.Bool
-	var delay atomic.Int64
-	delay.Store(int64(50 * time.Millisecond))
+	var newSchema, broken, noLibrary, clicked, release atomic.Bool
+	// The app's download stops after its first part until this is closed.
+	var held atomic.Pointer[chan struct{}]
+	hold := func() (letGo func()) {
+		c := make(chan struct{})
+		held.Store(&c)
+		return func() { close(c) }
+	}
 	site := pages(&newSchema)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/demo/") && !clicked.Load() {
@@ -325,25 +330,27 @@ func TestLanding(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		switch {
+		switch until := held.Load(); {
 		case r.URL.Path != "/demo/niuet.wasm":
 		case broken.Load():
 			http.NotFound(w, r)
 			return
-		case slow.Load():
+		case until != nil:
 			b, err := os.ReadFile(filepath.Join(dir, "demo", "niuet.wasm"))
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			w.Header().Set("Content-Type", "application/wasm")
-			for len(b) > 0 {
-				n := min(len(b), 1<<20)
-				w.Write(b[:n])
-				w.(http.Flusher).Flush()
-				b = b[n:]
-				time.Sleep(time.Duration(delay.Load()))
+			first := len(b) / 4
+			w.Write(b[:first])
+			w.(http.Flusher).Flush()
+			select {
+			case <-*until:
+			case <-r.Context().Done():
+				return
 			}
+			w.Write(b[first:])
 			return
 		}
 		site.ServeHTTP(w, r)
@@ -362,13 +369,13 @@ func TestLanding(t *testing.T) {
 	// The app downloads but can't start: the worker activates all the same.
 	broken.Store(false)
 	noLibrary.Store(true)
-	slow.Store(true)
+	letGo := hold()
 	run(t, ctx, "open it again", chromedp.Click(chromedp.CSS("[data-open]")))
 	waitFor(t, ctx, "the download's progress", `(() => {
 		const b = document.querySelector("[data-open]"), part = parseFloat(b.style.getPropertyValue("--downloaded"));
 		return b.disabled && b.textContent === b.dataset.downloading && part > 0 && part < 1;
 	})()`)
-	slow.Store(false)
+	letGo()
 	waitFor(t, ctx, "the failure to start", `!document.querySelector("[data-failed]").hidden && !document.querySelector("[data-open]").disabled`)
 
 	noLibrary.Store(false)
@@ -397,17 +404,15 @@ func TestLanding(t *testing.T) {
 	// what's saved meanwhile is in the library it takes over with.
 	open(t, ctx, srv.URL+"/lists/1")
 	release.Store(true)
-	slow.Store(true)
-	delay.Store(int64(150 * time.Millisecond))
+	letGo = hold()
 	eval[bool](t, ctx, `(navigator.serviceWorker.getRegistration().then((r) => { window.last = r.active; return r.update(); }), true)`)
 	waitFor(t, ctx, "the next release installing", `navigator.serviceWorker.getRegistration().then((r) => !!r.installing)`)
 	add(t, ctx)
 	if !eval[bool](t, ctx, `navigator.serviceWorker.getRegistration().then((r) => !!r.installing)`) {
-		t.Fatal("the next release took over before the item was saved: slow its download further")
+		t.Fatal("the next release took over before the item was saved")
 	}
-	delay.Store(0) // the rest of it needn't be
+	letGo()
 	waitFor(t, ctx, "the next release in charge", `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active !== window.last && r.active?.state === "activated")`)
-	slow.Store(false)
 	open(t, ctx, srv.URL+"/lists/1")
 	if !eval[bool](t, ctx, added) {
 		t.Error("the item saved while the next release downloaded is gone")
