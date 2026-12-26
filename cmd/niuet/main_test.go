@@ -25,6 +25,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/db/dbtest"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
@@ -35,6 +36,7 @@ func testEnv(t *testing.T) (dataDir, backupDir string) {
 	dataDir, backupDir = t.TempDir(), t.TempDir()
 	t.Setenv("NIUET_DATA_DIR", dataDir)
 	t.Setenv("NIUET_BACKUP_DIR", backupDir)
+	t.Setenv("TMPDIR", os.TempDir()) // or serve sets it, for later tests too
 	return dataDir, backupDir
 }
 
@@ -246,14 +248,31 @@ func TestMigrateSnapshots(t *testing.T) {
 }
 
 func TestRestoreCmd(t *testing.T) {
-	dataDir, _ := testEnv(t)
+	dataDir, backupDir := testEnv(t)
 	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
 		t.Fatal(errOut)
 	}
+	const photo = "abcdefghijklmnopqrstuvwxyz.jpg"
+	if err := os.Mkdir(filepath.Join(dataDir, "photos"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "photos", photo), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	_, out, _ := runCmd(t, "snapshot")
-	snap := filepath.Base(strings.TrimSpace(out))
+	snap, copied, _ := strings.Cut(out, "\n")
+	snap = filepath.Base(snap)
+	if copied != "copied 1 photo files to "+filepath.Join(backupDir, "photos")+"\n" {
+		t.Errorf("snapshot: %q", out)
+	}
+	if err := os.Remove(filepath.Join(dataDir, "photos", photo)); err != nil {
+		t.Fatal(err)
+	}
 
 	code, out, errOut := runCmd(t, "restore", snap)
+	if _, err := os.Stat(filepath.Join(dataDir, "photos", photo)); err != nil {
+		t.Errorf("the photo isn't back: %v", err)
+	}
 	if code != 0 || !strings.Contains(out, "previous database moved to "+filepath.Join(dataDir, "replaced-")) {
 		t.Fatalf("restore: %d %q %q", code, out, errOut)
 	}
@@ -262,6 +281,34 @@ func TestRestoreCmd(t *testing.T) {
 	}
 	if code, _, _ := runCmd(t, "restore", "niuet-19990101-000000.sqlite3"); code != 1 {
 		t.Errorf("missing snapshot: %d", code)
+	}
+}
+
+// A restored database that names photos no folder has says so.
+func TestRestoreLacksPhotos(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	d, err := db.Open(t.Context(), filepath.Join(dataDir, "niuet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&house.House{DB: d}).Do(t.Context(), house.By{}, "test", "", func(a *house.Act) error {
+		_, err := a.Exec(`INSERT INTO cooking_recipes (id, title, status) VALUES (1, 'Stew', 'keeper');
+			INSERT INTO cooking_photos (recipe_id, file, width, height, created_at) VALUES (1, 'abcdefghijklmnopqrstuvwxyz.jpg', 9, 9, '2026-03-01T10:00:00Z')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, snap, _ := runCmd(t, "snapshot")
+	code, out, errOut := runCmd(t, "restore", filepath.Base(strings.TrimSpace(snap)))
+	if code != 1 || !strings.Contains(out, "\nrestored ") || !strings.HasSuffix(out, "\nmissing abcdefghijklmnopqrstuvwxyz.jpg\nmissing abcdefghijklmnopqrstuvwxyz-t.jpg\n") ||
+		!strings.Contains(errOut, "the database is restored, but 2 photo files it names are neither in ") {
+		t.Errorf("restore: %d %q %q", code, out, errOut)
 	}
 }
 
@@ -556,6 +603,26 @@ func TestListenUnix(t *testing.T) {
 	}
 }
 
+func TestTempIn(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, "tmp", "multipart-1")
+	theirs := filepath.Join(dir, "tmp", "niuet-20260301-030000.db")
+	if err := errors.Join(os.Mkdir(filepath.Dir(left), 0o700), os.WriteFile(left, nil, 0o600), os.WriteFile(theirs, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", "/elsewhere")
+	if err := tempIn(dir); err != nil || os.TempDir() != "/elsewhere" {
+		t.Errorf("set: in %s (%v)", os.TempDir(), err)
+	}
+	t.Setenv("TMPDIR", "")
+	if err := tempIn(dir); err != nil || os.TempDir() != filepath.Dir(left) {
+		t.Errorf("not set: in %s (%v)", os.TempDir(), err)
+	}
+	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) != 1 || files[0].Name() != filepath.Base(theirs) {
+		t.Errorf("there are %v (%v)", files, err)
+	}
+}
+
 func TestHealthChecks(t *testing.T) {
 	cfg := config{DataDir: t.TempDir(), BackupDir: t.TempDir(), HealthBackupAge: time.Hour, HealthMinFree: 1}
 	log := slog.New(slog.DiscardHandler)
@@ -565,7 +632,7 @@ func TestHealthChecks(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(cfg); !slices.Equal(got, []string{"backups", "disk"}) {
+	if got := names(cfg); !slices.Equal(got, []string{"backups", "photo backups", "disk"}) {
 		t.Errorf("both on: %q", got)
 	}
 	cfg.HealthBackupAge, cfg.HealthMinFree = 0, 0
@@ -586,7 +653,7 @@ func TestChoresConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.DiscardHandler)
-	app, err := web.New(web.Config{House: &house.House{DB: d}, Log: log})
+	app, err := web.New(web.Config{House: &house.House{DB: d}, Photos: &photos.Files{Dir: t.TempDir()}, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -686,7 +753,7 @@ func TestServe(t *testing.T) {
 
 // Everything the binary's sections bring fits together.
 func TestSections(t *testing.T) {
-	app, err := web.New(web.Config{House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{Photos: &photos.Files{}, House: &house.House{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

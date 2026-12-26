@@ -29,6 +29,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/demo"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 func main() {
@@ -63,7 +64,7 @@ func seed(ctx context.Context, path, login string) error {
 	if _, err := db.Migrate(ctx, d, db.Migrations); err != nil {
 		return err
 	}
-	return demo.Seed(ctx, &house.House{DB: d}, login, time.Now())
+	return demo.Seed(ctx, &house.House{DB: d}, &photos.Files{Dir: filepath.Join(filepath.Dir(path), "photos")}, login, time.Now())
 }
 
 // serveDemo builds the app and runs it on a house of its own in a scratch

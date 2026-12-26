@@ -13,6 +13,7 @@ import (
 	"github.com/mechie/butaca/kit/mcp"
 
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -54,7 +55,7 @@ func TestAssistant(t *testing.T) {
 		}
 	}
 	var log bytes.Buffer
-	app, err := web.New(web.Config{House: c.House, Sections: []web.Section{section, {Name: "empty"}}, Log: slog.New(slog.NewTextHandler(&log, nil)), Version: "v1"})
+	app, err := web.New(web.Config{Photos: &photos.Files{}, House: c.House, Sections: []web.Section{section, {Name: "empty"}}, Log: slog.New(slog.NewTextHandler(&log, nil)), Version: "v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

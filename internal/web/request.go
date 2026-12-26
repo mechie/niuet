@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -33,7 +34,7 @@ func (a *App) reqCtx(r *http.Request) *reqContext {
 
 // withUser loads (or creates) the person asking and picks the locale:
 // their setting, else the browser's, else the default. It also parses
-// POST forms (up to 1 MB), so handlers can read r.PostForm.
+// POST forms, so handlers can read r.PostForm.
 func (a *App) withUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := IdentityFrom(r.Context())
@@ -48,7 +49,12 @@ func (a *App) withUser(next http.Handler) http.Handler {
 		}
 		r = r.WithContext(context.WithValue(r.Context(), reqKey{}, &reqContext{user: u, printer: a.messages.For(lang)}))
 		if r.Method == http.MethodPost {
-			if err := parseForm(w, r); err != nil {
+			err := parseForm(w, r)
+			if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+				a.Render(w, r, http.StatusRequestEntityTooLarge, "message", &Page{Data: messageData{Text: a.Printer(r).T("error.too_large"), Back: "/"}})
+				return
+			}
+			if err != nil {
 				http.Error(w, "bad form", http.StatusBadRequest)
 				return
 			}
@@ -60,12 +66,24 @@ func (a *App) withUser(next http.Handler) http.Handler {
 	})
 }
 
-// parseForm reads a POST form into r.PostForm.
+// The most a form can hold: text, or photos, with a phone's own size for a
+// few of them (app.js makes them smaller before it sends them).
+const (
+	mostText = 1 << 20
+	mostSent = 32 << 20
+)
+
+// parseForm reads a POST form into r.PostForm. One with files goes to a
+// temporary file, and has longer to arrive than the server gives the rest.
 func parseForm(w http.ResponseWriter, r *http.Request) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
+		r.Body = http.MaxBytesReader(w, r.Body, mostSent)
+		c, now := http.NewResponseController(w), time.Now()
+		_ = c.SetReadDeadline(now.Add(5 * time.Minute)) // at worst it's cut short
+		_ = c.SetWriteDeadline(now.Add(6 * time.Minute))
 		return r.ParseMultipartForm(1 << 20) // #nosec G120 -- the body is capped just above
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, mostText)
 	return r.ParseForm()
 }
 

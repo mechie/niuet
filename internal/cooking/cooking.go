@@ -13,6 +13,7 @@ import (
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/fuzzy"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/words"
 )
 
@@ -28,6 +29,10 @@ type Recipe struct {
 	Version Version
 	Notes   []Note // oldest first
 	Cooks   []Cook // of every version, latest first
+	// Photos are those of no cook in particular, oldest first, and Cover
+	// the one shown in place of the drawing; its Name is "" for none.
+	Photos []Photo
+	Cover  photos.File
 }
 
 // Details is what a recipe has whatever the version. Changing them
@@ -145,6 +150,7 @@ type Cook struct {
 	Changes string // what they did differently that day
 	Notes   string
 	Ratings []Rating
+	Photos  []Photo
 }
 
 // A Rating is what someone thought of a cook.

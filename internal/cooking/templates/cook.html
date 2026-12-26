@@ -1,7 +1,7 @@
 {{define "heading"}}{{""}}{{end}}
 {{define "content"}}
 {{$d := .Data}}
-<form method="post" action="{{$d.URL}}" class="stack rate">
+<form method="post" action="{{$d.URL}}" enctype="multipart/form-data" class="stack rate">
   {{with $d.Was}}<input type="hidden" name="was" value="{{.}}">{{end}}
   <input type="hidden" name="key" value="{{$d.Key}}">
   {{if $d.Newer}}<div class="error" role="alert">{{t "cooking.cook_newer"}}
@@ -17,6 +17,12 @@
   {{range $d.Others}}<p class="score other-score">{{stars .Score}}{{with .Who}}<span>{{.}}</span>{{end}}</p>
   {{end}}
   <label class="field">{{t "cooking.note"}}<textarea name="notes" rows="3">{{$d.Log.Notes}}</textarea></label>
+  <div class="photos">
+    {{with $d.Photos}}{{template "photos" dict "Photos" . "Of" $d.Recipe}}{{end}}
+    <div class="shots" id="picked"></div>
+    {{if $d.Repick}}<p class="error" role="alert">{{t "cooking.repick"}}</p>{{end}}
+    {{template "pick" false}}
+  </div>
   <label class="field">{{t "cooking.did_change"}}<textarea name="changes" rows="2">{{$d.Log.Changes}}</textarea></label>
   <div class="fields">
     <label class="field">{{t "cooking.on"}}

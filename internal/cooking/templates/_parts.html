@@ -1,2 +1,6 @@
 {{/* An amount, which app.js lets a tap turn into the other system. */}}
 {{define "amount"}}{{if .Other}}<span data-other="{{.Other}}" data-key="{{.Key}}">{{.Amount}}</span>{{else}}{{.Amount}}{{end}}{{end}}
+{{/* Photos to tap, of Of. */}}
+{{define "photos"}}{{$of := .Of}}<div class="shots">{{range .Photos}}<a href="{{photoURL .ID}}"><img src="{{.Thumb}}" alt="{{with .Caption}}{{.}}{{else}}{{t "cooking.photo_of" $of}}{{end}}" width="104" height="104" loading="lazy"></a>{{end}}</div>{{end}}
+{{/* A button to take photos or pick them. It asks for JPEG because an iPhone then turns its own format into it. The dot says one is needed. */}}
+{{define "pick"}}<label class="button pick">{{icon "camera"}}{{t "cooking.add_photo"}}<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple{{if .}} required{{else}} data-picked="picked"{{end}}></label>{{end}}

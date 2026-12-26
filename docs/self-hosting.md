@@ -90,6 +90,9 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
   one and of each of the last 12 months, and those taken before an update
   on any of the days those are from, and deletes the others. It never
   touches files that aren't named like snapshots.
+- Photos are files in the data folder's `photos/`. With each nightly
+  snapshot, and with `niuet snapshot`, the new ones are copied to
+  `photos/` in the backup folder. Nothing is ever deleted there.
 
 ### Restoring
 
@@ -101,7 +104,10 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
    ```
 
    It checks the snapshot, moves the current database into
-   `/data/replaced-<time>/` and copies the snapshot in. It refuses
+   `/data/replaced-<time>/`, copies the snapshot in, and brings back
+   any photo `/data/photos/` lacks. If some are nowhere, it ends by
+   naming their files: copy them to `/data/photos/` from another backup,
+   if there's one. It refuses
    while anything has the database open; if that one is too broken to
    ask, put `-force` before the file's name.
 3. Start it again with `docker compose up -d niuet` (`start` would bring
@@ -120,8 +126,9 @@ happy with the restore.
 
 Docker calls `niuet healthcheck`, which asks `/healthz`. It fails when the
 database doesn't answer, the newest snapshot is older than
-`NIUET_HEALTH_BACKUP_HOURS`, or the data or backup folder's disk is short
-of room (`NIUET_HEALTH_MIN_FREE_MB`). For an hour after it
-starts it says nothing of the snapshots, so that a late one can be taken
-first. The answer names the check, and the app's log says why. A restart doesn't fix the disk or whatever keeps
+`NIUET_HEALTH_BACKUP_HOURS`, photos as old as that aren't in the backup
+folder, or the data or backup folder's disk is short of room
+(`NIUET_HEALTH_MIN_FREE_MB`). For an hour after it starts it says nothing of
+the backups, so that a late one can be made first. The answer names the
+check, and the app's log says why. A restart doesn't fix the disk or whatever keeps
 backups from being made, so alert on the state rather than restarting on it.

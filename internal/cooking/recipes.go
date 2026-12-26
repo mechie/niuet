@@ -236,6 +236,9 @@ func (s *Store) Delete(ctx context.Context, by house.By, recipe int64) (action i
 		if a.Subject, err = title(ctx, a, recipe); err != nil {
 			return err
 		}
+		if err := removePhotos(ctx, a, `recipe_id = ?`, recipe); err != nil {
+			return err
+		}
 		const versions, cooks = `(SELECT id FROM cooking_revisions WHERE recipe_id = ?1)`, `(SELECT c.id FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id WHERE v.recipe_id = ?1)`
 		for _, from := range []string{
 			`cooking_ratings WHERE cook_id IN ` + cooks,

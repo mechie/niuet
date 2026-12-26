@@ -37,6 +37,8 @@
 //                  top, and tapped twice it's followed once
 //   data-say       read out when a swap changes it: what it says, or its text
 //   data-other="…" text that a tap changes for this, and back
+//   data-picked="id"  field for photos: small ones of those picked are
+//                  shown in that element
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
 //
@@ -573,6 +575,68 @@
     }
   });
 
+  // A photo is sent as large as the app keeps them, and no larger: a phone
+  // takes them several times that. One the browser can't read is sent as
+  // it is, for the server to say so.
+  var paint = function (file, size) {
+    return createImageBitmap(file).then(function (img) {
+      var c = document.createElement("canvas"), on = c.getContext("2d");
+      size(c, img);
+      on.imageSmoothingQuality = "high";
+      var k = Math.max(c.width / img.width, c.height / img.height);
+      on.fillStyle = "#fff"; // behind what's see-through, or a JPEG has it black
+      on.fillRect(0, 0, c.width, c.height);
+      on.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
+      img.close();
+      return c;
+    });
+  };
+  var smaller = function (file) {
+    if (!(file instanceof File) || file.size < 500000 || !window.createImageBitmap) return Promise.resolve(file);
+    return paint(file, function (c, img) {
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+    }).then(function (c) {
+      return new Promise(function (done) {
+        c.toBlob(function (b) { done(b && b.size < file.size ? b : file); }, "image/jpeg", 0.9);
+      });
+    }).catch(function () { return file; });
+  };
+  each(document.querySelectorAll("input[data-picked]"), function (input) {
+    var box = document.getElementById(input.dataset.picked), last;
+    var show = function () {
+      var now = last = {};
+      box.replaceChildren();
+      // One at a time: a phone has little memory for them all.
+      Array.from(input.files).reduce(function (before, file) {
+        return before.then(function () {
+          return now === last && paint(file, function (c) { c.width = c.height = 208; });
+        }).then(function (c) {
+          if (now !== last) return; // others were picked meanwhile
+          c.setAttribute("role", "img");
+          c.setAttribute("aria-label", file.name);
+          box.append(c);
+        }).catch(function () {});
+      }, Promise.resolve());
+    };
+    input.addEventListener("change", show);
+    if (input.files.length) show(); // the browser remembered them
+  });
+
+  // body is what a form sends.
+  var body = function (form, data) {
+    if (form.enctype !== "multipart/form-data") return Promise.resolve(new URLSearchParams(data));
+    var parts = Array.from(data.entries()), out = new FormData();
+    // One at a time here too.
+    return parts.reduce(function (before, part) {
+      return before.then(function () { return smaller(part[1]); }).then(function (v) {
+        if (v instanceof Blob) out.append(part[0], v, "photo");
+        else out.append(part[0], v);
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  };
+
   // post sends a form and goes where the server says, as posting it would,
   // except that the browser's history doesn't grow: a page that posts to
   // itself is drawn again where it was. Any other answer (a field to fix,
@@ -580,9 +644,11 @@
   function post(form, button) {
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
-    fetch(form.getAttribute("action") || location.href, {
-      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" },
-      body: form.enctype === "multipart/form-data" ? data : new URLSearchParams(data),
+    files(form, false); // others picked meanwhile would hide what became of these
+    body(form, data).then(function (sent) {
+      return fetch(form.getAttribute("action") || location.href, {
+        method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: sent,
+      });
     }).then(function (r) {
       try {
         sessionStorage.setItem("changed", String(Date.now()));
@@ -634,14 +700,30 @@
     });
   }
 
+  // files lets photos be picked in a form, or not.
+  function files(form, on) {
+    each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
+  }
+
   // ready lets a form be sent again.
   function ready(form, button) {
     delete form.dataset.sent;
+    files(form, true);
     busy(button, false);
     root.classList.remove("loading");
   }
 
+  // An address may have a name after its number, or not: "/2-stew", "/2".
+  // Going to a part of the page there is keeps what it's showing.
   function go(to) {
+    var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1"); };
+    if (to.pathname !== location.pathname && bare(to.pathname) === bare(location.pathname)) {
+      to = new URL(location.pathname + (to.hash ? location.search : to.search) + to.hash, location.href);
+      if (to.search !== location.search) {
+        location.replace(to.href);
+        return;
+      }
+    }
     if (to.pathname !== location.pathname || to.search !== location.search) {
       location.assign(to.href);
       return;
@@ -666,6 +748,7 @@
     root.classList.remove("loading");
     each(document.querySelectorAll("form[data-sent]"), function (f) {
       delete f.dataset.sent;
+      files(f, true);
     });
     each(document.querySelectorAll(".busy"), function (b) {
       busy(b, false);

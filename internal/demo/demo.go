@@ -18,15 +18,16 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
 	"github.com/mechie/niuet/internal/notes"
+	"github.com/mechie/niuet/internal/photos"
 )
 
 // Partner is the login of the household's other person.
 const Partner = "sam@example.com"
 
 // Seed fills h, which must be empty, with a household of two: login, and
-// Partner. Dates are relative to now, so the data looks recent whenever it
+// Partner. Its photos go to files. Dates are relative to now, so the data looks recent whenever it
 // runs: the same now gives the same house.
-func Seed(ctx context.Context, h *house.House, login string, now time.Time) error {
+func Seed(ctx context.Context, h *house.House, files *photos.Files, login string, now time.Time) error {
 	login = strings.TrimSpace(login) // as the app reads who's asking
 	if login == "" {
 		return errors.New("a login is needed, to be let in with")
@@ -42,7 +43,7 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 	// What it adds was added over the last weeks, in the order run has it.
 	at := now.AddDate(0, 0, -40)
 	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(time.Hour); return at }}
-	sd := &seeder{at: &at, ctx: ctx, h: past, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past}, notes: &notes.Store{House: past}, now: now}
+	sd := &seeder{at: &at, ctx: ctx, h: past, files: files, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past}, notes: &notes.Store{House: past}, now: now}
 	sd.run(login)
 	return sd.err
 }
@@ -52,6 +53,7 @@ func Seed(ctx context.Context, h *house.House, login string, now time.Time) erro
 type seeder struct {
 	ctx       context.Context
 	h         *house.House
+	files     *photos.Files
 	cooking   *cooking.Store
 	lists     *lists.Store
 	notes     *notes.Store

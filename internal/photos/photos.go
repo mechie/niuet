@@ -1,0 +1,235 @@
+// Package photos keeps the pictures people add, for whichever section
+// they are added in: small JPEGs in a folder, under names that say
+// nothing. Which recipe or cook one is of, and what is said about it, is
+// in that section's tables.
+package photos
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/mechie/niuet/internal/db"
+)
+
+var (
+	// ErrImage is returned for a file that isn't a picture the app can
+	// read.
+	ErrImage = errors.New("not a picture the app can read")
+	// ErrTooBig is returned for one that would take too much memory.
+	ErrTooBig = errors.New("too large a picture")
+)
+
+// Path is where the app serves them.
+const Path = "/photos/"
+
+// Files is the folder they're in.
+type Files struct{ Dir string }
+
+// A File is a picture that's kept.
+type File struct {
+	Name string
+	W, H int
+}
+
+// URL is the picture's address, and Thumb that of a small square one.
+func (f File) URL() string   { return Path + f.Name }
+func (f File) Thumb() string { return Path + thumb(f.Name) }
+
+// names are those Save gives: random, so that an address says nothing.
+var names = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg$`)
+
+func thumb(name string) string { return strings.TrimSuffix(name, ".jpg") + "-t.jpg" }
+
+// Save keeps a picture: made small, upright, and without anything else
+// its file said, such as where it was taken.
+func (s *Files) Save(from io.Reader) (File, error) {
+	photo, small, size, err := shrink(from)
+	if err != nil {
+		return File{}, err
+	}
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return File{}, err
+	}
+	f := File{Name: strings.ToLower(rand.Text()) + ".jpg", W: size.X, H: size.Y}
+	if err := errors.Join(put(s.Dir, f.Name, photo), put(s.Dir, thumb(f.Name), small)); err != nil {
+		s.Drop(f)
+		return File{}, err
+	}
+	return f, nil
+}
+
+// put writes a picture under another name, of its own, and gives it the
+// one it's to have once it's all on the disk, so that whoever finds one
+// finds all of it, also when two write the same.
+func put(dir, name string, body []byte) error {
+	f, err := os.CreateTemp(dir, name+".*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(body)
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		err = os.Rename(f.Name(), filepath.Join(dir, name))
+	}
+	if err != nil {
+		_ = os.Remove(f.Name()) // at worst it takes up space
+		return err
+	}
+	// Best effort, as for a snapshot: not every filesystem can.
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- the folder they're in
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
+}
+
+// Drop deletes pictures that were saved for something that then wasn't.
+// One that anything was ever written about stays, because taking it off a
+// recipe can be undone.
+func (s *Files) Drop(files ...File) {
+	for _, f := range files {
+		for _, name := range []string{f.Name, thumb(f.Name)} {
+			_ = os.Remove(filepath.Join(s.Dir, name)) // at worst it takes up space
+		}
+	}
+}
+
+// ServeHTTP serves a picture. One never changes, so browsers may keep it.
+func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, Path)
+	if !names.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := fs.Stat(os.DirFS(s.Dir), name); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFileFS(w, r, os.DirFS(s.Dir), name) // #nosec G703 -- it matched names
+}
+
+// Copy puts what's in the folder from and not in to there, or there but
+// not whole: photos are added and never change, so a backup of them only
+// grows. One it can't copy doesn't stop it. It returns how many files it
+// copied.
+func Copy(to, from string) (int, error) {
+	files, err := kept(from)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var failed []error
+	for _, f := range files {
+		same, err := whole(to, f)
+		if err == nil && !same {
+			if err = copyFile(to, from, f.Name()); err == nil {
+				n++
+			}
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) { // or it was deleted meanwhile
+			failed = append(failed, err)
+		}
+	}
+	return n, errors.Join(failed...)
+}
+
+func copyFile(to, from, name string) error {
+	body, err := os.ReadFile(filepath.Join(from, name)) // #nosec G304 -- it matched names
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return err
+	}
+	return put(to, name, body)
+}
+
+// Missing are the pictures the database names that aren't in dir:
+// each section says in the file column of its _photos table what it has.
+// d may be from before any of them.
+func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
+	one := func(r *sql.Rows, s *string) error { return r.Scan(s) }
+	tables, err := db.Collect(ctx, d, one, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range tables {
+		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			for _, name := range []string{f, thumb(f)} {
+				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
+					out = append(out, name)
+				} else if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// Uncopied is how many of the pictures in the folder from were there
+// before a time and still aren't in to.
+func Uncopied(to, from string, before time.Time) (int, error) {
+	files, err := kept(from)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, f := range files {
+		same, err := whole(to, f)
+		if err != nil {
+			return n, err
+		}
+		if fi, err := f.Info(); !same && err == nil && fi.ModTime().Before(before) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// kept are the pictures in a folder, which may not be there yet.
+func kept(dir string) (out []fs.DirEntry, err error) {
+	files, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	for _, f := range files {
+		if names.MatchString(f.Name()) && f.Type().IsRegular() {
+			out = append(out, f)
+		}
+	}
+	return out, err
+}
+
+// whole says whether a folder has a picture, all of it: one that was cut
+// short is replaced, and never replaces a longer one. One that was deleted
+// since its folder was read is done with.
+func whole(dir string, f fs.DirEntry) (bool, error) {
+	want, err := f.Info()
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	got, err := os.Stat(filepath.Join(dir, f.Name()))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && got.Size() >= want.Size(), err
+}
