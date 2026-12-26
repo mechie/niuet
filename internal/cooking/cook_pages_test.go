@@ -22,7 +22,7 @@ func TestLogCook(t *testing.T) {
 	b := newBrowser(t)
 	id := add(t, b.s, Details{Title: "Buns"}, Content{Ingredients: ingredients("500 g flour")})
 	at := Path(id, "Buns")
-	b.Get(at).OK(200).Has(`href="` + at + `/cook"`)
+	b.Get(at).OK(200).Has(`href="` + at + `/cook?version=1"`)
 	page := b.Get(at + "/cook").OK(200)
 	page.Has("How was it?", "Buns", `type="date" name="on" value="2026-03-01"`, `name="by" value="1" checked>alex`, `name="by" value="2">sam`,
 		`name="rating" value="1" data-cat="yuck" data-dog="yuck" aria-label="0.5 stars"`, `value="10" data-cat="happy" data-dog="happy" aria-label="5 stars"`,

@@ -1,0 +1,36 @@
+{{define "header"}}
+{{$d := .Data}}
+<header class="top steps-top">
+  <a class="icon-button" href="{{$d.URL}}" aria-label="{{t "cooking.stop"}}">{{icon "close"}}</a>
+  <h1 class="unseen">{{.Title}}</h1><span class="clip" aria-hidden="true">{{.Title}}</span>
+  <details class="menu all" data-hook="all-ingredients">
+    <summary class="button">{{t "cooking.ingredients"}}</summary>
+    <div class="card" id="all">
+      <div class="servings">
+        {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="all step" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
+        <span data-say>{{$d.Makes}}</span>
+        {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="all step" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
+      </div>
+      {{range $d.Groups}}{{with .Name}}<h2>{{.}}</h2>{{end}}
+      <ul class="ingredients">{{range .Items}}<li><span class="much">{{template "amount" .}}</span><span>{{.Name}}{{with .Note}}<span class="meta">, {{.}}</span>{{end}}{{if .Optional}} <span class="meta">({{t "cooking.optional"}})</span>{{end}}</span></li>
+      {{end}}</ul>{{end}}
+    </div>
+  </details>
+</header>{{end}}
+{{define "heading"}}{{""}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="stepping" id="step" data-awake>
+  <div class="at" role="img" data-say="{{t "cooking.step_of" $d.Step $d.Of}}" aria-label="{{t "cooking.step_of" $d.Step $d.Of}}">{{range $d.Dots}}<span{{if .}} class="past"{{end}}></span>{{end}}</div>
+  <p class="now">{{range $i, $part := $d.Text}}{{if .Other}}<span data-other="{{.Other}}" data-key="step{{$d.Step}}-{{$i}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{with $d.Needs}}<ul class="card needs">{{range .}}<li>{{if .Amount}}<span class="much">{{template "amount" .}}</span>{{end}}<span>{{.Name}}{{with .Note}}<span class="meta">, {{.}}</span>{{end}}{{if .Optional}} <span class="meta">({{t "cooking.optional"}})</span>{{end}}</span></li>
+  {{end}}</ul>{{end}}
+  {{if $d.Timers}}<div class="timing">{{range $d.Timers}}<button type="button" data-timer="{{.}}" data-step="{{t "cooking.step_of" $d.Step $d.Of}}" aria-label="{{t "cooking.timer" (clock .)}}" hidden>{{icon "timer"}}{{clock .}}</button>
+  {{end}}</div>{{end}}
+  <nav class="onward" aria-label="{{t "cooking.steps"}}">
+    {{with $d.Prev}}<a class="button" href="{{.}}" data-swap="all step" data-top data-key="previous" aria-label="{{t "cooking.previous"}}">{{icon "back"}}</a>{{end}}
+    {{if lt $d.Step $d.Of}}<a class="button primary" href="{{$d.Next}}" data-swap="all step" data-top data-key="next">{{t "cooking.next"}}</a>{{else}}<a class="button primary" href="{{$d.Next}}" data-key="next">{{t "cooking.done"}}</a>{{end}}
+  </nav>
+</div>
+<div class="timers" data-timers data-stop="{{t "cooking.timer_stop"}}" data-done="{{t "cooking.timer_done"}}"></div>
+{{end}}

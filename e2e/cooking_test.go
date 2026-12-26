@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
@@ -86,6 +87,38 @@ func TestScaleQuickly(t *testing.T) {
 	s.eventually("nothing less than 1, and the focus on more", s.shows(`#ingredients:not(:has(a[data-key=fewer])) a[data-key=more]:focus`))
 }
 
+// A tap on what changes with the servings waits for them, if it comes
+// before they're there.
+func TestScaleAndGo(t *testing.T) {
+	s := start(t, seeded)
+	quickly := func(keys ...string) {
+		t.Helper()
+		for i, key := range keys {
+			keys[i] = `document.querySelector("a[data-key=` + key + `]").click()`
+		}
+		step(s, "tap quickly", chromedp.Evaluate[bool](strings.Join(keys, "; ")+"; true"))
+	}
+	// The page may be on its way out as it's asked. The next has to be
+	// loaded too, or its links are plain ones.
+	loaded := func(path string) func(context.Context) bool {
+		return func(ctx context.Context) bool {
+			done, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.readyState === "complete" && location.pathname + location.search === "`+path+`"`))
+			return err == nil && done
+		}
+	}
+	s.open("/cooking/r/2")
+	quickly("more", "more", "start")
+	s.eventually("the first step for 8", loaded("/cooking/r/2-smoky-black-bean-chili/steps?for=8&version=2"))
+	quickly("more", "next", "next", "fewer", "fewer")
+	s.eventually("the second step for 7", func(context.Context) bool {
+		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2"
+	})
+	// One that's gone by then doesn't take those after it along.
+	s.open("/cooking/r/2?for=2")
+	quickly("fewer", "fewer", "start")
+	s.eventually("the first step for 1", loaded("/cooking/r/2-smoky-black-bean-chili/steps?for=1&version=2"))
+}
+
 // A filter tapped before the list has followed keeps what was typed.
 func TestFilterWhileTyping(t *testing.T) {
 	s := start(t, seeded)
@@ -131,7 +164,7 @@ func TestRateCook(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := start(t, opts...)
 			s.open("/cooking/r/5")
-			s.tapToLoad(`main > a.primary`)
+			s.tapToLoad(`[data-hook=made]`)
 			shown := func(face string) bool {
 				return step(s, "faces", chromedp.Evaluate[string](`getComputedStyle(document.querySelector(".faces `+face+`")).display`)) != "none"
 			}
@@ -254,5 +287,95 @@ func TestKitchen(t *testing.T) {
 				t.Error("Cumin isn't as it was before it ran out")
 			}
 		})
+	}
+}
+
+// More and fewer servings while cooking leave the focus on their buttons
+// and a temperature in the scale it was turned to.
+func TestScaleStep(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/4/steps?step=3")
+	s.tap(`.now button.other`)
+	turned := s.text(`.now button.other`)
+	if !strings.Contains(turned, "°C") {
+		t.Fatalf("the oven is at %s", turned)
+	}
+	s.tap(`[data-hook=all-ingredients] summary`)
+	s.tap(`#all a[data-key=more]`)
+	s.eventually("the amounts for 2", s.shows(`#all a[data-key=more][href*="for=3"]`))
+	s.eventually("the button keeps the focus", s.shows(`#all a[data-key=more]:focus`))
+	if got := s.text(`.now button.other`); got != turned {
+		t.Errorf("for 2, the oven is at %s, not %s", got, turned)
+	}
+}
+
+func TestCookingMode(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/2")
+	s.tap(`[data-key=more]`)
+	s.eventually("the way in to follow", s.shows(`#start a[href*="for=7"]`))
+	s.tapToLoad(`#start .primary`)
+	s.tap(`[data-key=next]`)
+	s.eventually("the second step", s.shows(`.at .past:nth-of-type(2)`))
+	s.wantText(`body > [aria-live].unseen`, "Step 2 of 4")
+	if got := s.path(); got != "/cooking/r/2-smoky-black-bean-chili/steps?for=7&step=2&version=2" {
+		t.Errorf("the second step is at %s", got)
+	}
+
+	// A timer goes on over the steps and out of them, rings, and goes with
+	// a tap for good.
+	step(s, "shorten", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 2`))
+	s.tap(`[data-timer]`)
+	// A step longer than the screen: the next is shown from its top.
+	step(s, "scroll down", chromedp.Evaluate[any](`document.querySelector(".now").style.minHeight = "2000px"`))
+	s.tap(`[data-key=next]`)
+	s.eventually("the third step", s.shows(`.at .past:nth-of-type(3)`))
+	if y := step(s, "how far down", chromedp.Evaluate[float64](`scrollY`)); y != 0 {
+		t.Errorf("the next step shows from %v px down", y)
+	}
+	at := s.path()
+	if s.count(`.timer`) != 1 {
+		t.Error("the next step has no timer")
+	}
+	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili"]`)
+	s.eventually("it to ring", s.shows(`.timer.done`))
+	s.wantText(`body > [role=alert].unseen`, "Time's up: Step 2 of 4")
+	s.tap(`.timer`)
+	s.open(at)
+	if s.count(`.timer`) != 0 {
+		t.Error("the timer is still there")
+	}
+	// One that there's no room to keep goes on here, beside one that's kept.
+	s.open("/cooking/r/2/steps?step=2")
+	s.tap(`[data-timer]`)
+	step(s, "fill the storage", chromedp.Evaluate[any](`Storage.prototype.setItem = () => { throw new Error("full"); }`))
+	s.tap(`[data-timer]`)
+	time.Sleep(600 * time.Millisecond) // they look twice
+	if n := s.count(`.timer`); n != 2 {
+		t.Errorf("%d timers", n)
+	}
+	for range 2 {
+		s.tap(`.timer`)
+	}
+	if s.count(`.timer`) != 0 {
+		t.Error("a timer is still there")
+	}
+	s.open(at)
+
+	// The list with everything stays open as its amounts change.
+	s.tap(`.all summary`)
+	s.tap(`.all [data-key=more]`)
+	s.eventually("more of it", func(context.Context) bool {
+		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=8&step=3&version=2"
+	})
+	if s.count(`.all[open]`) != 1 {
+		t.Error("the list closed")
+	}
+	s.tap(`.steps-top .clip`)
+	s.tap(`[data-key=next]`)
+	s.eventually("the last step", s.shows(`.at span:last-child.past`))
+	s.tapToLoad(`[data-key=next]`)
+	if s.count(`.rate`) != 1 {
+		t.Errorf("it ends at %s", s.path())
 	}
 }

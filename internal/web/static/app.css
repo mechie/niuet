@@ -123,7 +123,7 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 .menu summary::-webkit-details-marker, .notes summary::-webkit-details-marker { display: none; }
 .menu summary svg { stroke-width: 3.2; }
 .menu > div { position: absolute; z-index: 4; top: 100%; right: var(--s-2); width: max-content; min-width: 13rem; max-width: 18rem; padding: var(--s-1) 0; background: var(--raised); box-shadow: var(--shadow-2); }
-.menu :is(a, button) { width: 100%; min-height: 48px; padding: 0 var(--s-4); display: flex; align-items: center; justify-content: flex-start; gap: 12px; border: 0; border-radius: 0; color: var(--fg); font-size: 1rem; font-weight: 600; text-align: left; text-decoration: none; }
+.menu:not(.all) :is(a, button) { width: 100%; min-height: 48px; padding: 0 var(--s-4); display: flex; align-items: center; justify-content: flex-start; gap: 12px; border: 0; border-radius: 0; color: var(--fg); font-size: 1rem; font-weight: 600; text-align: left; text-decoration: none; }
 .menu button.remove { padding: 0 var(--s-4); color: var(--danger); }
 .group { margin-bottom: var(--s-5); }
 .group > h2 { margin: 0 4px var(--s-2); font-size: 0.9375rem; letter-spacing: 0; color: var(--muted); }
@@ -267,6 +267,40 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .foot a { flex: none; display: flex; align-items: center; min-height: var(--tap); margin: -10px 0; font-size: 0.9375rem; font-weight: 600; }
 .primary + .card { margin-top: var(--s-4); }
+
+/* Cooking, step by step: big enough to read from the other side of the
+   counter, and to tap with a knuckle. */
+.start { display: flex; gap: 10px; }
+.start .primary { flex: 1; width: auto; }
+.round { flex: none; width: 54px; height: 54px; padding: 0; }
+.start + .card { margin-top: var(--s-4); }
+.top.steps-top { gap: 12px; margin-top: var(--s-1); }
+.steps-top .clip { flex: 1; font-weight: 600; }
+.all > div { width: min(22rem, calc(100vw - 32px)); max-width: none; max-height: 75dvh; overflow-y: auto; padding: var(--s-1) 14px var(--s-3); }
+.all .servings { justify-content: space-between; margin: 0 -10px; }
+.all h2 { padding-top: 10px; font-size: 0.875rem; letter-spacing: 0; color: var(--muted); }
+.at { display: flex; margin: var(--s-2) 0 0 4px; }
+.at span { flex: 1; height: 5px; border-right: 5px solid transparent; background: var(--line) padding-box; }
+.at .past { background-color: var(--accent); }
+.stepping { min-height: calc(100dvh - 90px - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: var(--s-5); }
+.stepping .now { margin: var(--s-5) 4px 0; font-size: 1.6875rem; line-height: 1.32; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; white-space: pre-line; }
+.stepping .needs { padding: 4px 14px; }
+.needs li { min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 14px; font-size: 1.125rem; }
+.needs li + li { border-top: 1px solid var(--line); }
+.needs .much { flex: none; width: 6.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.needs button.other { width: 100%; min-height: var(--tap); padding: 0 var(--s-2); justify-content: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent-soft-fg); text-align: center; }
+.now button.other { position: relative; }
+.timing { display: flex; flex-wrap: wrap; gap: 10px; }
+.timing button { min-height: 48px; padding: 0 18px; border: 0; background: var(--accent-soft); color: var(--accent-soft-fg); font-size: 1.0625rem; font-weight: 700; }
+.timers { position: fixed; z-index: 4; left: var(--s-4); right: var(--s-4); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); max-width: 38rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 10px; pointer-events: none; }
+.timer { min-height: 56px; padding: 0 20px; border: 0; background: var(--raised); box-shadow: var(--shadow-2); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: auto; }
+.timer.done { background: var(--star); color: var(--accent-fg); }
+.timer.done .meta { color: inherit; }
+.onward { margin-top: auto; padding-bottom: var(--s-1); display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+/* A timer that runs floats over what's above the buttons. */
+.stepping:has(~ .timers > .timer) .onward { padding-top: 72px; }
+.onward .button { min-height: 60px; }
+.onward .primary { grid-column: 2; font-size: 1.1875rem; }
 
 /* The kitchen: what's on a shelf, and what tapping it offers. */
 .shelf { margin-top: 18px; padding: 12px var(--s-4) 2px; }

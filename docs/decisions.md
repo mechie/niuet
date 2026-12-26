@@ -199,3 +199,10 @@ phone, takes a pasted recipe, and needs no JavaScript. A line that still
 reads as the form wrote it is the ingredient it was, whole, so saving
 without touching anything changes nothing, and what a line can't tell is
 only read again on the lines someone changed.
+
+### Step by step, the server finds what a step needs (2026-12-22)
+Cooking mode shows each step with the ingredients it uses and a timer for
+each time it gives. Recipes don't store either: both are read from the
+step's own words, which keeps writing one simple, works for every recipe
+already saved, and at worst shows an ingredient too many or leaves one out
+("everything but the butter"). The whole list is always one tap away.

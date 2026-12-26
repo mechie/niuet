@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -41,6 +42,7 @@ var pageTypes = map[string]reflect.Type{
 	"write":    reflect.TypeFor[writePage](),
 	"dish":     reflect.TypeFor[dishPage](),
 	"note":     reflect.TypeFor[notePage](),
+	"steps":    reflect.TypeFor[stepsPage](),
 	"kitchen":  reflect.TypeFor[kitchenPage](),
 	"item":     reflect.TypeFor[itemPage](),
 }
@@ -53,6 +55,7 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"topping":   drawTopping, "colour": drawColour,
 		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
 		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
+		"clock":   func(s int) string { return clock(p, s) },
 		"noteURL": noteURL,
 		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
 		"join":    func(v []string) string { return strings.Join(v, ", ") },
@@ -79,6 +82,18 @@ func minutes(p *i18n.Printer, n int) string {
 	}
 }
 
+// clock is what a timer is set for: "30 s", "8 min", "1 min 30 s".
+func clock(p *i18n.Printer, seconds int) string {
+	s := p.T("cooking.sec", seconds%60)
+	switch {
+	case seconds < 60:
+		return s
+	case seconds%60 == 0:
+		return minutes(p, seconds/60)
+	}
+	return minutes(p, seconds/60) + " " + s
+}
+
 func routes(a *web.App, mux web.Router) {
 	p := &pages{App: a, Store: &Store{House: a.House}}
 	mux.HandleFunc("GET "+home, p.recipes)
@@ -88,6 +103,7 @@ func routes(a *web.App, mux web.Router) {
 	p.cookRoutes(mux)
 	p.writeRoutes(mux)
 	p.kitchenRoutes(mux)
+	mux.HandleFunc("GET /cooking/r/{recipe}/steps", p.steps)
 }
 
 type pages struct {
@@ -222,16 +238,15 @@ type recipePage struct {
 	Old    bool   // not the newest version
 	Rating Score
 	Rated  int // the version Rating is of
-	// How much it makes, or how many times over it's made when it doesn't
-	// say, with the addresses of less and more; "" at the ends.
-	Makes, Fewer, More string
-	Groups             []ingredientGroup
-	Steps              [][]amount.Part
-	Made               string // where to say how it went
-	Times              int    // cooks of the version shown
-	Link               string
-	LinkName           string // the site it's on
-	CookRows           []cookRow
+	scaling
+	Groups   []ingredientGroup
+	Start    string // where to cook it step by step; "": it has no steps
+	Steps    [][]amount.Part
+	Made     string // where to say how it went
+	Times    int    // cooks of the version shown
+	Link     string
+	LinkName string // the site it's on
+	CookRows []cookRow
 }
 
 type ingredientGroup struct {
@@ -265,21 +280,16 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	}
 	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Key: rand.Text(), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
-	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
+	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, rec.Version.Number)
 
 	want, _ := strconv.Atoi(v.Get("for"))
-	factor := d.scale(p, want)
-	for i, g := range rec.Version.Ingredients {
-		if n := len(d.Groups); n == 0 || d.Groups[n-1].Name != g.Section {
-			d.Groups = append(d.Groups, ingredientGroup{Name: g.Section})
-		}
-		much := g.Scaled(factor)
-		row := ingredientRow{Key: i, Ingredient: g, Amount: much.Show(p)}
-		if much.Converts() {
-			row.Other = much.Convert().Show(p)
-		}
-		items := &d.Groups[len(d.Groups)-1].Items
-		*items = append(*items, row)
+	// Its links stay on the version shown, or a new one's ingredients would
+	// join this one's steps.
+	keep := url.Values{"version": {strconv.Itoa(rec.Version.Number)}}
+	d.scaling = scale(p, rec.Version.Yield, want, d.URL, keep)
+	d.Groups = grouped(p, rec.Version.Ingredients, d.factor)
+	if len(rec.Version.Steps) > 0 {
+		d.Start = address(d.URL+"/steps", d.keep)
 	}
 	for _, step := range rec.Version.Steps {
 		d.Steps = append(d.Steps, amount.Temperatures(step))
@@ -301,11 +311,18 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// scale fills in how much the page is for, want or what the recipe says,
-// and returns how many times the recipe that is. Its links stay on the
-// version shown, or a new one's ingredients would join this one's steps.
-func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
-	y := d.Recipe.Version.Yield
+// scaling is how much a page is for: how much it makes, or how many times
+// over it's made when it doesn't say, with the addresses of less and more;
+// "" at the ends.
+type scaling struct {
+	Makes, Fewer, More string
+	factor             float64    // times the recipe
+	keep               url.Values // what other addresses need to stay at it
+}
+
+// scale is y made for want, or for what it says when that's no amount. The
+// addresses are at's, with the rest of what keep asks for.
+func scale(p *i18n.Printer, y Yield, want int, at string, keep url.Values) scaling {
 	base := y.Low
 	if base == 0 {
 		base = 1
@@ -314,28 +331,31 @@ func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
 	if want >= 1 && want <= most {
 		now = float64(want)
 	}
-	factor := now / base
+	s := scaling{factor: now / base}
 	n := amount.Number(p, now)
 	if y.High > 0 {
-		n += "–" + amount.Number(p, amount.Amount{Low: y.High}.Scale(factor).Low)
+		n += "–" + amount.Number(p, amount.Amount{Low: y.High}.Scale(s.factor).Low)
 	}
 	switch {
 	case y.Low == 0:
-		d.Makes = p.T("cooking.times", n)
+		s.Makes = p.T("cooking.times", n)
 	case y.Unit == "":
-		d.Makes = p.T("cooking.serves", n)
+		s.Makes = p.T("cooking.serves", n)
 	default:
-		d.Makes = p.T("cooking.makes", n, y.Unit)
+		s.Makes = p.T("cooking.makes", n, y.Unit)
+	}
+	with := func(n float64) url.Values {
+		u := maps.Clone(keep)
+		if n != base {
+			u.Set("for", strconv.Itoa(int(n)))
+		}
+		return u
 	}
 	to := func(n float64) string {
 		if n != base && (n < 1 || n > most) {
 			return ""
 		}
-		u := url.Values{"version": {strconv.Itoa(d.Recipe.Version.Number)}}
-		if n != base {
-			u.Set("for", strconv.Itoa(int(n)))
-		}
-		return d.URL + "?" + u.Encode()
+		return address(at, with(n))
 	}
 	// In whole numbers, stopping at what the recipe makes on the way.
 	fewer, more := min(math.Ceil(now)-1, most), math.Floor(now)+1
@@ -345,8 +365,33 @@ func (d *recipePage) scale(p *i18n.Printer, want int) float64 {
 	if now < base && (base < more || more > most) {
 		more = base
 	}
-	d.Fewer, d.More = to(fewer), to(more)
-	return factor
+	s.Fewer, s.More, s.keep = to(fewer), to(more), with(now)
+	return s
+}
+
+func address(at string, u url.Values) string {
+	if len(u) == 0 {
+		return at
+	}
+	return at + "?" + u.Encode()
+}
+
+// grouped are ingredients under the groups they're in, factor times over.
+func grouped(p *i18n.Printer, in []Ingredient, factor float64) []ingredientGroup {
+	var out []ingredientGroup
+	for i, g := range in {
+		if n := len(out); n == 0 || out[n-1].Name != g.Section {
+			out = append(out, ingredientGroup{Name: g.Section})
+		}
+		much := g.Scaled(factor)
+		row := ingredientRow{Key: i, Ingredient: g, Amount: much.Show(p)}
+		if much.Converts() {
+			row.Other = much.Convert().Show(p)
+		}
+		items := &out[len(out)-1].Items
+		*items = append(*items, row)
+	}
+	return out
 }
 
 // rating is the average score of the newest version anyone rated, and

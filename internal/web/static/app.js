@@ -16,8 +16,15 @@
 //   data-most="n"  no more than n of its boxes stay ticked: the one ticked
 //                  first makes way
 //   data-typed     its links keep what's typed in that form
-//   data-key       names an element across a swap, to keep the focus on it
-//   data-say       text read out when a swap changes it
+//   data-awake     the screen stays on while this is in the page
+//   data-timer="n" hidden button shown here: a tap starts a timer of n
+//                  seconds in the data-timers element, which rings until
+//                  it's tapped (its texts are data-stop and data-done)
+//   data-key       names an element across a swap, to keep the focus on it,
+//                  and a tapped link that the swap under way is to redraw
+//   data-top       link whose swap is another page's worth: shown from its
+//                  top, and tapped twice it's followed once
+//   data-say       read out when a swap changes it: what it says, or its text
 //   data-other="…" text that a tap changes for this, and back
 //   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
@@ -144,7 +151,9 @@
 
   // swap asks for a page and puts only its elements with these ids in
   // this one. Of two asked for at once, the last one counts.
-  var asking, tapped, more = 0;
+  // Links tapped meanwhile that it's to change (by data-key) wait for their
+  // new address.
+  var asking, tapped, parts = "", taps = [];
   // A swap puts its text in new elements, which a screen reader may not
   // read out, so what it should say goes through one that stays.
   var said;
@@ -154,7 +163,7 @@
     said.setAttribute("aria-live", "polite");
     document.body.append(said);
   }
-  var swap = function (url, ids, preview) {
+  var swap = function (url, ids, preview, top) {
     if (asking) asking.abort();
     var mine = (asking = new AbortController());
     root.classList.add("loading");
@@ -163,45 +172,58 @@
       return r.text();
     }).then(function (text) {
       var page = new DOMParser().parseFromString(pages.createHTML(text), "text/html");
-      var focus = document.activeElement && document.activeElement.dataset.key;
+      var focused = document.activeElement, focus = focused && focused.dataset.key;
       ids.split(" ").forEach(function (id) {
         var was = document.getElementById(id), now = page.getElementById(id);
         if (!was || !now) return;
         was.replaceWith(now);
         others(now);
-        var say = now.querySelector("[data-say]");
-        if (said && say) said.textContent = say.textContent;
-        if (focus && !now.contains(document.activeElement)) {
-          // At the last of them there's only the way back.
-          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') || now.querySelector("a[data-key]");
+        var say = now.querySelector("[data-say]"), old = was.querySelector("[data-say]");
+        var says = function (s) { return s && (s.dataset.say || s.textContent); };
+        if (said && say && says(say) !== says(old)) said.textContent = says(say);
+        timers(now);
+        if (focus && was.contains(focused)) {
+          // At the last of them there's only the way back, beside what's said.
+          var again = now.querySelector(':is(a, button)[data-key="' + CSS.escape(focus) + '"]') ||
+            (say && say.parentNode.querySelector("a[data-key]"));
           if (again) again.focus({ preventScroll: true });
         }
       });
       if (!preview) history.replaceState(history.state, "", url);
       root.classList.remove("loading");
+      if (top) scrollTo(0, 0);
       if (asking !== mine) return;
       asking = null;
-      var next = more && document.querySelector('a[data-swap][data-key="' + CSS.escape(tapped) + '"]');
-      more = next ? more - 1 : 0;
-      if (next) swap(next.href, next.dataset.swap);
+      // One that's gone, as fewer than one serving is, is passed over.
+      for (var next; taps.length && !next;) next = document.querySelector('a[data-key="' + CSS.escape(taps.shift()) + '"]');
+      if (next) follow(next);
     }).catch(function (err) {
       if (err.name === "AbortError") return;
       location.assign(url); // the browser says what's wrong
     });
   };
-  document.addEventListener("click", function (ev) {
-    var a = ev.target.closest && ev.target.closest("a[data-swap]");
-    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-    ev.preventDefault();
-    // Tapped again before the answer: its address is about to change, so
-    // the new one is followed then.
-    if (asking && a.dataset.key && a.dataset.key === tapped) {
-      more++;
-      return;
-    }
+  var follow = function (a) {
     tapped = a.dataset.key;
-    more = 0;
-    swap(a.href, a.dataset.swap);
+    parts = a.dataset.swap;
+    if (parts) swap(a.href, parts, false, a.dataset.top !== undefined);
+    else location.assign(a.href);
+  };
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-swap], a[data-key]");
+    if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    var key = a.dataset.key;
+    var changing = asking && tapped && key && parts.split(" ").some(function (id) {
+      var part = document.getElementById(id);
+      return part && part.contains(a);
+    });
+    if (!changing && !a.dataset.swap) return;
+    ev.preventDefault();
+    if (!changing) {
+      taps = [];
+      follow(a);
+    } else if (a.dataset.top === undefined || key !== (taps[taps.length - 1] || tapped)) {
+      taps.push(key);
+    }
   });
   each(document.querySelectorAll("form[data-live]"), function (form) {
     var timer, preview = form.method === "post";
@@ -252,6 +274,145 @@
       while (ticked.length > Number(group.dataset.most)) ticked.shift().checked = false;
     });
   });
+
+  // Timers live outside what's swapped, so they go on from step to step,
+  // and are kept, so they do on every other page too. The sound they make
+  // needs a tap first: the one that starts it, or any later one.
+  var ring;
+  var sound = function () {
+    var Sound = window.AudioContext || window.webkitAudioContext;
+    if (!ring && Sound) ring = new Sound();
+    if (ring && ring.state !== "running") ring.resume().catch(function () {});
+  };
+  var beep = function () {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (!ring) return;
+    if (ring.state !== "running") ring.resume().catch(function () {});
+    [0, 0.25].forEach(function (at) {
+      var o = ring.createOscillator(), g = ring.createGain();
+      o.frequency.value = 880;
+      g.gain.value = 0.3;
+      o.connect(g).connect(ring.destination);
+      o.start(ring.currentTime + at);
+      o.stop(ring.currentTime + at + 0.15);
+    });
+  };
+  // Each is kept by itself, so that two tabs can change them at once.
+  // Without storage, or with no room there, they're only this page's.
+  var unkept = [];
+  var nameOf = function (t) { return "timer " + t.ends + " " + t.step; };
+  var running = function () {
+    var list = unkept.slice();
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        var t = k.indexOf("timer ") === 0 && localStorage.getItem(k);
+        if (t) list.push(JSON.parse(t));
+      });
+    } catch (e) {}
+    return list.sort(function (a, b) { return a.ends - b.ends; });
+  };
+  var keep = function (t) {
+    try {
+      localStorage.setItem(nameOf(t), JSON.stringify(t));
+    } catch (e) {
+      unkept.push(t);
+    }
+  };
+  var drop = function (t) {
+    unkept = unkept.filter(function (o) { return nameOf(o) !== nameOf(t); });
+    try {
+      localStorage.removeItem(nameOf(t));
+    } catch (e) {}
+  };
+  var same = function (t) { return function (o) { return nameOf(o) === nameOf(t); }; };
+  // What says a timer is up, beside its button, whose own words a screen
+  // reader doesn't read out as they change.
+  var up = document.createElement("div");
+  up.className = "unseen";
+  up.setAttribute("role", "alert");
+  document.body.append(up);
+  var run = function (t) {
+    var rang = 0, box = document.querySelector("[data-timers]");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "timers";
+      box.dataset.timers = "";
+      document.body.append(box);
+    }
+    var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
+    b.type = "button";
+    b.className = "timer";
+    b.timer = t;
+    var stop = document.createElement("span");
+    stop.className = "unseen";
+    stop.textContent = t.stop + ":";
+    of.className = "meta";
+    of.textContent = t.step;
+    b.append(stop, " ", left, " ", of);
+    box.append(b);
+    var going = setInterval(tick, 250);
+    function tick() {
+      if (!b.isConnected || !running().some(same(t))) { // stopped, maybe elsewhere
+        clearInterval(going);
+        b.remove();
+        return;
+      }
+      var s = Math.ceil((t.ends - Date.now()) / 1000);
+      if (s > 0) {
+        left.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+        return;
+      }
+      if (!rang) {
+        b.classList.add("done");
+        left.textContent = t.done;
+        up.textContent = t.done + ": " + t.step;
+      }
+      if (rang++ % 8 === 0) beep(); // every two seconds
+    }
+    b.addEventListener("click", function () {
+      drop(t);
+      tick();
+    });
+    tick();
+  };
+  // One that ended long ago has nothing left to say.
+  running().forEach(function (t) {
+    if (t.ends > Date.now() - 30 * 60 * 1000) run(t);
+    else drop(t);
+  });
+  // Back at a page the browser kept, those started since show too.
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted) return;
+    var shown = Array.from(document.querySelectorAll(".timer"));
+    running().forEach(function (t) {
+      if (!shown.some(function (b) { return same(t)(b.timer); })) run(t);
+    });
+  });
+  document.addEventListener("pointerup", function () { if (running().length) sound(); });
+  document.addEventListener("visibilitychange", function () { if (ring && document.visibilityState === "visible") sound(); });
+  var timers = function (within) {
+    each(within.querySelectorAll("button[data-timer]"), function (b) { b.hidden = false; });
+  };
+  timers(document);
+  document.addEventListener("click", function (ev) {
+    var from = ev.target.closest && ev.target.closest("button[data-timer]");
+    var box = document.querySelector("[data-timers]");
+    if (!from || !box) return;
+    sound();
+    var t = { ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
+    keep(t);
+    run(t);
+  });
+
+  // The screen stays on; the browser lets go of it whenever the page is
+  // hidden.
+  if (document.querySelector("[data-awake]") && navigator.wakeLock) {
+    var awake = function () {
+      if (document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(function () {});
+    };
+    awake();
+    document.addEventListener("visibilitychange", awake);
+  }
 
   // A menu closes on a tap outside it, and on Escape.
   var menus = function (ev) {
