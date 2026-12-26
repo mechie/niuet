@@ -6,7 +6,7 @@ func TestExport(t *testing.T) {
 	s := newStore(t)
 	market := s.with(t, "Market", "Eggs", "Milk")
 	did(t)(s.Tick(t.Context(), sam, market, s.find(t, market, "Eggs"), true))
-	party := s.with(t, "Party", "Balloons")
+	party := s.with(t, "Party <us>", "Balloons *big*")
 	did(t)(s.Archive(t.Context(), alex, party))
 	const want = `# Lists
 
@@ -15,9 +15,9 @@ func TestExport(t *testing.T) {
 - [ ] Milk
 - [x] Eggs
 
-## Party (archived)
+## Party \<us> (archived)
 
-- [ ] Balloons
+- [ ] Balloons \*big\*
 `
 	written := 0
 	if err := Export(t.Context(), s.House, func(name, text string) error {

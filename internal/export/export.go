@@ -81,7 +81,7 @@ func Write(ctx context.Context, w io.Writer, h *house.House, files *photos.Files
 
 // data writes the database, but for what is the server's own: logins,
 // assistants' connections and the log of every row, which snapshots keep.
-// It returns the photos that are in it.
+// It returns the photos that something in it has.
 func data(ctx context.Context, w io.Writer, h *house.House, version string, now time.Time) ([]photos.File, error) {
 	head, err := json.Marshal(map[string]string{"app": "niuet", "version": version, "exported": db.Time(now)})
 	if err != nil {
@@ -109,15 +109,17 @@ func data(ctx context.Context, w io.Writer, h *house.House, version string, now 
 			out.rows(ctx, tx, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t ORDER BY id`)
 		}
 		out.print("}}\n")
-		return out.shown, out.err
+		if out.err != nil {
+			return nil, out.err
+		}
+		return photos.Shown(ctx, tx)
 	})
 }
 
 // printer keeps the first error and writes nothing after it.
 type printer struct {
-	w     io.Writer
-	err   error
-	shown []photos.File // in the rows
+	w   io.Writer
+	err error
 }
 
 func (p *printer) print(s string) {
@@ -145,7 +147,6 @@ func (p *printer) rows(ctx context.Context, q db.Querier, query string) {
 			return
 		}
 		p.print(sep + row)
-		p.shown = append(p.shown, photos.Named(row)...)
 		sep = ",\n"
 	}
 	if sep == "[\n" {

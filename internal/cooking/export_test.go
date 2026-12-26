@@ -24,6 +24,24 @@ func TestExportMarkdownLists(t *testing.T) {
 	}
 }
 
+// What people typed reads as they typed it.
+func TestExportPlainText(t *testing.T) {
+	t.Parallel()
+	const typed, written = "a <b> *c*", `a \<b> \*c\*`
+	c := Content{Yield: Yield{Low: 1, Unit: typed}, Ingredients: ingredients("1 pinch "+typed, "salt"), Steps: []string{typed}, Tips: typed}
+	c.Ingredients[0].Section = typed
+	r := Recipe{Details: Details{Title: typed, Source: typed, Tags: []Tag{{Name: typed}}},
+		Cooks: []Cook{{Version: 1, Notes: typed}}, Notes: []Note{{Text: typed, Who: typed}}, Photos: []Photo{{Caption: typed}}}
+	got := recipeMarkdown(r, []Version{{Content: c, Author: typed, Reason: typed}}, time.UTC)
+	k := kitchenMarkdown(Kitchen{Tastes: []Taste{{User: 1, Who: typed, Subject: typed, Strength: "never"}}, Stock: []StockItem{{Tier: "always", Name: typed, Category: typed}},
+		Equipment: []Equipment{{Name: typed}}, Notes: []HouseNote{{Topic: typed, Text: typed}}})
+	for text, want := range map[string]int{got: 14, k: 7} {
+		if n := strings.Count(text, written); n != want || strings.Contains(text, typed) {
+			t.Errorf("%d of %d in\n%s", n, want, text)
+		}
+	}
+}
+
 func TestExport(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
@@ -87,7 +105,7 @@ func TestExport(t *testing.T) {
 - Status: to retry
 - Source: Grandma's notebook
 
-![The (big) pot\\](../photos/one.jpg)
+![The \[big\] pot\\](../photos/one.jpg)
 
 ## Version 3
 

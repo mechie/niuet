@@ -141,8 +141,7 @@ can be running.
 		return err
 	}
 	if err := errors.Join(write(f), f.Close()); err != nil {
-		os.Remove(*name)
-		return err
+		return errors.Join(err, os.Remove(*name)) // which says so if half of one stays
 	}
 	fmt.Fprintln(stdout, *name)
 	return nil

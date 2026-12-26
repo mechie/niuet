@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // Export writes every list in one file, to read without the app.
@@ -18,7 +19,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 	var b strings.Builder
 	b.WriteString("# Lists\n")
 	for _, l := range every {
-		b.WriteString("\n## " + l.Name)
+		b.WriteString("\n## " + words.Markdown(l.Name))
 		if l.Archived {
 			b.WriteString(" (archived)")
 		}
@@ -32,7 +33,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 			if i.Ticked {
 				box = "- [x] "
 			}
-			b.WriteString(box + i.Text + "\n")
+			b.WriteString(box + words.Markdown(i.Text) + "\n")
 		}
 	}
 	return file("lists.md", b.String())
