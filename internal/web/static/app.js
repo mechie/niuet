@@ -151,7 +151,7 @@
       timer = setTimeout(function () {
         t.classList.add("gone");
         setTimeout(function () { t.remove(); }, 300);
-      }, 4500);
+      }, t.classList.contains("offers") ? 9000 : 4500); // more to read and decide
     };
     t.classList.add("float");
     t.addEventListener("pointerenter", function () { over = true; later(); });

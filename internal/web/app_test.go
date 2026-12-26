@@ -519,6 +519,10 @@ func TestShareTarget(t *testing.T) {
 	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Share: "/a"}, {Name: "b", Share: "/b"}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("two sections take shared photos")
 	}
+	shop := func(context.Context, *house.House) (web.Shopping, error) { return web.Shopping{}, nil }
+	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Shopping: shop}, {Name: "b", Shopping: shop}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Error("two sections have a place for the shopping")
+	}
 }
 
 func TestPWA(t *testing.T) {
@@ -682,5 +686,17 @@ func TestExport(t *testing.T) {
 	}
 	if data, err := fs.ReadFile(z, "niuet.json"); err != nil || !strings.Contains(string(data), `"version":"1.2.3"`) {
 		t.Errorf("%s, %v", data, err)
+	}
+}
+
+func TestShopping(t *testing.T) {
+	t.Parallel()
+	to := web.Link{URL: "/shop", Label: "Shop"}
+	shop := web.Section{Name: "shop", Shopping: func(context.Context, *house.House) (web.Shopping, error) { return web.Shopping{To: to}, nil }}
+	if s, err := webtest.New(t, shop).App.Shopping(t.Context()); err != nil || s.To != to {
+		t.Errorf("a section's place for the shopping: %+v, %v", s, err)
+	}
+	if s, err := webtest.New(t).App.Shopping(t.Context()); err != nil || s.To != (web.Link{}) || s.On("Rice") != (web.Link{}) {
+		t.Errorf("without one: %+v, %v", s, err)
 	}
 }

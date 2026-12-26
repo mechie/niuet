@@ -29,12 +29,16 @@
 {{end}}
 <main>
 {{block "heading" .}}{{with .Title}}<h1>{{.}}</h1>{{end}}{{end}}
-{{with .Toast}}<div class="toast" role="status" data-toast data-hook="toast">
+{{with .Toast}}<div class="toast{{if .Thing}} offers{{end}}" role="status" data-toast data-hook="toast">
   <span>{{.Text}}</span>
   <form method="post" action="/history/{{.Action}}/undo">
     <input type="hidden" name="back" value="{{$.URL.RequestURI}}">
     <button>{{t "history.undo"}}</button>
   </form>
+  {{if .Thing}}<form method="post" action="{{.To.URL}}">
+    <input type="hidden" name="text" value="{{.Thing}}"><input type="hidden" name="back" value="{{$.URL.RequestURI}}">
+    <button data-hook="put"><span class="clip">{{t "shopping.add" .To.Label}}</span></button>
+  </form>{{end}}
 </div>{{end}}
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{template "content" .}}

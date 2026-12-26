@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/mechie/niuet/internal/house"
@@ -16,7 +18,9 @@ import (
 // notice at the top of the page.
 type toast struct {
 	Text   string
-	Action int64 // what Undo undoes
+	Action int64  // what Undo undoes
+	Thing  string // what ran out, to put on To; "": nothing did
+	To     Link
 }
 
 const toastCookie = "toast"
@@ -81,7 +85,27 @@ func (a *App) takeToast(w http.ResponseWriter, r *http.Request) *toast {
 	if id < 1 || text == "" {
 		return nil
 	}
-	return &toast{Text: text, Action: id}
+	t := &toast{Text: text, Action: id}
+	if slices.Contains(a.runsOut, v.Get("k")) {
+		if err := a.offer(r.Context(), t); err != nil {
+			a.Log.Error("where the shopping goes", "err", err) // the toast does without
+		}
+	}
+	return t
+}
+
+// offer has t offer to put what ran out on a list, by its whole name: the
+// cookie may have it clipped.
+func (a *App) offer(ctx context.Context, t *toast) error {
+	act, err := a.House.Action(ctx, t.Action)
+	if err != nil {
+		return err
+	}
+	s, err := a.Shopping(ctx)
+	if err == nil && s.To.URL != "" && s.On(act.Subject).URL == "" {
+		t.Thing, t.To = act.Subject, s.To
+	}
+	return err
 }
 
 // describe says what an action of kind did to subject; "" for a kind no

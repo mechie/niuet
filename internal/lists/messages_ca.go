@@ -8,6 +8,7 @@ var ca = map[string]string{
 	"act.list.delete":    "Llista %s eliminada",
 	"act.list.clear":     "Tret el que hi havia marcat a %s",
 	"act.item.add":       "%s: afegit",
+	"act.item.put":       "%s: afegit",
 	"act.item.tick":      "%s: marcat",
 	"act.item.untick":    "%s: desmarcat",
 	"act.item.edit":      "%s: canviat",

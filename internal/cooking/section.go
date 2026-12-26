@@ -26,6 +26,7 @@ func Section() web.Section {
 			"house_note.add", "house_note.edit", "house_note.remove", "kitchen.update",
 			"cooking.import",
 		},
+		RunsOut:      []string{"stock.out"},
 		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,
