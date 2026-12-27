@@ -76,7 +76,8 @@ func load(body []byte) (*image.RGBA, error) {
 	var from io.Reader = bytes.NewReader(body)
 	if format == "webp" {
 		runtime.GC()
-		from = &frugal{Reader: from, most: held() + maxDecoded}
+		// Of the 7 bytes for each pixel, 3 come once it's read.
+		from = &frugal{Reader: from, most: held() + maxDecoded - 3*uint64(cfg.Width*cfg.Height)} // #nosec G115 -- within maxPixels
 	}
 	img, _, err := image.Decode(from)
 	if errors.Is(err, ErrTooBig) {

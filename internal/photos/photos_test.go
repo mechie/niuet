@@ -582,8 +582,8 @@ func TestPut(t *testing.T) {
 	}
 }
 
-// tables is a lossless WebP that says it has n groups of five tables of
-// codes, one for each 4×4 square, and ends before its pixels.
+// tables is a black lossless WebP with n groups of five tables of codes, one
+// for each 4×4 square.
 func tables(n int) []byte {
 	var out []byte
 	var free int
@@ -669,6 +669,12 @@ func tables(n int) []byte {
 		table(8, 256, 0)
 		one()
 	}
+	for range 4 * across * ((n + across - 1) / across * 4) {
+		code(0, 11)
+		code(0, 8)
+		code(0, 8)
+		code(255, 8)
+	}
 	if len(out)%2 == 1 {
 		out = append(out, 0)
 	}
@@ -678,11 +684,11 @@ func tables(n int) []byte {
 	return append(file, out...)
 }
 
-// TestWebPTables sends a small WebP that would take over 100 MB.
+// TestWebPTables sends small WebPs, one of which would take over 100 MB.
 func TestWebPTables(t *testing.T) {
-	for n, want := range map[int]error{2400: ErrTooBig, 48: ErrImage} {
+	for n, want := range map[int]error{2400: ErrTooBig, 480: nil} {
 		body := tables(n)
-		if _, err := load(body); !errors.Is(err, want) {
+		if img, err := load(body); !errors.Is(err, want) || err == nil && img.Rect.Size() != image.Pt(192, 40) {
 			t.Errorf("%d groups, %d bytes: %v", n, len(body), err)
 		}
 	}
