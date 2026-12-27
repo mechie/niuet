@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Markdown is plain text written so that Markdown shows the same, with no
@@ -11,22 +12,21 @@ import (
 // starts as an item of a list stays one.
 func Markdown(s string) string {
 	var b strings.Builder
-	runes := []rune(s)
-	at := func(i int) rune {
-		if i < 0 || i >= len(runes) {
-			return '\n'
-		}
-		return runes[i]
-	}
 	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
-	for i := 0; i < len(runes); i++ {
-		r, before, after := runes[i], at(i-1), at(i+1)
+	before := '\n'
+	for s != "" {
+		r, n := utf8.DecodeRuneInString(s)
+		after, _ := utf8.DecodeRuneInString(s[n:])
+		if s[n:] == "" {
+			after = '\n'
+		}
 		if r == 'h' && !word(before) {
-			if link := address.FindString(string(runes[i:])); link != "" {
+			if link := address.FindString(s); link != "" {
 				// It's shown as it is, but for what stands for another
 				// character. A backslash would be part of the address.
 				b.WriteString(entity.ReplaceAllString(link, "&amp;$1"))
-				i += len([]rune(link)) - 1
+				before, _ = utf8.DecodeLastRuneInString(link)
+				s = s[len(link):]
 				continue
 			}
 		}
@@ -41,9 +41,10 @@ func Markdown(s string) string {
 		case '<':
 			mark = unicode.IsLetter(after) || strings.ContainsRune("/!?", after)
 		case '&':
-			ref := entity.FindStringIndex(string(runes[i:]))
-			mark = ref != nil && ref[0] == 0
-		case '#', '>', '=':
+			mark = startsEntity.MatchString(s)
+		case '#': // a heading, or the #s one can end in, which aren't shown
+			mark = before == '\n' || unicode.IsSpace(before) && strings.TrimLeft(strings.TrimLeft(s, "#"), " \t") == ""
+		case '>', '=':
 			mark = before == '\n'
 		case '-':
 			mark = before == '\n' && after == '-' // a line across, or a heading
@@ -51,12 +52,14 @@ func Markdown(s string) string {
 		if mark {
 			b.WriteByte('\\')
 		}
-		b.WriteRune(r)
+		b.WriteString(s[:n])
+		before, s = r, s[n:]
 	}
 	return b.String()
 }
 
 var (
-	address = regexp.MustCompile(`^https?://[^\s<]+`)
-	entity  = regexp.MustCompile(`&((?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)`)
+	address      = regexp.MustCompile(`^https?://[^\s<]+`)
+	startsEntity = regexp.MustCompile(`^` + entity.String())
+	entity       = regexp.MustCompile(`&((?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)`)
 )

@@ -1,6 +1,10 @@
 package words
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestMarkdown(t *testing.T) {
 	t.Parallel()
@@ -18,6 +22,9 @@ func TestMarkdown(t *testing.T) {
 		"~~no~~ ~a~":                        `~\~no\~\~ ~a\~`,
 		"# one\n> two\n==\n---\n- a":        "\\# one\n\\> two\n\\==\n\\---\n- a",
 		"No #1 -- a = b\n-5 °C":             "No #1 -- a = b\n-5 °C",
+		"Budget #":                          `Budget \#`,
+		"Budget ## ":                        `Budget \## `,
+		"C# # is #1, C#":                    "C# # is #1, C#",
 		"See https://a.example/_x_*[1], *h": `See https://a.example/_x_*[1], \*h`,
 		"http://a.example/?b=&lt;c&#38;":    "http://a.example/?b=&amp;lt;c&amp;#38;",
 		"http://a.example<b> xhttp://_":     `http://a.example\<b> xhttp://\_`,
@@ -26,5 +33,21 @@ func TestMarkdown(t *testing.T) {
 		if got := Markdown(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestMarkdownLong writes texts that would take minutes if each mark
+// looked at all that follows.
+func TestMarkdownLong(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	for _, s := range []string{"& ", "h ", "&a", "http ", "# ", "&#1 "} {
+		s = strings.Repeat(s, 100_000)
+		if got := Markdown(s); len(got) < len(s) {
+			t.Errorf("%.4q… lost some", s)
+		}
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Error("took", took)
 	}
 }
