@@ -45,7 +45,7 @@ async function readAhead(addresses, again) {
   const pages = await caches.open(AHEAD);
   await Promise.all(want.map(async (url) => {
     const was = !again && await pages.match(url.href);
-    if (was && !old(was)) return;
+    if (was && !old(was) && !outdated(url)) return;
     const place = ++line;
     const res = await fetch(url.href).catch(() => null);
     if (!res || !res.ok || res.redirected) return;
@@ -53,7 +53,10 @@ async function readAhead(addresses, again) {
     headers.set("Niuet-Until", Date.now() + HOURS * 3600000);
     const copy = new Response((await res.text()).replace("<html", "<html data-is-copy"), { headers });
     await inTurn(async () => {
-      if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) await pages.put(url.href, copy);
+      if (wanted(url) && ![...changed].some(([path, at]) => at > place && under(path, url.pathname))) {
+        await pages.put(url.href, copy);
+        readAt.set(url.pathname + url.search, place);
+      }
     });
   }).map((read) => read.catch(() => {}))); // one that's cut short doesn't stop the others
   for (const req of await pages.keys()) {
@@ -65,13 +68,21 @@ async function readAhead(addresses, again) {
   }
 }
 
-// letGo deletes the copies that changes at these paths may show in.
+// letGo deletes the copies that changes at these paths may show in. Until
+// it has, which it may have to wait for or not be able to, they're outdated:
+// owed has those changes and when they were, and readAt when each copy was
+// asked for.
+const owed = new Map(), readAt = new Map();
+const outdated = (url) => [...owed].some(([paths, at]) =>
+  at > (readAt.get(url.pathname + url.search) || 0) && paths.some((path) => under(path, url.pathname)));
 function letGo(paths) {
+  owed.set(paths, ++line);
   return inTurn(async () => {
     const pages = await caches.open(AHEAD);
     for (const req of await pages.keys()) {
       if (paths.some((path) => under(path, new URL(req.url).pathname))) await pages.delete(req);
     }
+    owed.delete(paths);
   });
 }
 
@@ -92,7 +103,7 @@ const old = (res) => Boolean(res) && Number(res.headers.get("Niuet-Until")) < Da
 // its number, or not ("/2-stew/edit", "/2/edit").
 const under = (path, page) => path === "/settings" || path.startsWith("/history/") || bare(path).startsWith(bare(page));
 const bare = (path) => path.replace(/\/(\d+)-[^/]*/g, "/$1") + "/";
-const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
+const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) || outdated(new URL(req.url)) ? undefined : res)).catch(() => {});
 
 // Requests in the order they were made, the last that changed something,
 // by address the last that changed something there, and by page the one

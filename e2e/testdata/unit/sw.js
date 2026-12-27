@@ -388,6 +388,30 @@ swTest("a page is told of a change once no copy from before it is left", async (
   equal(await near(), ["/r/3"], "kept");
 });
 
+swTest("a copy from before a change isn't shown while it can't be deleted", async () => {
+  answers["/r/2-stew"] = answers["/r/3"] = page("before");
+  await tell({ ahead: ["/r/2-stew", "/r/3"] });
+  const real = Cache.prototype.delete, slow = later();
+  Cache.prototype.delete = async () => { await slow; throw new Error("no space"); };
+  try {
+    const changing = tell({ changed: ["/r/2/edit"] });
+    await settle();
+    const shown = async () => [await open("/r/2-stew"), await open("/r/3")];
+    answers = { "/offline": page("no signal") };
+    equal(await shown(), ["no signal", "before"], "while it's being deleted");
+    slow.done();
+    await changing;
+    equal(await shown(), ["no signal", "before"], "once that failed");
+    answers["/r/2-stew"] = page("after");
+    await tell({ ahead: ["/r/2-stew"] });
+    delete answers["/r/2-stew"];
+    equal(await shown(), ["after", "before"], "read since");
+  } finally {
+    slow.done();
+    Cache.prototype.delete = real;
+  }
+});
+
 swTest("a new worker that still waits is asked to take over", async () => {
   const said = [], real = self.skipWaiting;
   self.registration = { waiting: { postMessage: (m) => said.push(m) } };
