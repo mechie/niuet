@@ -55,6 +55,11 @@ func TestStepsPage(t *testing.T) {
 	}
 	b.Get(at+"/steps?step=1&version=1").OK(200).Has("Step 1 of 3", `<span class="past"></span><span></span><span></span></div>`)
 
+	// One whose name isn't all ASCII, however that's escaped.
+	half := Path(add(t, b.s, Details{Title: "Stew ½"}, Content{Steps: []string{"Boil."}}), "Stew ½") + "/steps?"
+	b.Get(half + "step=1&version=1").OK(200).Has(half + "version=1 ")
+	b.Get(strings.ToLower(half) + "step=1&version=1").To(half + "step=1&version=1")
+
 	b.edit(t, id, 1, "", func(_ *Details, c *Content) { c.Steps = nil })
 	b.Get(at).OK(200).Lacks("Start cooking").Has("I made it</a>")
 	b.Get(at + "/steps").OK(404)

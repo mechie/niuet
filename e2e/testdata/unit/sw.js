@@ -2,6 +2,7 @@
 // Tests of sw.js, whose APP has the pages below /lists kept and little
 // patience. Its caches are the browser's own.
 let answers = {};
+self.registration = {};
 window.fetch = async (req) => {
   const a = answers[new URL(req.url || req, location).pathname];
   if (!a) throw new TypeError("no signal");
@@ -273,9 +274,9 @@ swTest("of two kept at once, the later stays", async () => {
 });
 
 // tell sends the worker a page's message, and is done when it's acted on.
-const tell = async (data, origin = location.origin) => {
+const tell = async (data, origin = location.origin, ports = []) => {
   const e = new Event("message"), work = [];
-  Object.assign(e, { data, origin });
+  Object.assign(e, { data, origin, ports });
   e.waitUntil = (p) => { work.push(p); };
   window.dispatchEvent(e);
   await Promise.all(work);
@@ -357,7 +358,53 @@ swTest("saving the settings, or an undo, lets go of what was read ahead", async 
   equal(await near(), ["/r/2"], "read before the undo");
   answers["/offline"] = page("no signal");
   await open("/settings");
-  equal(await near(), [], "after the settings");
+  equal(await near(), ["/r/2"], "after a look at the settings");
+  await tell({ changed: ["/settings", "/settings"] });
+  equal(await near(), [], "after they're saved");
+});
+
+swTest("a page is told of a change once no copy from before it is left", async () => {
+  const real = Cache.prototype.put, putting = later(), slow = later();
+  Cache.prototype.put = async function (...args) {
+    putting.done();
+    await slow;
+    return real.apply(this, args);
+  };
+  try {
+    answers["/r/2-stew"] = answers["/r/3"] = page("before");
+    const reading = tell({ ahead: ["/r/2-stew", "/r/3"] });
+    await putting;
+    const { port1, port2 } = new MessageChannel();
+    let told = false;
+    const heard = new Promise((r) => { port1.onmessage = () => { told = true; r(); }; });
+    const changing = tell({ changed: ["/r/2/edit"] }, location.origin, [port2]);
+    await settle();
+    equal(told, false, "told while one is being kept");
+    slow.done();
+    await Promise.all([reading, changing, heard]);
+  } finally {
+    Cache.prototype.put = real;
+  }
+  equal(await near(), ["/r/3"], "kept");
+});
+
+swTest("a new worker that still waits is asked to take over", async () => {
+  const said = [], real = self.skipWaiting;
+  self.registration = { waiting: { postMessage: (m) => said.push(m) } };
+  let skipped = 0;
+  self.skipWaiting = async () => { skipped++; };
+  try {
+    answers["/lists/1"] = page("one");
+    await ask("/lists/1").done();
+    equal(said.length, 1, "asked");
+    await tell(said[0], "https://elsewhere.example");
+    equal(skipped, 0, "by another site");
+    await tell(said[0]);
+    equal(skipped, 1, "by the worker before it");
+  } finally {
+    self.registration = {};
+    self.skipWaiting = real;
+  }
 });
 
 swTest("of two read ahead at once, the last asked for stays", async () => {

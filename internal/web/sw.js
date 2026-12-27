@@ -18,10 +18,16 @@ self.addEventListener("activate", (e) => {
 // A page says which it will want next, for the recipe being cooked to go on
 // without signal: {ahead: [their addresses], again: whether to read those
 // there are again}. Or which a form it sent changed: {changed: [paths]},
-// where it was sent to, which is seen here too, and where that led.
+// where it was sent to, which is seen here too, and where that led; it's
+// told on the port it sends when no copy from before is left. Or, from the
+// worker before this one, that it still waits: {takeOver: true}.
 self.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data) return;
-  if (e.data.changed) e.data.changed.forEach((path) => changed.set(path, ++line));
+  if (e.data.takeOver) e.waitUntil(self.skipWaiting());
+  if (e.data.changed) {
+    e.data.changed.forEach((path) => changed.set(path, ++line));
+    e.waitUntil(letGo(e.data.changed).catch(() => {}).then(() => e.ports[0]?.postMessage("gone")));
+  }
   if (e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
 });
 
@@ -59,6 +65,16 @@ async function readAhead(addresses, again) {
   }
 }
 
+// letGo deletes the copies that changes at these paths may show in.
+function letGo(paths) {
+  return inTurn(async () => {
+    const pages = await caches.open(AHEAD);
+    for (const req of await pages.keys()) {
+      if (paths.some((path) => under(path, new URL(req.url).pathname))) await pages.delete(req);
+    }
+  });
+}
+
 // inTurn does what looks at a copy and then writes or deletes it, one after
 // another: what another put there meanwhile would go.
 let turn = Promise.resolve();
@@ -70,9 +86,11 @@ function inTurn(f) {
 
 const old = (res) => Boolean(res) && Number(res.headers.get("Niuet-Until")) < Date.now();
 
-// under is whether a change at path may show in the page at another, as
-// outdate has it in app.js.
-const under = (path, page) => path.startsWith("/history/") || bare(path).startsWith(bare(page));
+// under is whether a change at path may show in the page at another: the
+// one it was made to and those it's under, or any if it's an undo or the
+// settings, whose language they're in. An address may have a name after
+// its number, or not ("/2-stew/edit", "/2/edit").
+const under = (path, page) => path === "/settings" || path.startsWith("/history/") || bare(path).startsWith(bare(page));
 const bare = (path) => path.replace(/\/(\d+)-[^/]*/g, "/$1") + "/";
 const ahead = (req) => caches.open(AHEAD).then((c) => c.match(req.url)).then((res) => (old(res) ? undefined : res)).catch(() => {});
 
@@ -84,6 +102,10 @@ const changed = new Map();
 const from = new Map(), gone = new Map();
 
 self.addEventListener("fetch", (e) => {
+  // Chrome forgets that a new worker asked to take over if this one stops
+  // and is started again just then, and a page that refreshes keeps this
+  // one from ever being idle.
+  self.registration.waiting?.postMessage({ takeOver: true });
   const req = e.request, place = ++line, path = new URL(req.url).pathname;
   if (req.method !== "GET") {
     wrote = place;
@@ -105,11 +127,8 @@ self.addEventListener("fetch", (e) => {
   if (req.mode === "navigate") {
     const now = fetch(req).then((res) => {
       // Saving the settings ends here: the page for no signal looks and
-      // reads as they say. What was read ahead may be in another language.
-      if (path === "/settings") {
-        e.waitUntil(caches.delete(AHEAD).catch(() => {}));
-        e.waitUntil(offlineAgain().catch(() => {}));
-      }
+      // reads as they say.
+      if (path === "/settings") e.waitUntil(offlineAgain().catch(() => {}));
       return res;
     });
     e.respondWith(ahead(req).then((was) => was ? sooner(now, was, 3 * APP.patience) : now.catch(() => caches.match("/offline"))));

@@ -851,23 +851,19 @@
     each(form.querySelectorAll("input[type=file]"), function (input) { input.disabled = !on; });
   }
 
-  // outdate lets go of the pages read ahead that changes at these paths may
-  // show in: the ones they were made to and those they're under, or any if
-  // it's an undo. An address may have a
-  // name after its number, or not ("/2-stew/edit", "/2/edit"). The worker
-  // goes by the same (under in sw.js) for those it's reading.
+  // outdate has the worker let go of the pages read ahead that changes at
+  // these paths may show in (under in sw.js), and is done when it has:
+  // the app's worker, as after a hard reload the page has none of its own.
   function outdate(paths) {
-    var bare = function (p) { return p.replace(/\/(\d+)-[^/]*/g, "/$1") + "/"; };
-    if (!window.caches) return Promise.resolve();
-    var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
-    if (worker) worker.postMessage({ changed: paths });
-    return caches.open("niuet-ahead").then(function (c) {
-      return c.keys().then(function (all) {
-        return Promise.all(all.map(function (page) {
-          return paths.some(function (path) {
-            return path.indexOf("/history/") === 0 || bare(path).indexOf(bare(new URL(page.url).pathname)) === 0;
-          }) && c.delete(page);
-        }));
+    var worker = navigator.serviceWorker;
+    if (!worker) return Promise.resolve();
+    return worker.getRegistration().then(function (reg) {
+      if (!reg || !reg.active) return;
+      return new Promise(function (done) {
+        var gone = new MessageChannel();
+        gone.port1.onmessage = done;
+        setTimeout(done, 1000); // one that can't be started doesn't stop anyone
+        reg.active.postMessage({ changed: paths }, [gone.port2]);
       });
     });
   }
