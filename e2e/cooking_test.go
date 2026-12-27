@@ -93,8 +93,7 @@ func TestScaleQuickly(t *testing.T) {
 	s.eventually("the amounts for 8", s.shows(`a[data-key=more][href*="for=9"]`))
 	s.wantText(`body > [aria-live].unseen`, "Serves 8")
 	// What was focused meanwhile keeps the focus.
-	step(s, "tap, and focus an amount", chromedp.Evaluate[bool](`(() => { document.querySelector("a[data-key=more]").click(); document.querySelectorAll("#ingredients button.other")[1].focus(); return true; })()`))
-	focused := step(s, "which one", chromedp.Evaluate[string](`document.activeElement.dataset.key`))
+	focused := step(s, "tap, and focus an amount", chromedp.Evaluate[string](`(() => { document.querySelector("a[data-key=more]").click(); const b = document.querySelectorAll("#ingredients button.other")[1]; b.focus(); return b.dataset.key; })()`))
 	s.eventually("the amounts for 9", s.shows(`a[data-key=more][href*="for=10"]`))
 	s.eventually("the amount keeps the focus", s.shows(`#ingredients button.other[data-key="`+focused+`"]:focus`))
 
