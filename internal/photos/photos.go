@@ -235,6 +235,32 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	return n, nil
 }
 
+// Leaving runs f, which may forget what had some of the pictures. Those that
+// nothing has after it stay a day more, for a backup that names one to copy
+// it.
+func (s *Files) Leaving(ctx context.Context, d *sql.DB, f func() error) error {
+	before, err := Had(ctx, d)
+	if err != nil {
+		return err
+	}
+	if err := f(); err != nil {
+		return err
+	}
+	after, err := Had(context.WithoutCancel(ctx), d) // f is done, whatever stops this
+	if err != nil {
+		return err
+	}
+	for name := range before {
+		if after[name] {
+			continue
+		}
+		if now := s.renew(name); !errors.Is(now, fs.ErrNotExist) {
+			err = errors.Join(err, now)
+		}
+	}
+	return err
+}
+
 // Had is the files of the pictures that something has, or had and an undo
 // can bring back: those that the household's rows and the change log name.
 // d may be a snapshot from before some of the tables.

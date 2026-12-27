@@ -972,8 +972,8 @@ func TestChoresClockAhead(t *testing.T) {
 	}
 }
 
-// A photo that can no longer be brought back stays until the next day's
-// chores, for a backup that names it to copy it.
+// A photo that can no longer be brought back stays a day, for a backup that
+// names it to copy it, however often the app starts meanwhile.
 func TestChoresPhotosDayLater(t *testing.T) {
 	d := dbtest.Migrated(t)
 	then := time.Now().AddDate(-1, 0, 0)
@@ -1004,12 +1004,62 @@ func TestChoresPhotosDayLater(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stays := range []bool{true, false} {
+	for i, stays := range []bool{true, true, false} {
+		if day := time.Now().Add(-25 * time.Hour); i == 2 {
+			if err := os.Chtimes(file, day, day); err != nil {
+				t.Fatal(err)
+			}
+		}
 		ctx, stop := context.WithTimeout(t.Context(), time.Second)
 		chores(ctx, d, app, slog.New(slog.DiscardHandler))
 		stop()
 		if _, err := os.Stat(file); (err == nil) != stays {
-			t.Errorf("it's there: %v, want %v", err == nil, stays)
+			t.Errorf("start %d: it's there: %v, want %v", i, err == nil, stays)
+		}
+	}
+}
+
+// Being stopped as they're forgotten doesn't cost them that day.
+func TestPhotosLeavingStopped(t *testing.T) {
+	t.Parallel()
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	then := time.Now().AddDate(-1, 0, 0)
+	kept, gone := strings.Repeat("a", 26)+".jpg", strings.Repeat("b", 26)+".jpg"
+	for _, name := range []string{kept, gone} {
+		file := filepath.Join(files.Dir, name)
+		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+			_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := files.Leaving(ctx, d, func() error {
+		defer stop()
+		_, err := h.Do(ctx, house.By{User: 1}, "list.delete", "", func(a *house.Act) error {
+			_, err := a.Exec(`DELETE FROM lists_lists WHERE name = ?`, gone)
+			return err
+		})
+		if err == nil {
+			_, err = h.Forget(ctx, time.Now().Add(time.Hour))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, renewed := range map[string]bool{kept: false, gone: true} {
+		if fi, err := os.Stat(filepath.Join(files.Dir, name)); err != nil || fi.ModTime().After(then.Add(time.Hour)) != renewed {
+			t.Errorf("%s: %v, %v; renewed: want %v", name, fi, err, renewed)
 		}
 	}
 }

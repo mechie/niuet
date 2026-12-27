@@ -349,8 +349,7 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 			log.Warn("forgetting expired sign-ins", "err", err)
 		}
 		// By the clock, as those have nothing to do with what was last done: one
-		// shared to the app and left there is no action. It's before others are
-		// forgotten, so that a backup that names one has a day to copy it.
+		// shared to the app and left there is no action.
 		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("deleting photos nothing has", "err", err)
 		} else if n > 0 {
@@ -360,7 +359,10 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 			latest, err := app.House.Latest(ctx)
 			n := 0
 			if err == nil {
-				n, err = app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays))
+				err = app.Photos.Leaving(ctx, d, func() error {
+					n, err = app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays))
+					return err
+				})
 			}
 			if err != nil && ctx.Err() == nil {
 				log.Warn("forgetting what can no longer be undone", "err", err)
