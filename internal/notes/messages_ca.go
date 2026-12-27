@@ -17,6 +17,8 @@ var ca = map[string]string{
 	"notes.search_short": "Cerca",
 	"notes.none":         "Encara no hi ha cap nota",
 	"notes.none_found":   "No hi ha cap nota amb això",
+	"notes.found.one":    "Una nota",
+	"notes.found.other":  "%d notes",
 	"notes.show_all":     "Mostra-les totes",
 	"notes.new":          "Nota nova",
 	"notes.edit":         "Edita",

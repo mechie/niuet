@@ -413,6 +413,7 @@ func TestNotePages(t *testing.T) {
 	b.Get("/notes/1").Has("Pinned Plants", `name="pinned" value="no"`)
 	b.Get("/notes").Has(`aria-label="Pinned"`)
 	b.Get("/notes?q=nothing").Has("No notes with that", `href="/notes"`)
+	b.Get("/notes?q=plants").Has("<p data-say hidden>One note</p>")
 
 	b.Get("/notes/1/edit").OK(200).Has(`name="base" value="1"`, `value="Plants"`, "Fern &amp; **cactus**</textarea>", `value="teal" checked`)
 	edit := func(base, text string) *webtest.Response {

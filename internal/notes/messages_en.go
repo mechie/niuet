@@ -17,6 +17,8 @@ var en = map[string]string{
 	"notes.search_short": "Search",
 	"notes.none":         "No notes yet",
 	"notes.none_found":   "No notes with that",
+	"notes.found.one":    "One note",
+	"notes.found.other":  "%d notes",
 	"notes.show_all":     "Show them all",
 	"notes.new":          "New note",
 	"notes.edit":         "Edit",

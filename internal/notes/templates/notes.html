@@ -7,6 +7,7 @@
   <input type="search" name="q" value="{{$d.Text}}" placeholder="{{t "notes.search_short"}}" aria-label="{{t "notes.search"}}" autocomplete="off" enterkeyhint="search">
 </form>{{end}}
 <div id="found">
+{{if $d.Any}}<p data-say hidden>{{if $d.Notes}}{{tn "notes.found" (len $d.Notes)}}{{else}}{{t "notes.none_found"}}{{end}}</p>{{end}}
 {{if $d.Notes}}
 <ul class="papers">{{range $d.Notes}}
     <li><a class="paper{{with .Colour}} {{.}}{{end}}" href="{{noteURL .ID}}">
