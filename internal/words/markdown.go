@@ -22,8 +22,10 @@ func Markdown(s string) string {
 	for i := 0; i < len(runes); i++ {
 		r, before, after := runes[i], at(i-1), at(i+1)
 		if r == 'h' && !word(before) {
-			if link := address.FindString(string(runes[i:])); link != "" { // is shown as it is
-				b.WriteString(link)
+			if link := address.FindString(string(runes[i:])); link != "" {
+				// It's shown as it is, but for what stands for another
+				// character. A backslash would be part of the address.
+				b.WriteString(entity.ReplaceAllString(link, "&amp;$1"))
 				i += len([]rune(link)) - 1
 				continue
 			}
@@ -39,7 +41,8 @@ func Markdown(s string) string {
 		case '<':
 			mark = unicode.IsLetter(after) || strings.ContainsRune("/!?", after)
 		case '&':
-			mark = entity.MatchString(string(runes[i:]))
+			ref := entity.FindStringIndex(string(runes[i:]))
+			mark = ref != nil && ref[0] == 0
 		case '#', '>', '=':
 			mark = before == '\n'
 		case '-':
@@ -55,5 +58,5 @@ func Markdown(s string) string {
 
 var (
 	address = regexp.MustCompile(`^https?://[^\s<]+`)
-	entity  = regexp.MustCompile(`^&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);`)
+	entity  = regexp.MustCompile(`&((?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)`)
 )

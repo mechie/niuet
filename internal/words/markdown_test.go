@@ -19,6 +19,7 @@ func TestMarkdown(t *testing.T) {
 		"# one\n> two\n==\n---\n- a":        "\\# one\n\\> two\n\\==\n\\---\n- a",
 		"No #1 -- a = b\n-5 °C":             "No #1 -- a = b\n-5 °C",
 		"See https://a.example/_x_*[1], *h": `See https://a.example/_x_*[1], \*h`,
+		"http://a.example/?b=&lt;c&#38;":    "http://a.example/?b=&amp;lt;c&amp;#38;",
 		"http://a.example<b> xhttp://_":     `http://a.example\<b> xhttp://\_`,
 		"hot é_à":                           "hot é_à",
 	} {
