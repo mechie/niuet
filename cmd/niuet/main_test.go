@@ -1019,8 +1019,9 @@ func TestChoresPhotosDayLater(t *testing.T) {
 	}
 }
 
-// Being stopped as they're forgotten doesn't cost them that day.
-func TestPhotosLeavingStopped(t *testing.T) {
+// It has that day before it's forgotten, so being stopped then costs it
+// nothing.
+func TestPhotosRenewUndoable(t *testing.T) {
 	t.Parallel()
 	d := dbtest.Migrated(t)
 	h := &house.House{DB: d}
@@ -1029,35 +1030,28 @@ func TestPhotosLeavingStopped(t *testing.T) {
 	}
 	files := &photos.Files{Dir: t.TempDir()}
 	then := time.Now().AddDate(-1, 0, 0)
-	kept, gone := strings.Repeat("a", 26)+".jpg", strings.Repeat("b", 26)+".jpg"
-	for _, name := range []string{kept, gone} {
-		file := filepath.Join(files.Dir, name)
-		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
-			t.Fatal(err)
+	kept, removed, lost, never := strings.Repeat("a", 26)+".jpg", strings.Repeat("b", 26)+".jpg", strings.Repeat("c", 26)+".jpg", strings.Repeat("d", 26)+".jpg"
+	if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+		for _, name := range []string{kept, removed, lost} {
+			if _, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name); err != nil {
+				return err
+			}
 		}
-		if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
-			_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-	if err := files.Leaving(ctx, d, func() error {
-		defer stop()
-		_, err := h.Do(ctx, house.By{User: 1}, "list.delete", "", func(a *house.Act) error {
-			_, err := a.Exec(`DELETE FROM lists_lists WHERE name = ?`, gone)
-			return err
-		})
-		if err == nil {
-			_, err = h.Forget(ctx, time.Now().Add(time.Hour))
-		}
+		_, err := a.Exec(`DELETE FROM lists_lists WHERE name <> ?`, kept)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for name, renewed := range map[string]bool{kept: false, gone: true} {
+	for _, name := range []string{kept, removed, never} { // lost has no file
+		file := filepath.Join(files.Dir, name)
+		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.RenewUndoable(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+	for name, renewed := range map[string]bool{kept: false, removed: true, never: false} {
 		if fi, err := os.Stat(filepath.Join(files.Dir, name)); err != nil || fi.ModTime().After(then.Add(time.Hour)) != renewed {
 			t.Errorf("%s: %v, %v; renewed: want %v", name, fi, err, renewed)
 		}

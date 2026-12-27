@@ -359,10 +359,10 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 			latest, err := app.House.Latest(ctx)
 			n := 0
 			if err == nil {
-				err = app.Photos.Leaving(ctx, d, func() error {
-					n, err = app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays))
-					return err
-				})
+				err = app.Photos.RenewUndoable(ctx, d) // before, as this may be stopped anywhere
+			}
+			if err == nil {
+				n, err = app.House.Forget(ctx, latest.AddDate(0, 0, -app.UndoDays))
 			}
 			if err != nil && ctx.Err() == nil {
 				log.Warn("forgetting what can no longer be undone", "err", err)

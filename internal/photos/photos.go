@@ -235,23 +235,19 @@ func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error
 	return n, nil
 }
 
-// Leaving runs f, which may forget what had some of the pictures. Those that
-// nothing has after it stay a day more, for a backup that names one to copy
-// it.
-func (s *Files) Leaving(ctx context.Context, d *sql.DB, f func() error) error {
-	before, err := Had(ctx, d)
+// RenewUndoable gives those that only an undo could bring back a day from now, for
+// a backup that names one to copy it if that undo is about to be forgotten.
+func (s *Files) RenewUndoable(ctx context.Context, d *sql.DB) error {
+	undoable, err := Had(ctx, d)
 	if err != nil {
 		return err
 	}
-	if err := f(); err != nil {
-		return err
-	}
-	after, err := Had(context.WithoutCancel(ctx), d) // f is done, whatever stops this
+	has, err := inRows(ctx, d, nil)
 	if err != nil {
 		return err
 	}
-	for name := range before {
-		if after[name] {
+	for name := range undoable {
+		if has[name] {
 			continue
 		}
 		if now := s.renew(name); !errors.Is(now, fs.ErrNotExist) {
@@ -265,12 +261,17 @@ func (s *Files) Leaving(ctx context.Context, d *sql.DB, f func() error) error {
 // can bring back: those that the household's rows and the change log name.
 // d may be a snapshot from before some of the tables.
 func Had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
+	return inRows(ctx, d, []string{`SELECT coalesce(before, '') || coalesce(after, '') AS row FROM change_log`})
+}
+
+// inRows is the files of the pictures that the household's rows name, or
+// those that these queries give as row.
+func inRows(ctx context.Context, d *sql.DB, in []string) (map[string]bool, error) {
 	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // none goes from one to the other meanwhile
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	in := []string{`SELECT coalesce(before, '') || coalesce(after, '') AS row FROM change_log`}
 	for _, t := range db.Audited() {
 		cols, err := db.Columns(ctx, tx, t)
 		if err != nil {
@@ -279,7 +280,7 @@ func Had(ctx context.Context, d *sql.DB) (map[string]bool, error) {
 		if len(cols) == 0 {
 			continue
 		}
-		in = append(in, `SELECT `+db.RowJSON("t", cols)+` FROM `+db.QuoteIdent(t)+` t`)
+		in = append(in, `SELECT `+db.RowJSON("t", cols)+` AS row FROM `+db.QuoteIdent(t)+` t`)
 	}
 	rows, err := db.Collect(ctx, tx, func(r *sql.Rows, row *string) error { return r.Scan(row) },
 		`SELECT row FROM (`+strings.Join(in, " UNION ALL ")+`) WHERE row LIKE '%.jpg%'`)
