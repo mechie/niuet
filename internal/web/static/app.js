@@ -277,7 +277,7 @@
 
   // Timers live outside what's swapped, so they go on from step to step,
   // and are kept, so they do on every other page too. The sound they make
-  // needs a tap first: the one that starts it, or any later one.
+  // may need a tap first: the one that starts it, or any later one.
   var ring;
   var sound = function () {
     var Sound = window.AudioContext || window.webkitAudioContext;
@@ -286,8 +286,8 @@
   };
   var beep = function () {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-    if (!ring) return;
-    if (ring.state !== "running") ring.resume().catch(function () {});
+    sound();
+    if (!ring || ring.state !== "running") return; // the next one may be heard
     [0, 0.25].forEach(function (at) {
       var o = ring.createOscillator(), g = ring.createGain();
       o.frequency.value = 880;
@@ -300,7 +300,7 @@
   // Each is kept by itself, so that two tabs can change them at once.
   // Without storage, or with no room there, they're only this page's.
   var unkept = [];
-  var nameOf = function (t) { return "timer " + t.ends + " " + t.step; };
+  var nameOf = function (t) { return "timer " + t.id; };
   var running = function () {
     var list = unkept.slice();
     try {
@@ -375,16 +375,16 @@
     });
     tick();
   };
-  // One that ended long ago has nothing left to say.
-  running().forEach(function (t) {
-    if (t.ends > Date.now() - 30 * 60 * 1000) run(t);
-    else drop(t);
-  });
+  // One that ended long ago doesn't start ringing on a page opened now, but
+  // goes on where it does until it's stopped there, or a day has gone by.
+  var since = function (hours) { return function (t) { return t.ends > Date.now() - hours * 3600000; }; };
+  running().forEach(function (t) { if (!since(24)(t)) drop(t); });
+  running().filter(since(0.5)).forEach(run);
   // Back at a page the browser kept, those started since show too.
   window.addEventListener("pageshow", function (ev) {
     if (!ev.persisted) return;
     var shown = Array.from(document.querySelectorAll(".timer"));
-    running().forEach(function (t) {
+    running().filter(since(0.5)).forEach(function (t) {
       if (!shown.some(function (b) { return same(t)(b.timer); })) run(t);
     });
   });
@@ -399,7 +399,7 @@
     var box = document.querySelector("[data-timers]");
     if (!from || !box) return;
     sound();
-    var t = { ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
+    var t = { id: Date.now() + "-" + Math.random(), ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
     keep(t);
     run(t);
   });

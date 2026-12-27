@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,35 @@ func TestScaleStep(t *testing.T) {
 	s.eventually("the button keeps the focus", s.shows(`#all a[data-key=more]:focus`))
 	if got := s.text(`.now button.other`); got != turned {
 		t.Errorf("for 2, the oven is at %s, not %s", got, turned)
+	}
+}
+
+// Two timers are two, even if they end together, and one that ended a while
+// ago doesn't start ringing on a page opened now.
+func TestTimersApart(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/2/steps?step=2")
+	step(s, "stop the clock", chromedp.Evaluate[bool](`(() => { const now = Date.now(); Date.now = () => now; return true; })()`))
+	s.tap(`[data-timer]`)
+	s.tap(`[data-timer]`)
+	s.tap(`.timer`)
+	time.Sleep(600 * time.Millisecond) // they look twice
+	if n := s.count(`.timer`); n != 1 {
+		t.Errorf("%d timers left of two that end together", n)
+	}
+	s.tap(`.timer`)
+	step(s, "have old ones", chromedp.Evaluate[bool](`(() => {
+		for (const [id, hours] of [["a", 1], ["b", 25]]) {
+			localStorage.setItem("timer " + id, JSON.stringify({ id, ends: Date.now() - hours * 3600000, step: id, stop: "Stop", done: "Done" }));
+		}
+		return true;
+	})()`))
+	s.open("/cooking")
+	if n := s.count(`.timer`); n != 0 {
+		t.Errorf("%d old timers ring", n)
+	}
+	if left := step(s, "which are kept", chromedp.Evaluate[string](`Object.keys(localStorage).filter((k) => k.startsWith("timer ")).join()`)); left != "timer a" {
+		t.Errorf("kept: %q", left)
 	}
 }
 
