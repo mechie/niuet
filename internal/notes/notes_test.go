@@ -368,20 +368,20 @@ func TestTools(t *testing.T) {
 	says("save_note", `{"note": 1, "archived": true, "version": 2}`, "Changed note 1, Plants, for Alex: version 2, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 12: undo_action takes it back.")
 	says("save_note", `{"note": 1, "title": "Green plants", "version": 2}`, "Changed note 1, Green plants, for Alex: version 3, archived.\nhttps://niuet.example.ts.net/notes/1\nAction 13: undo_action takes it back.")
 	// Nor is one who sends some of it, or what it said before.
-	for args, told := range map[string]bool{
-		`"title": "Green plants"`:                                   false,
-		`"title": "Plants", "text": "Fern every **two** days."`:     false,
-		`"title": "Green plants", "text": "Fern every three days."`: true,
-		`"text": " Fern every three days.\n"`:                       true,
-		`"title": "Green plants", "text": "Fern every three days?"`: false,
+	for args, want := range map[string]struct{ told, refused bool }{
+		`"title": "Green plants"`:                                   {},
+		`"title": "Plants", "text": "Fern every **two** days."`:     {},
+		`"title": "Green plants", "text": "Fern every three days."`: {told: true},
+		`"text": " Fern every three days.\n"`:                       {told: true},
+		`"title": "Green plants", "text": "Fern every three days?"`: {refused: true},
 	} {
 		n, err := s.Note(t.Context(), 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, _ := call("save_note", fmt.Sprintf(`{"note": 1, "version": 1, "pinned": %t, %s}`, !n.Pinned, args))
-		if strings.Contains(got, "version 3") != told {
-			t.Errorf("%s: %q", args, got)
+		got, err := call("save_note", fmt.Sprintf(`{"note": 1, "version": 1, "pinned": %t, %s}`, !n.Pinned, args))
+		if strings.Contains(got, "version 3") != want.told || (err != nil) != want.refused {
+			t.Errorf("%s: %q, %v", args, got, err)
 		}
 	}
 	// The day it was written is the household's.
