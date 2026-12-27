@@ -191,15 +191,17 @@ func TestReopen(t *testing.T) {
 	if at := s.path(); at != "/notes/3" {
 		t.Errorf("with signal again it opens on %s", at)
 	}
-	// A page someone went to and couldn't see isn't one to open on.
+	// A page someone went to and couldn't see isn't one to open on, not
+	// even if it opened on that one before.
+	s.open("/lists/2")
 	s.offline(func() {
-		for _, unseen := range []string{"/settings", "/notes/4"} {
+		for _, unseen := range []string{"/settings", "/notes/3"} {
 			s.open(unseen)
 			s.eventually("the offline page", s.shows(`[data-art=asleep]`))
 		}
 	})
 	s.open("/")
-	if at := s.path(); at != "/notes/3" {
+	if at := s.path(); at != "/lists/2" {
 		t.Errorf("after pages that couldn't be seen it opens on %s", at)
 	}
 	// A form that's refused is still where it was left.

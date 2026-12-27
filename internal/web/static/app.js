@@ -84,6 +84,10 @@
   here();
   window.addEventListener("pageshow", here); // back to it
   document.addEventListener("visibilitychange", here);
+  // Whether the server has just said to go here: only the page it leads to
+  // hears it, not one someone goes to later.
+  var sentHere = cookie("going") === location.pathname + location.search;
+  remember("going", "", 0);
   if (document.querySelector("[data-art=asleep]")) {
     // The server would have gone there. Without it, only a page that's kept
     // (sw.js) is worth going to: any other is this one again.
@@ -98,7 +102,7 @@
       }).then(function (to) {
         if (to) location.replace(to);
       }).catch(function () {});
-    } else if (cookie("going") === location.pathname + location.search) {
+    } else if (sentHere) {
       // The server forgot it as it said to go here, which didn't work.
       remember("at", location.pathname + location.search, 10800);
     }
