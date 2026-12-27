@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -218,8 +217,8 @@ func TestWriteRecipe(t *testing.T) {
 	for _, pick := range []string{"vessel][value=bowl", "food][value=rice", "colour][value=red", "topping][value=peas", "topping][value=egg", "topping][value=carrot", "topping][value=herbs"} {
 		s.tap(`label:has([name=` + pick + `])`)
 	}
-	s.eventually("the drawing to follow", func(context.Context) bool { return s.count(`#preview g[transform]`) == 9 })
-	if drawn() == was || s.count(`[name=topping]:checked`) != 3 || s.count(`[value=peas]:checked`) != 0 {
+	s.eventually("the drawing to follow", s.shows(`#preview:has(g > path[fill="#3f7d42"]):not(:has(g > circle[fill="#7cb342"]))`))
+	if drawn() == was || s.count(`#preview g[transform]`) != 9 || s.count(`[name=topping]:checked`) != 3 || s.count(`[value=peas]:checked`) != 0 {
 		t.Error("the first of four toppings didn't make way")
 	}
 	s.tapToLoad(`button.primary`)

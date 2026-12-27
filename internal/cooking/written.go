@@ -258,7 +258,7 @@ func readIngredient(p *i18n.Printer, l string) Ingredient {
 }
 
 var (
-	numbered = regexp.MustCompile(`^\d{1,2}[.)]\s+`)
+	numbered = regexp.MustCompile(`^\d{1,3}[.)]\s+`)
 	blank    = regexp.MustCompile(`\n\s*\n`)
 )
 

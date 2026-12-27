@@ -846,3 +846,50 @@ func TestTitlesWithoutWords(t *testing.T) {
 		t.Errorf("%+v", r.Cooks)
 	}
 }
+
+// A save sent again changes nothing, not even the kind that someone has
+// given its tag since.
+func TestEditSentAgain(t *testing.T) {
+	s := newStore(t)
+	id := add(t, s, Details{Title: "Pie", Status: Queued}, Content{})
+	save := func() (Saved, error) {
+		return s.Edit(t.Context(), alex, id, 1, "", func(d *Details, c *Content) {
+			d.Tags, d.Dish, c.Tips = []Tag{{"meal", "Dinner"}}, Dish{Vessel: "plate", Food: "soup", Colour: "red"}, "Hot."
+		})
+	}
+	if out, err := save(); err != nil || out.Version != 2 {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	if out, err := save(); err != nil || out.Action != 0 || out.Version != 2 {
+		t.Errorf("sent again: %+v, %v", out, err)
+	}
+	if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Tags[0].Kind = "other" }); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := save(); err != nil || out.Action != 0 {
+		t.Errorf("sent once more: %+v, %v", out, err)
+	}
+	if r, err := s.Recipe(t.Context(), id, 0); err != nil || r.Tags[0].Kind != "other" {
+		t.Errorf("the tag is %+v, %v", r.Tags, err)
+	}
+	if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Dish.Toppings = []string{"egg"} }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := save(); err != house.ErrChanged {
+		t.Errorf("with another drawing: %v", err)
+	}
+}
+
+// Only those that are known to be there can have a twin.
+func TestAddKnown(t *testing.T) {
+	s := newStore(t)
+	pie := Details{Title: "Pie", Status: Queued}
+	first := add(t, s, pie, Content{})
+	known := func(n Named) bool { return n.ID == first }
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); !errors.As(err, new(*DuplicateError)) {
+		t.Errorf("with one more there: %v", err)
+	}
+}

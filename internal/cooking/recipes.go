@@ -36,12 +36,13 @@ func (e *DuplicateError) Error() string { return fmt.Sprintf("like %v", e.Like) 
 // Add saves a new recipe. One with the title or the link of another is
 // refused with a DuplicateError, unless again says it's meant.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content, again bool) (Saved, error) {
-	out, _, err := s.add(ctx, by, d, c, again)
+	out, _, err := s.add(ctx, by, d, c, func(Named) bool { return again })
 	return out, err
 }
 
-// add is Add, and the recipe as it was saved.
-func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, again bool) (out Saved, now Recipe, err error) {
+// add is Add, and the recipe as it was saved. known says of each recipe it
+// looks like whether that's all right.
+func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, known func(Named) bool) (out Saved, now Recipe, err error) {
 	if d, err = d.clean(); err != nil {
 		return Saved{}, now, err
 	}
@@ -50,14 +51,12 @@ func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, agai
 	}
 	out.Version = 1
 	out.Action, err = s.House.Do(ctx, by, "recipe.add", d.Title, func(a *house.Act) error {
-		if !again {
-			like, err := like(ctx, a, d)
-			if err != nil {
-				return err
-			}
-			if len(like) > 0 {
-				return &DuplicateError{Like: like}
-			}
+		like, err := like(ctx, a, d)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(like, func(n Named) bool { return !known(n) }) {
+			return &DuplicateError{Like: like}
 		}
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_recipes (title, status) VALUES (?, ?)`, d.Title, d.Status)
 		if err != nil {
@@ -160,8 +159,11 @@ func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, r
 		if c, err = c.clean(); err != nil {
 			return err
 		}
-		if base != 0 && base != r.Current && !(reflect.DeepEqual(c, r.Version.Content) && d.same(r.Details)) {
-			return house.ErrChanged
+		if base != 0 && base != r.Current {
+			if !reflect.DeepEqual(c, r.Version.Content) || !d.same(r.Details) {
+				return house.ErrChanged
+			}
+			d = r.Details // the kinds of its tags too, which may be from since
 		}
 		a.Subject = d.Title
 		switch {

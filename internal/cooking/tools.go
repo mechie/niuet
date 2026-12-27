@@ -700,7 +700,7 @@ func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := in.onto(&d, &c); err != nil {
 		return "", err
 	}
-	saved, r, err := t.Store.add(ctx, t.c.By, d, c, in.Again)
+	saved, r, err := t.Store.add(ctx, t.c.By, d, c, func(Named) bool { return in.Again })
 	var dup *DuplicateError
 	if errors.As(err, &dup) {
 		return "", fmt.Errorf("not saved: there's already %s. Ask whether to change that one instead, or save this too with again: true", namedText(dup.Like))

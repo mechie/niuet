@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -238,7 +237,7 @@ func (d Details) clean() (Details, error) {
 }
 
 // same reports whether two recipes have the same details, but for how
-// their tags are written, sorted and kept.
+// their tags are written, sorted and kept, and their kinds.
 func (d Details) same(as Details) bool {
 	keys := func(tags []Tag) []string {
 		var out []string
@@ -248,8 +247,13 @@ func (d Details) same(as Details) bool {
 		slices.Sort(out)
 		return out
 	}
-	return d.Title == as.Title && d.Status == as.Status && d.Source == as.Source && reflect.DeepEqual(d.Dish, as.Dish) &&
+	return d.Title == as.Title && d.Status == as.Status && d.Source == as.Source && d.Dish.same(as.Dish) &&
 		slices.Equal(keys(d.Tags), keys(as.Tags))
+}
+
+// same is for toppings that are none, or no list at all.
+func (d Dish) same(as Dish) bool {
+	return d.Vessel == as.Vessel && d.Food == as.Food && d.Colour == as.Colour && slices.Equal(d.Toppings, as.Toppings)
 }
 
 func (d Dish) check() error {

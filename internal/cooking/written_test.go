@@ -179,7 +179,7 @@ func TestReadSteps(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ text, want string }{
 		{"Mix.\nBake.", "Mix.|Bake."},
-		{" 1. Mix.\r\n2) Bake.\r\n10. Eat 2. ", "Mix.|Bake.|Eat 2."},
+		{" 1. Mix.\r\n2) Bake.\r\n10. Eat 2.\n100. Rest. ", "Mix.|Bake.|Eat 2.|Rest."},
 		{"Mix\nwell.\n \n\nBake.", "Mix\nwell.|Bake."},
 		{"1.5 l of water in.", "1.5 l of water in."},
 		{"3. Kept.\n4. Not.", "3. Kept.|Not."},

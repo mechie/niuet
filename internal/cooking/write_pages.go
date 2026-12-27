@@ -101,12 +101,11 @@ func (s *pages) writeAdd(w http.ResponseWriter, r *http.Request) {
 	err := t.read(s.Printer(r), &rec)
 	var saved Saved
 	if err == nil {
-		saved, err = s.Add(r.Context(), s.By(r), rec.Details, rec.Version.Content, false)
 		// Once they've seen every one it looks like, it's added anyway.
 		seen := strings.Fields(r.PostForm.Get("again"))
-		if dup := (*DuplicateError)(nil); errors.As(err, &dup) && !slices.ContainsFunc(dup.Like, func(n Named) bool { return !slices.Contains(seen, strconv.FormatInt(n.ID, 10)) }) {
-			saved, err = s.Add(r.Context(), s.By(r), rec.Details, rec.Version.Content, true)
-		}
+		saved, _, err = s.add(r.Context(), s.By(r), rec.Details, rec.Version.Content, func(n Named) bool {
+			return slices.Contains(seen, strconv.FormatInt(n.ID, 10))
+		})
 	}
 	if err != nil {
 		s.writeForm(w, r, Recipe{}, writePage{Recipe: t}, err)
