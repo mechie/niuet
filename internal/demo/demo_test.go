@@ -12,6 +12,10 @@ import (
 
 var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
+// connected finds, of the assistants that are still connected after now,
+// those that what follows says.
+const connected = `SELECT count(*) > 0 FROM oauth_grants WHERE revoked_at IS NULL AND deleted_at IS NULL AND expires_at > '2026-03-02' AND `
+
 // features is what the demo house must show: each query finds something.
 var features = map[string]string{
 	"two people": `SELECT group_concat(display_name || ' ' || auth_subject, ', ' ORDER BY id) = 'Alex alex@example.com, Sam sam@example.com' FROM users`,
@@ -55,8 +59,8 @@ var features = map[string]string{
 	"stock with a note":                   `SELECT count(*) > 0 FROM cooking_stock WHERE note <> ''`,
 	"equipment there is, and there isn't": `SELECT count(DISTINCT have) = 2 FROM cooking_equipment`,
 	"equipment with a note":               `SELECT count(*) > 0 FROM cooking_equipment WHERE note <> ''`,
-	"assistant that changes things":       `SELECT count(*) > 0 FROM oauth_grants WHERE scope LIKE '%:write%' AND revoked_at IS NULL AND deleted_at IS NULL AND used_at IS NOT NULL`,
-	"assistant that only reads":           `SELECT count(*) > 0 FROM oauth_grants WHERE scope NOT LIKE '%:write%' AND revoked_at IS NULL AND deleted_at IS NULL AND used_at IS NULL`,
+	"assistant that changes things":       connected + `(scope || ' ') LIKE '%:write %' AND used_at IS NOT NULL`,
+	"assistant that only reads":           connected + `(scope || ' ') NOT LIKE '%:write %' AND used_at IS NULL`,
 	"change through an assistant":         `SELECT count(*) > 0 FROM actions WHERE grant_id IS NOT NULL`,
 
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
