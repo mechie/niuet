@@ -74,23 +74,13 @@ func (s *dataScope) child(dot reflect.Type) *dataScope {
 	return &dataScope{dot: dot, vars: map[string]reflect.Type{}, up: s}
 }
 
-// of is the scope that has a variable: s for a new one.
-func (s *dataScope) of(name string) *dataScope {
+func (s *dataScope) of(name string) reflect.Type {
 	for in := s; in != nil; in = in.up {
-		if _, ok := in.vars[name]; ok {
-			return in
+		if t, ok := in.vars[name]; ok {
+			return t
 		}
 	}
-	return s
-}
-
-// set gives p's variable i a type, where it is with =, here with :=.
-func (s *dataScope) set(p *parse.PipeNode, i int, t reflect.Type) {
-	name := p.Decl[i].Ident[0]
-	if p.IsAssign {
-		s = s.of(name)
-	}
-	s.vars[name] = t
+	return nil
 }
 
 func (c *dataCheck) errorf(n parse.Node, format string, args ...any) {
@@ -142,10 +132,10 @@ func (c *dataCheck) walk(n parse.Node, s *dataScope) {
 		each := in.child(elem)
 		switch len(n.Pipe.Decl) {
 		case 1:
-			each.set(n.Pipe, 0, elem)
+			each.vars[n.Pipe.Decl[0].Ident[0]] = elem
 		case 2:
-			each.set(n.Pipe, 0, key)
-			each.set(n.Pipe, 1, elem)
+			each.vars[n.Pipe.Decl[0].Ident[0]] = key
+			each.vars[n.Pipe.Decl[1].Ident[0]] = elem
 		}
 		c.walk(n.List, each)
 	case *parse.TemplateNode:
@@ -153,7 +143,9 @@ func (c *dataCheck) walk(n parse.Node, s *dataScope) {
 	}
 }
 
-// pipe returns the type a pipeline gives, setting its variables.
+// pipe returns the type a pipeline gives, setting its variables. One set
+// again with = could have a type for each way through the template that led
+// there, so there are none.
 func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope) reflect.Type {
 	if p == nil {
 		return nil
@@ -166,8 +158,11 @@ func (c *dataCheck) pipe(p *parse.PipeNode, s *dataScope) reflect.Type {
 			t = c.command(cmd, s, p.Cmds[i-1], t)
 		}
 	}
-	for i := range p.Decl {
-		s.set(p, i, t)
+	if p.IsAssign {
+		c.errorf(p, "%s is set again: use another variable", p.Decl[0])
+	}
+	for _, d := range p.Decl {
+		s.vars[d.Ident[0]] = t
 	}
 	return t
 }
@@ -259,7 +254,7 @@ func (c *dataCheck) arg(n parse.Node, s *dataScope) reflect.Type {
 	case *parse.ChainNode:
 		return c.fields(n, c.arg(n.Node, s), n.Field)
 	case *parse.VariableNode:
-		return c.fields(n, s.of(n.Ident[0]).vars[n.Ident[0]], n.Ident[1:])
+		return c.fields(n, s.of(n.Ident[0]), n.Ident[1:])
 	case *parse.PipeNode:
 		return c.pipe(n, s.child(s.dot))
 	case *parse.DotNode:

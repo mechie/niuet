@@ -51,10 +51,19 @@ func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`"use strict";
 const CACHE = ` + cache + `;
 const SHELL = ["/static/app.css?v=" + ` + v + `, "/static/app.js?v=" + ` + v + `, "/static/fonts/figtree-latin.woff2",
-  "/static/favicon.svg", "/static/art/asleep.svg", "/offline"];
+  "/static/favicon.svg", "/static/art/asleep.svg"];
 
+// keepOffline keeps the page for no signal, but none of another version,
+// which asks for files that this one doesn't have.
+async function keepOffline() {
+  const res = await fetch("/offline", { cache: "reload" });
+  if (!res.ok || res.headers.get("Niuet-Shell") !== CACHE) throw new Error("/offline: " + res.status + ", not of " + CACHE);
+  await (await caches.open(CACHE)).put("/offline", res);
+}
+
+// Without all of it the worker isn't installed, and the browser tries again.
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(keepOffline).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -70,12 +79,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).then((res) => {
       // Saving the settings ends here: the page for no signal looks and
       // reads as they say.
-      if (new URL(req.url).pathname === "/settings") {
-        e.waitUntil(fetch("/offline", { cache: "reload" }).then(async (res) => {
-          // One of a newer version asks for files that this doesn't keep.
-          if (res.ok && res.headers.get("Niuet-Shell") === CACHE) await (await caches.open(CACHE)).put("/offline", res);
-        }).catch(() => {}));
-      }
+      if (new URL(req.url).pathname === "/settings") e.waitUntil(keepOffline().catch(() => {}));
       return res;
     }, () => caches.match("/offline")));
     return;

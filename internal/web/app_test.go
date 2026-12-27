@@ -519,7 +519,7 @@ func TestPWA(t *testing.T) {
 			page.Has(`"` + p + `"`)
 		}
 	}
-	if !slices.Contains(shell, "/offline") {
+	if !slices.Contains(shell, "/static/art/asleep.svg") {
 		t.Errorf("shell %q", shell)
 	}
 }

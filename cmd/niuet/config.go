@@ -92,8 +92,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 		if !filepath.IsAbs(path) {
 			return c, fmt.Errorf("NIUET_ADDR: socket path %q must be absolute", path)
 		}
-	} else if _, _, err := net.SplitHostPort(c.Addr); err != nil {
+	} else if _, port, err := net.SplitHostPort(c.Addr); err != nil {
 		return c, fmt.Errorf("NIUET_ADDR: %w", err)
+	} else if port == "" || port == "0" {
+		return c, fmt.Errorf("NIUET_ADDR %s: it needs a port, or nobody would know which it got", c.Addr)
 	}
 	insecure, err := strconv.ParseBool(get("NIUET_INSECURE_TCP", "false"))
 	if err != nil {

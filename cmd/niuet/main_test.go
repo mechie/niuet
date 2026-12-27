@@ -65,7 +65,7 @@ func TestLoadConfig(t *testing.T) {
 		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
 		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
 		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
-		"NIUET_ADDR":                {"[::1]:80": true, "8080": false},
+		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false},
 	} {
 		for v, ok := range values {
 			env = map[string]string{key: v}
