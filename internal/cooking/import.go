@@ -391,15 +391,18 @@ func (im *importer) as(on, by string) (*house.Act, error) {
 		if err != nil || date.Precision() != fuzzy.Day {
 			return nil, fmt.Errorf("%q isn't a day, as 2026-03-09", on)
 		}
-		day, err := time.ParseInLocation("2006-01-02", on, im.now.Location())
+		noon, err := time.ParseInLocation(time.DateOnly+" 15", on+" 12", im.now.Location())
 		if err != nil {
 			return nil, err
 		}
-		if day.After(im.now) {
+		if on > im.now.Format(time.DateOnly) {
 			return nil, fmt.Errorf("%s hasn't come yet", on)
 		}
-		if noon := day.Add(12 * time.Hour).UTC(); noon.Before(a.At) {
-			a.At = noon
+		if noon.Format(time.DateOnly) != on {
+			return nil, fmt.Errorf("there was no %s here", on)
+		}
+		if noon.Before(a.At) {
+			a.At = noon.UTC()
 		}
 	}
 	return &a, nil

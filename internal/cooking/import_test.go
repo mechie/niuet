@@ -183,6 +183,24 @@ func TestImportAtMidnight(t *testing.T) {
 	}
 }
 
+// A day a country left out, to be on the other side of the date line, isn't
+// taken for the one before.
+func TestImportSkippedDay(t *testing.T) {
+	t.Parallel()
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Skip(err)
+	}
+	s := newStore(t)
+	s.House.Now = func() time.Time { return time.Date(2026, 3, 1, 12, 0, 0, 0, apia) }
+	for on, want := range map[string]string{"2011-12-29": "", "2011-12-30": `recipe 1 (Stew), version 1: there was no 2011-12-30 here`} {
+		_, err := s.Import(t.Context(), strings.NewReader(`{"recipes": [{"title": "Stew", "versions": [{"on": "`+on+`"}]}]}`), true)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v", on, err)
+		}
+	}
+}
+
 func TestImportOrder(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)

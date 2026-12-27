@@ -215,7 +215,7 @@ Only a recipe's `title` and `versions` are needed.
 - `on` is the day (YYYY-MM-DD); without it, a version or a note is from the
   day of the import. A cook's can be only a year or a month, or left out if
   nobody knows.
-- `by` and `person` are names as the app shows them. Without one, nobody is
+- `by` and `person` are names as the app shows them, never "me". Without one, nobody is
   named.
 - `status` is `queued`, `keeper`, `to_retry` or `archived`. Without it, the
   last cook decides: a keeper from four stars, else one to retry.
