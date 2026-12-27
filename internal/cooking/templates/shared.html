@@ -23,6 +23,7 @@
     <input type="search" name="q" value="{{$d.Text}}" aria-label="{{t "cooking.search"}}" autocomplete="off" enterkeyhint="search">
   </form>
   <div id="found">
+  <p data-say hidden>{{if $d.Rows}}{{tn "cooking.found" (len $d.Rows)}}{{else}}{{t "cooking.none"}}{{end}}</p>
   {{if $d.Rows}}<ul class="card recipes">
     {{range $d.Rows}}<li><button form="keep" name="to" value="recipe:{{.ID}}">
       {{template "small" dict "Of" . "Id" (printf "r%d" .ID)}}

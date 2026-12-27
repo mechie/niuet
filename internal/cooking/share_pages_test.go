@@ -48,7 +48,7 @@ func TestSharedPhotos(t *testing.T) {
 	if s := page.Body.String(); strings.Index(s, `value="cook:7"`) > strings.Index(s, `value="cook:6"`) || strings.Count(s, `value="cook:`) != lately {
 		t.Errorf("the cooks aren't the last %d, latest first:\n%s", lately, s)
 	}
-	b.Get(at+"&q=ste").OK(200).Has(`value="recipe:2"`, `value="cook:6"`).Lacks(`value="recipe:1"`)
+	b.Get(at+"&q=ste").OK(200).Has(`value="recipe:2"`, `value="cook:6"`, "<p data-say hidden>One recipe</p>").Lacks(`value="recipe:1"`)
 	b.Get(at + "&q=xyz").OK(200).Has("not-found.svg")
 
 	keep := func(to string, names ...string) url.Values { return url.Values{"to": {to}, "photo": names} }
