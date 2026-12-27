@@ -143,6 +143,18 @@ swTest("nor its tab, whichever address it came from", async () => {
   equal([await kept("/lists/1"), await kept("/lists")], ["new", "two"], "kept");
 });
 
+swTest("the tab's answer counts for the page it shows", async () => {
+  const one = { headers: { "Niuet-Page": "/lists/1" } };
+  const slow = later();
+  answers["/lists/1"] = () => slow;
+  const old = ask("/lists/1");
+  answers["/lists"] = page("new", one);
+  await open("/lists");
+  slow.done(page("old", one)());
+  await old.done();
+  equal([await kept("/lists/1"), await kept("/lists")], ["new", "new"], "kept");
+});
+
 swTest("nor does one from before something changed", async () => {
   answers["/lists/1"] = page("before");
   await open("/lists/1");

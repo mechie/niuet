@@ -127,6 +127,12 @@ test("two pages don't send the same twice", async () => {
   equal([...a.asked, ...b.asked], ["/a on=yes ago=0", "/a on=no ago=0"], "asked in all");
 });
 
+test("one that waits for another page doesn't know of any signal", async () => {
+  const p = phone({ locks: { request: () => Promise.reject(new DOMException("too long", "AbortError")) } });
+  p.w.put("/a", { on: "yes" });
+  equal([await p.w.send(), p.asked.length, p.w.all().length], [null, 0, 1], "sent");
+});
+
 test("what's put while it's sending goes too", async () => {
   const first = later();
   const p = phone({ answer: () => first });

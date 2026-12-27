@@ -105,6 +105,8 @@ async function store(res, body, path, tab, place, open) {
   };
   if (res.ok) {
     await put(path);
+    const at = res.headers.get("Niuet-Page"); // the tab's shows this one
+    if (at && at !== path) await put(at);
     if (open || shown === path) await put(tab);
   } else if (res.status === 404 && place >= (from.get(path) || 0)) {
     from.set(path, place);

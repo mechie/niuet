@@ -458,6 +458,7 @@
   var send = function (then) {
     after = then || after;
     return waiting.send().then(function (all) {
+      if (all === null) return;
       if (!all) return signal(false);
       catchUp();
       return document.querySelector("[data-poll]") ? look() : signal(true);

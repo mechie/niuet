@@ -122,13 +122,15 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   }
 
   // send sends them, one at a time and one page at a time, and says
-  // whether nothing's left.
+  // whether nothing's left; null: another page is still at it.
   w.send = function () {
     if (going) return going;
     if (!w.all().length) return Promise.resolve(true);
-    going = alone(drain).catch(function () { return false; }).then(function (all) {
+    going = alone(function () {
+      return drain().catch(function () { return false; });
+    }).catch(function () { return null; }).then(function (all) {
       going = null;
-      return all ? w.send() : false; // more may have come meanwhile
+      return all ? w.send() : all; // more may have come meanwhile
     });
     return going;
   };
