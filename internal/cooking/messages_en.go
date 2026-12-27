@@ -51,6 +51,8 @@ var en = map[string]string{
 	"cooking.none_yet":        "No recipes yet",
 	"cooking.none":            "No recipes here",
 	"cooking.none_with":       "No recipes with %s",
+	"cooking.found.one":       "One recipe",
+	"cooking.found.other":     "%d recipes",
 	"cooking.clear":           "Clear search",
 	"cooking.star":            "1 star",
 	"cooking.stars":           "%s stars",

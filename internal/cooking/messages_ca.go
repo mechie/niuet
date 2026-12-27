@@ -51,6 +51,8 @@ var ca = map[string]string{
 	"cooking.none_yet":        "Encara no hi ha receptes",
 	"cooking.none":            "Aquí no hi ha receptes",
 	"cooking.none_with":       "Cap recepta amb %s",
+	"cooking.found.one":       "Una recepta",
+	"cooking.found.other":     "%d receptes",
 	"cooking.clear":           "Esborra la cerca",
 	"cooking.star":            "1 estrella",
 	"cooking.stars":           "%s estrelles",

@@ -16,6 +16,7 @@ func TestSearchRecipes(t *testing.T) {
 	before := step(s, "history", chromedp.Evaluate[int](`history.length`))
 	step(s, "type in the search", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "noodles"))
 	s.eventually("only the noodles", s.shows(`#found:has(li:only-child a[href*="peanut-noodles"])`))
+	s.wantText(`body > [aria-live].unseen`, "One recipe")
 	s.tapToLoad(`#filters a[href*="status=queued"]`)
 	if got := s.path(); got != "/cooking?q=noodles&status=queued" {
 		t.Errorf("the filter leads to %s", got)
@@ -25,6 +26,23 @@ func TestSearchRecipes(t *testing.T) {
 	if after := step(s, "history", chromedp.Evaluate[int](`history.length`)); after != before+1 {
 		t.Errorf("the history went from %d to %d pages", before, after)
 	}
+}
+
+// The last recipe may have gone since the page was opened.
+func TestSearchNoneLeft(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking")
+	step(s, "have none left", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		window.fetch = async (...args) => {
+			await real(...args);
+			return new Response('<nav id="filters" hidden></nav><div id="found"><p data-say hidden>None</p></div>');
+		};
+		return true;
+	})()`))
+	step(s, "type in the search", chromedp.SendKeys(chromedp.CSS(`input[name=q]`), "x"))
+	s.eventually("no filters", s.shows(`#filters[hidden]:not(:has(a))`))
+	s.wantText(`body > [aria-live].unseen`, "None")
 }
 
 func TestSearchWithoutJavaScript(t *testing.T) {
@@ -76,8 +94,9 @@ func TestScaleQuickly(t *testing.T) {
 	s.wantText(`body > [aria-live].unseen`, "Serves 8")
 	// What was focused meanwhile keeps the focus.
 	step(s, "tap, and focus an amount", chromedp.Evaluate[bool](`(() => { document.querySelector("a[data-key=more]").click(); document.querySelectorAll("#ingredients button.other")[1].focus(); return true; })()`))
+	focused := step(s, "which one", chromedp.Evaluate[string](`document.activeElement.dataset.key`))
 	s.eventually("the amounts for 9", s.shows(`a[data-key=more][href*="for=10"]`))
-	s.eventually("the amount keeps the focus", s.shows(`#ingredients button.other:focus`))
+	s.eventually("the amount keeps the focus", s.shows(`#ingredients button.other[data-key="`+focused+`"]:focus`))
 
 	s.open("/cooking/r/2?for=2")
 	step(s, "make less with the keyboard", chromedp.SendKeys(chromedp.CSS(`a[data-key=fewer]`), kb.Enter))

@@ -78,7 +78,7 @@ func amounts(r *webtest.Response) string {
 func TestRecipesPage(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
-	b.Get("/cooking").OK(200).Has("No recipes yet").Lacks(`role="search"`, "Keepers")
+	b.Get("/cooking").OK(200).Has("No recipes yet", `<nav id="filters" hidden>`).Lacks(`role="search"`, "Keepers")
 	for _, q := range []string{"q=x", "status=keeper", "tag=x"} {
 		b.Get("/cooking?" + q).OK(200).Has(`role="search"`)
 	}
