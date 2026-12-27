@@ -47,12 +47,14 @@ var features = map[string]string{
 
 	"taste of each strength":              `SELECT count(DISTINCT strength) = 3 FROM cooking_tastes`,
 	"taste of the household's":            `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NULL`,
+	"taste of one person's":               `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NOT NULL`,
 	"taste with a note":                   `SELECT count(*) > 0 FROM cooking_tastes WHERE note <> ''`,
 	"stock in each tier":                  `SELECT count(DISTINCT tier) = 3 FROM cooking_stock`,
 	"stock with no category":              `SELECT count(*) > 0 FROM cooking_stock WHERE category = ''`,
 	"stock that ran out":                  `SELECT count(*) > 0 FROM cooking_stock WHERE out`,
 	"stock with a note":                   `SELECT count(*) > 0 FROM cooking_stock WHERE note <> ''`,
 	"equipment there is, and there isn't": `SELECT count(DISTINCT have) = 2 FROM cooking_equipment`,
+	"equipment with a note":               `SELECT count(*) > 0 FROM cooking_equipment WHERE note <> ''`,
 	"house note":                          `SELECT count(*) > 0 FROM cooking_house_notes`,
 }
 
