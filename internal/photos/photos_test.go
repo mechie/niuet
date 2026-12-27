@@ -581,3 +581,109 @@ func TestPut(t *testing.T) {
 		t.Errorf("left %v", files)
 	}
 }
+
+// tables is a lossless WebP that says it has n groups of five tables of
+// codes, one for each 4×4 square, and ends before its pixels.
+func tables(n int) []byte {
+	var out []byte
+	var free int
+	put := func(v, n int) { // the lowest bit first
+		for i := range n {
+			if free == 0 {
+				out, free = append(out, 0), 8
+			}
+			out[len(out)-1] |= byte(v>>i&1) << (8 - free)
+			free--
+		}
+	}
+	code := func(v, n int) { // the highest first
+		for i := range n {
+			put(v>>(n-1-i), 1)
+		}
+	}
+	one := func() { put(0b0001, 4) } // a table with one symbol, 0
+	// table is one with a code of so many bits for each of some symbols, and
+	// of one more for each of the rest.
+	table := func(bits, some, rest int) {
+		put(0, 1)
+		put(19-4, 4) // the lengths of the lengths' codes, all 19
+		for _, l := range []int{17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15} {
+			switch l {
+			case 16: // the last one 3 to 6 times more
+				put(1, 3)
+			case bits, bits + 1:
+				put(2, 3)
+			default:
+				put(0, 3)
+			}
+		}
+		put(0, 1) // every symbol has a length
+		for of, left := range []int{some, rest} {
+			if left == 0 {
+				break
+			}
+			code(0b10+of, 2)
+			for left--; left > 0; {
+				again := min(left, 6)
+				if left-again == 1 || left-again == 2 {
+					again = 3
+				}
+				put(0, 1)
+				put(again-3, 2)
+				left -= again
+			}
+		}
+	}
+
+	const across = 48
+	put(0x2f, 8)
+	put(4*across-1, 14)
+	put((n+across-1)/across*4-1, 14)
+	put(1, 1)  // see-through
+	put(0, 3)  // the version
+	put(0, 1)  // nothing's transformed
+	put(1, 1)  // the latest colours are kept,
+	put(11, 4) // 2048 of them
+	put(1, 1)  // there's more than one group
+	put(0, 3)  // for each 4×4
+	// An image of which group each has, in its green and red.
+	put(0, 1)
+	table(8, 232, 48) // 24 of green's are for repeating pixels
+	table(8, 256, 0)
+	one()
+	one()
+	one()
+	for i := range (n + across - 1) / across * across {
+		group := min(i, n-1)
+		if green := group & 255; green < 232 {
+			code(green, 8)
+		} else {
+			code(232+green, 9)
+		}
+		code(group>>8, 8)
+	}
+	for range n {
+		table(11, 1768, 560) // green's 280 and the kept colours
+		table(8, 256, 0)
+		table(8, 256, 0)
+		table(8, 256, 0)
+		one()
+	}
+	if len(out)%2 == 1 {
+		out = append(out, 0)
+	}
+	file := []byte("RIFF\x00\x00\x00\x00WEBPVP8L\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint32(file[4:], uint32(len(out)+12))
+	binary.LittleEndian.PutUint32(file[16:], uint32(len(out)))
+	return append(file, out...)
+}
+
+// TestWebPTables sends a small WebP that would take over 100 MB.
+func TestWebPTables(t *testing.T) {
+	for n, want := range map[int]error{2400: ErrTooBig, 48: ErrImage} {
+		body := tables(n)
+		if _, err := load(body); !errors.Is(err, want) {
+			t.Errorf("%d groups, %d bytes: %v", n, len(body), err)
+		}
+	}
+}

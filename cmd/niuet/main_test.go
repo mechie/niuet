@@ -292,7 +292,30 @@ func TestRestoreCmd(t *testing.T) {
 
 // A restored database that names photos no folder has says so.
 func TestRestoreLacksPhotos(t *testing.T) {
-	dataDir, _ := testEnv(t)
+	restoreLacking(t, func(_, _ string) {}, "neither in ")
+}
+
+// Nor does it say that the backup lacks what couldn't be copied.
+func TestRestoreCantCopyPhotos(t *testing.T) {
+	restoreLacking(t, func(dataDir, backupDir string) {
+		inBackup := filepath.Join(backupDir, "photos")
+		if err := os.MkdirAll(inBackup, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(inBackup, "abcdefghijklmnopqrstuvwxyz.jpg"), []byte("a photo"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(dataDir, "elsewhere"), filepath.Join(dataDir, "photos")); err != nil {
+			t.Fatal(err)
+		}
+	}, "not in ")
+}
+
+// restoreLacking restores a database with one photo, after before, and
+// checks that it says how the photo's files are nowhere.
+func restoreLacking(t *testing.T, before func(dataDir, backupDir string), nowhere string) {
+	t.Helper()
+	dataDir, backupDir := testEnv(t)
 	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
 		t.Fatal(errOut)
 	}
@@ -311,9 +334,10 @@ func TestRestoreLacksPhotos(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, snap, _ := runCmd(t, "snapshot")
+	before(dataDir, backupDir)
 	code, out, errOut := runCmd(t, "restore", filepath.Base(strings.TrimSpace(snap)))
 	if code != 1 || !strings.Contains(out, "\nrestored ") || !strings.HasSuffix(out, "\nmissing abcdefghijklmnopqrstuvwxyz.jpg\nmissing abcdefghijklmnopqrstuvwxyz-t.jpg\n") ||
-		!strings.Contains(errOut, "the database is restored, but 2 photo files it names are neither in ") {
+		!strings.Contains(errOut, "the database is restored, but 2 photo files it names are "+nowhere) {
 		t.Errorf("restore: %d %q %q", code, out, errOut)
 	}
 }

@@ -3,6 +3,7 @@ package photos
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -10,7 +11,9 @@ import (
 	_ "image/png" // a decoder for image.Decode
 	"io"
 	"iter"
+	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"sync"
 
 	"golang.org/x/image/draw"
@@ -70,7 +73,15 @@ func load(body []byte) (*image.RGBA, error) {
 		float64(cfg.Width*cfg.Height)*bytesPerPixel(cfg, format, body) > maxDecoded {
 		return nil, fmt.Errorf("%w: %d×%d %s", ErrTooBig, cfg.Width, cfg.Height, format)
 	}
-	img, _, err := image.Decode(bytes.NewReader(body))
+	var from io.Reader = bytes.NewReader(body)
+	if format == "webp" {
+		runtime.GC()
+		from = &frugal{Reader: from, most: held() + maxDecoded}
+	}
+	img, _, err := image.Decode(from)
+	if errors.Is(err, ErrTooBig) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrImage, err)
 	}
@@ -79,6 +90,37 @@ func load(body []byte) (*image.RGBA, error) {
 		small = turn(small, orientation(body))
 	}
 	return small, nil
+}
+
+// frugal is an image that ends with ErrTooBig once the program holds more
+// than most. A lossless WebP can hold thousands of tables of codes that
+// its size doesn't tell and that take far more memory than its pixels.
+type frugal struct {
+	io.Reader
+	most   uint64
+	unseen int // bytes read since it last looked
+}
+
+func (f *frugal) Read(p []byte) (int, error) {
+	n, err := f.Reader.Read(p)
+	if f.unseen += n; f.unseen >= 32<<10 {
+		f.unseen = 0
+		if held() > f.most {
+			runtime.GC() // what's no longer used counted too
+			if held() > f.most {
+				return 0, fmt.Errorf("%w: it takes too much memory", ErrTooBig)
+			}
+		}
+	}
+	return n, err
+}
+
+// held is how much memory the program has in use, or had and hasn't
+// collected.
+func held() uint64 {
+	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(s)
+	return s[0].Value.Uint64()
 }
 
 // bytesPerPixel is the most a decoder holds for each pixel.
