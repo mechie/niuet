@@ -35,7 +35,7 @@ var both = regexp.MustCompile(`^(?: ?[(/=,] ?| or | o )$`)
 func Temperatures(text string) []Part {
 	var out []Part
 	// last is the latest temperature, in the scale was, and as °F.
-	at, last, was, wasF := 0, -1, "", [2]float64{}
+	at, last, was, wasF := 0, -1, "", []float64(nil)
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -68,7 +68,7 @@ func Temperatures(text string) []Part {
 		if low == nil || word || short && len(low[2]) < 3 {
 			continue
 		}
-		other, inF := degrees(low, scale), [2]float64{fahrenheit(low, scale)}
+		other, inF := degrees(low, scale), []float64{fahrenheit(low, scale)}
 		if second != "" {
 			high := degree.FindStringSubmatch(second)
 			if high == nil {
@@ -77,7 +77,7 @@ func Temperatures(text string) []Part {
 			if h := degrees(high, scale); h != other {
 				other += "–" + h
 			}
-			inF[1] = fahrenheit(high, scale)
+			inF = append(inF, fahrenheit(high, scale))
 		}
 		if last >= 0 && scale != was && same(inF, wasF) && both.MatchString(text[at:start]) {
 			out[last].Other, last = "", -1
@@ -97,11 +97,11 @@ func Temperatures(text string) []Part {
 }
 
 // same reports whether two temperatures, or ranges, are one that a recipe
-// gives in both scales, rounded to oven marks. Of one that's no range the
-// second is 0, and it's the lowest of one that is.
-func same(a, b [2]float64) bool {
+// gives in both scales, rounded to oven marks. One that's no range is the
+// lowest of one that is.
+func same(a, b []float64) bool {
 	near := func(i int) bool { return math.Abs(a[i]-b[i]) <= 25 }
-	return near(0) && (a[1] == 0 || b[1] == 0 || near(1))
+	return near(0) && (len(a) == 1 || len(b) == 1 || near(1))
 }
 
 // wordRange reports whether two numbers joined by a word are a range: "180 to
