@@ -9,7 +9,7 @@ import (
 
 // Markdown is plain text written so that Markdown shows the same, with no
 // more marks in it than that takes: it's read as it is too. A line that
-// starts as an item of a list stays one.
+// starts as an item of a list stays one, and an address is a link.
 func Markdown(s string) string { return markdown(s, true) }
 
 // MarkdownLabel is the same for what's between a link's or a picture's
@@ -70,7 +70,7 @@ func markdown(s string, links bool) string {
 
 var (
 	starts       = regexp.MustCompile(`^[ \t]*(?:(?:[-+]|[0-9]{1,9}[.)])[ \t]+)*`)
-	address      = regexp.MustCompile(`^https?://[^\s<\\\[\]]+`)
+	address      = regexp.MustCompile(`^https?://[^\s<]+`)
 	startsEntity = regexp.MustCompile(`^` + entity.String())
 	entity       = regexp.MustCompile(`&((?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)`)
 )

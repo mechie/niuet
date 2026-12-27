@@ -26,7 +26,12 @@ func TestSentForms(t *testing.T) {
 	for i := range sentKept {
 		sent(fmt.Sprint(i + 1))
 	}
-	if len(f.saved) != sentKept || len(f.order) != sentKept || sent(fmt.Sprint(sentKept)) == first || sent("0") == first {
+	if len(f.saved) != sentKept+1 || sent("0") != first {
+		t.Errorf("%d forms of just now remembered", len(f.saved))
+	}
+	first.at, sent("1").at = first.at.Add(-2*sentFor), first.at.Add(-2*sentFor)
+	last := sent(fmt.Sprint(sentKept))
+	if sent("new"); len(f.saved) != sentKept || len(f.order) != sentKept || sent(fmt.Sprint(sentKept)) != last || sent("0") == first {
 		t.Errorf("%d forms remembered", len(f.saved))
 	}
 }

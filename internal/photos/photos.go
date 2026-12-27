@@ -58,7 +58,7 @@ func (f File) Markdown(root, caption string) string {
 	if caption == "" {
 		caption = "Photo"
 	}
-	return "![" + words.Markdown(caption) + "](" + root + Path + f.Name + ")"
+	return "![" + words.MarkdownLabel(caption) + "](" + root + Path + f.Name + ")"
 }
 
 // names are those Save gives: random, so that an address says nothing.

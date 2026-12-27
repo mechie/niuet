@@ -813,7 +813,7 @@ func TestMarkdown(t *testing.T) {
 	for caption, want := range map[string]string{
 		"":                    "![Photo](../photos/x.jpg)",
 		`[a] tin\`:            `![\[a\] tin\\](../photos/x.jpg)`,
-		`http://a.example/_\`: `![http://a.example/_\\](../photos/x.jpg)`,
+		`http://a.example/_\`: `![http://a.example/\_\\](../photos/x.jpg)`,
 		`the \ [lid]`:         `![the \\ \[lid\]](../photos/x.jpg)`,
 	} {
 		if got := f.Markdown("..", caption); got != want {
