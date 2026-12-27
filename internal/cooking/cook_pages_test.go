@@ -159,8 +159,11 @@ func TestEditCook(t *testing.T) {
 	}
 	b.Post(cook, url.Values{"was": {startedFrom(t, b.Get(cook))}, "on": {"2025-13"}, "rating": {"6"}}).OK(422).Has("That isn&#39;t a date.", `action="`+cook+`"`, `value="6" checked`)
 
-	for _, was := range []string{"", "null", "{}"} { // which don't say what it changes
-		b.Post(cook, url.Values{"was": {was}, "on": {"2025-06"}, "version": {"1"}}).OK(400)
+	for _, was := range []string{"", "null", "{}", `{"Version":-1}`} { // which don't say what it changes
+		b.Post(cook, url.Values{"was": {was}, "on": {"2025-07"}, "version": {"1"}}).OK(400)
+	}
+	if c, err = b.s.Cook(t.Context(), 1); err != nil || c.On != "2025-06" {
+		t.Errorf("changed all the same: %+v, %v", c, err)
 	}
 
 	// Sent again once it's been undone, it isn't made again.

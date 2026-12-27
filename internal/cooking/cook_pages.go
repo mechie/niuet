@@ -265,7 +265,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var was CookLog
-	if json.Unmarshal([]byte(r.PostForm.Get("was")), &was) != nil || was.Version == 0 { // the page always says what it started from
+	if json.Unmarshal([]byte(r.PostForm.Get("was")), &was) != nil || was.Version <= 0 { // the page always says what it started from
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
