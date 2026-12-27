@@ -35,7 +35,7 @@ var both = regexp.MustCompile(`^(?: ?[(/=,] ?| or | o )$`)
 func Temperatures(text string) []Part {
 	var out []Part
 	// last is the latest temperature, in the scale was, and as °F.
-	at, last, was, wasF := 0, -1, "", 0.
+	at, last, was, wasF := 0, -1, "", [2]float64{}
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -49,17 +49,17 @@ func Temperatures(text string) []Part {
 			return text[m[2*i]:m[2*i+1]]
 		}
 		start, first, second := m[0], group(1), group(3)
-		if joined := strings.TrimSpace(group(2)); joined != "" && !strings.ContainsAny(joined, "-–") && !wordRange(text[:start], first, joined, second) {
-			start, first, second = m[6], second, "" // "step 2 to 180 °C"
-		}
 		before, _ := utf8.DecodeLastRuneInString(text[:start])
 		word := unicode.IsLetter(before) || unicode.IsDigit(before) || before == '_'
-		low := degree.FindStringSubmatch(first)
-		if low != nil && low[1] != "" && word {
+		if bare := strings.TrimLeft(first, "-−–"); word && bare != first {
 			// A dash after a word, "oven-180 °C", is no minus.
-			start += len(low[1])
-			low[1], word = "", false
+			start += len(first) - len(bare)
+			first, word = bare, false
 		}
+		if joined := strings.TrimSpace(group(2)); joined != "" && !strings.ContainsAny(joined, "-–") && !wordRange(text[:start], first, joined, second) {
+			start, first, second, word = m[6], second, "", false // "step 2 to 180 °C"
+		}
+		low := degree.FindStringSubmatch(first)
 		scale := group(4)
 		short := scale == ""
 		if short {
@@ -68,7 +68,7 @@ func Temperatures(text string) []Part {
 		if low == nil || word || short && len(low[2]) < 3 {
 			continue
 		}
-		other := degrees(low, scale)
+		other, inF := degrees(low, scale), [2]float64{fahrenheit(low, scale)}
 		if second != "" {
 			high := degree.FindStringSubmatch(second)
 			if high == nil {
@@ -77,10 +77,9 @@ func Temperatures(text string) []Part {
 			if h := degrees(high, scale); h != other {
 				other += "–" + h
 			}
+			inF[1] = fahrenheit(high, scale)
 		}
-		inF := fahrenheit(low, scale)
-		// What a recipe gives in both scales is rounded to oven marks.
-		if last >= 0 && scale != was && math.Abs(inF-wasF) <= 25 && both.MatchString(text[at:start]) {
+		if last >= 0 && scale != was && same(inF, wasF) && both.MatchString(text[at:start]) {
 			out[last].Other, last = "", -1
 			continue
 		}
@@ -95,6 +94,14 @@ func Temperatures(text string) []Part {
 	}
 	plain(len(text))
 	return out
+}
+
+// same reports whether two temperatures, or ranges, are one that a recipe
+// gives in both scales, rounded to oven marks. Of one that's no range the
+// second is 0, and it's the lowest of one that is.
+func same(a, b [2]float64) bool {
+	near := func(i int) bool { return math.Abs(a[i]-b[i]) <= 25 }
+	return near(0) && (a[1] == 0 || b[1] == 0 || near(1))
 }
 
 // wordRange reports whether two numbers joined by a word are a range: "180 to
