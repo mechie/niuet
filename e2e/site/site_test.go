@@ -304,7 +304,7 @@ func TestLanding(t *testing.T) {
 		t.Skip("no site: make site")
 	}
 	var newSchema, broken, noLibrary, clicked, release atomic.Bool
-	// The app's download stops after its first part until this is closed.
+	// The app's download comes in dribs, and not all of it, until this is closed.
 	var held atomic.Pointer[chan struct{}]
 	hold := func() (letGo func()) {
 		c := make(chan struct{})
@@ -342,16 +342,20 @@ func TestLanding(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/wasm")
-			first := len(b) / 4
-			w.Write(b[:first])
-			w.(http.Flusher).Flush()
-			select {
-			case <-*until:
-			case <-r.Context().Done():
-				return
+			for {
+				select {
+				case <-*until:
+					w.Write(b)
+					return
+				case <-r.Context().Done():
+					return
+				case <-time.After(50 * time.Millisecond):
+					n := len(b) / 20
+					w.Write(b[:n])
+					w.(http.Flusher).Flush()
+					b = b[n:]
+				}
 			}
-			w.Write(b[first:])
-			return
 		}
 		site.ServeHTTP(w, r)
 	}))

@@ -181,12 +181,18 @@ self.addEventListener("install", (e) => e.waitUntil(load().then(() => self.skipW
 // Pages are claimed even when the app didn't start, so that asking again
 // reaches this worker, which tries again.
 self.addEventListener("activate", (e) => e.waitUntil(start().finally(() => self.clients.claim())));
-// The landing page asks for this after a hard reload, which leaves a page
-// without its worker.
+// The landing page asks for the first after a hard reload, which leaves a
+// page without its worker, and the worker before this for the second.
 self.addEventListener("message", (e) => {
-  if (e.origin === location.origin && e.data === "claim") e.waitUntil(self.clients.claim());
+  if (e.origin !== location.origin) return;
+  if (e.data === "claim") e.waitUntil(self.clients.claim());
+  if (e.data === "take over") e.waitUntil(self.skipWaiting());
 });
 self.addEventListener("fetch", (e) => {
+  // Chrome forgets that a worker asked to take over if the one it waits for
+  // stops and is started again just then, and pages that refresh keep that
+  // one from ever being idle.
+  self.registration.waiting?.postMessage("take over");
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || STATIC.test(url.pathname)) return;
   // The site's address is the landing page, unless it's the app's own
