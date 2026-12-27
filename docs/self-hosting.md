@@ -56,7 +56,8 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
 ### Restoring
 
-1. Stop the app: `docker compose stop niuet`.
+1. Stop the app, `docker compose stop niuet`, and whatever else you have
+   reading the database, until it's restored.
 2. Restore with a one-off container on the same volumes:
 
    ```
@@ -65,7 +66,7 @@ reliable. Snapshots go to a host folder for your backup tool to pick up:
 
    It checks the snapshot, moves the current database into
    `/data/replaced-<time>/` and copies the snapshot in. It refuses
-   while anything has the database open; if that one is too broken to
+   if it finds the database in use, which it can't always tell; if that one is too broken to
    ask, put `-force` before the file's name.
 3. Start it again with `docker compose up -d niuet` (`start` would bring
    back the image it had), check that `docker
