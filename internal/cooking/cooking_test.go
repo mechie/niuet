@@ -872,11 +872,13 @@ func TestEditSentAgain(t *testing.T) {
 	if r, err := s.Recipe(t.Context(), id, 0); err != nil || r.Tags[0].Kind != "other" {
 		t.Errorf("the tag is %+v, %v", r.Tags, err)
 	}
-	if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Dish.Toppings = []string{"egg"} }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := save(); err != house.ErrChanged {
-		t.Errorf("with another drawing: %v", err)
+	for _, dish := range []Dish{{"plate", "soup", "red", []string{"egg"}}, {"bowl", "soup", "red", nil}, {"plate", "rice", "red", nil}, {"plate", "soup", "green", nil}} {
+		if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Dish = dish }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := save(); err != house.ErrChanged {
+			t.Errorf("drawn as %+v: %v", dish, err)
+		}
 	}
 }
 
