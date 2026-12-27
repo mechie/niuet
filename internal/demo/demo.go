@@ -22,7 +22,8 @@ const Partner = "sam@example.com"
 
 // Seed fills h, which must be empty, with a household of two: login, and
 // Partner. Dates are relative to now, so the data looks recent whenever it
-// runs: the same now gives the same house.
+// runs: the same now gives the same house. After an error it's to be thrown
+// away, and a new one filled.
 func Seed(ctx context.Context, h *house.House, login string, now time.Time) error {
 	login = strings.TrimSpace(login) // as the app reads who's asking
 	if login == "" {

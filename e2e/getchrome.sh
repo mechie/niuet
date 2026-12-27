@@ -86,15 +86,17 @@ if [ -n "$missing" ]; then
 	fi
 fi
 
+# quoted is a path as the launcher has it, whatever is in it.
+quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 if [ -d "$libs" ]; then
 	cat >"$launcher.new" <<EOF
 #!/bin/sh
-LD_LIBRARY_PATH="$libs\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" exec "$bin" "\$@"
+LD_LIBRARY_PATH=$(quoted "$libs")"\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" exec $(quoted "$bin") "\$@"
 EOF
 else
 	cat >"$launcher.new" <<EOF
 #!/bin/sh
-exec "$bin" "\$@"
+exec $(quoted "$bin") "\$@"
 EOF
 fi
 chmod +x "$launcher.new"

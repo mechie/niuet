@@ -13,7 +13,7 @@ var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
 // features is what the demo house must show: each query finds something.
 var features = map[string]string{
-	"two people": `SELECT count(*) = 2 FROM users`,
+	"two people": `SELECT group_concat(display_name || ' ' || auth_subject, ', ' ORDER BY id) = 'Alex alex@example.com, Sam sam@example.com' FROM users`,
 }
 
 func TestSeed(t *testing.T) {
