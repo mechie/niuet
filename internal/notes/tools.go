@@ -136,7 +136,9 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := mcp.DecodeArgs(raw, &in); err != nil {
 		return "", err
 	}
+	var was Content
 	onto := func(d *Details, c *Content) {
+		was = *c
 		if in.Title != nil {
 			c.Title = *in.Title
 		}
@@ -184,7 +186,13 @@ func (t *tools) save(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	// The version is what a later change to the text goes by, so it's said
 	// only to who has seen that text: pinning needs none.
-	seen := in.Note == 0 || in.Title != nil || in.Text != nil || in.Version == n.Number
+	// New text is only written over what was read; sending the same as is
+	// there shows it's been seen too.
+	seen := in.Note == 0 || in.Version == n.Number || n.Content != was
+	if !seen && in.Text != nil {
+		c, err := Content{n.Title, *in.Text}.clean()
+		seen = err == nil && c == n.Content
+	}
 	var about []string
 	if seen {
 		about = append(about, fmt.Sprintf("version %d", n.Number))
