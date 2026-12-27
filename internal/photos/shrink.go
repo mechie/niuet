@@ -86,7 +86,8 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 	switch {
 	case format == "jpeg":
 		need := jpegBytesPerPixel(body)
-		if cfg.ColorModel == color.RGBAModel || cfg.ColorModel == color.CMYKModel { // these are copied to be so
+		if cfg.ColorModel == color.RGBAModel || cfg.ColorModel == color.CMYKModel ||
+			cfg.ColorModel == color.YCbCrModel && saysRGB(body) { // these are copied to be so
 			need += 4
 		}
 		return need
@@ -109,6 +110,22 @@ func bytesPerPixel(cfg image.Config, format string, body []byte) float64 {
 // interlaced says whether a PNG is, which the header it starts with ends
 // in.
 func interlaced(png []byte) bool { return len(png) > 28 && png[28] != 0 }
+
+// saysRGB says whether a JPEG has anywhere what makes image/jpeg take its
+// colours as red, green and blue: an Adobe segment without a transform. One
+// after the first scan counts too, which image.DecodeConfig doesn't see.
+func saysRGB(jpg []byte) bool {
+	for rest := jpg; ; {
+		at := bytes.Index(rest, []byte{0xff, 0xee})
+		if at < 0 || len(rest) < at+16 {
+			return false
+		}
+		rest = rest[at+2:]
+		if bytes.HasPrefix(rest[2:], []byte("Adobe")) && rest[13] == 0 {
+			return true
+		}
+	}
+}
 
 // jpegBytesPerPixel works out from its header what image/jpeg needs to
 // decode a JPEG: a byte for each sample a pixel has after subsampling, or

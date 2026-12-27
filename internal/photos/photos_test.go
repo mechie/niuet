@@ -313,6 +313,18 @@ func TestBytesPerPixel(t *testing.T) {
 			t.Errorf("%T: %g, want %g", model, got, want)
 		}
 	}
+	// It says so after its picture.
+	late := func(transform byte) []byte {
+		return slices.Concat(header(0xc0, 9, 9, 0x22, 0x11, 0x11), []byte("\xff\xee\x00\x02\xff\xee\x00\x0eAdobe\x00\x64\x00\x00\x00\x00"), []byte{transform})
+	}
+	for transform, want := range map[byte]float64{0: 5.5, 1: 1.5} {
+		if got := bytesPerPixel(image.Config{ColorModel: color.YCbCrModel}, "jpeg", late(transform)); got != want {
+			t.Errorf("transform %d: %g, want %g", transform, got, want)
+		}
+	}
+	if got := bytesPerPixel(image.Config{ColorModel: color.YCbCrModel}, "jpeg", late(0)[:len(late(0))-1]); got != 1.5 {
+		t.Errorf("cut: %g, want 1.5", got)
+	}
 	for name, c := range map[string]struct {
 		jpg  []byte
 		want float64
