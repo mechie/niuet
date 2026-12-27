@@ -55,8 +55,8 @@ var features = map[string]string{
 	"stock with a note":                   `SELECT count(*) > 0 FROM cooking_stock WHERE note <> ''`,
 	"equipment there is, and there isn't": `SELECT count(DISTINCT have) = 2 FROM cooking_equipment`,
 	"equipment with a note":               `SELECT count(*) > 0 FROM cooking_equipment WHERE note <> ''`,
-	"assistant that changes things":       `SELECT count(*) > 0 FROM oauth_grants WHERE scope LIKE '%:write' AND used_at IS NOT NULL`,
-	"assistant that only reads":           `SELECT count(*) > 0 FROM oauth_grants WHERE scope NOT LIKE '%:write' AND used_at IS NULL`,
+	"assistant that changes things":       `SELECT count(*) > 0 FROM oauth_grants WHERE scope LIKE '%:write%' AND revoked_at IS NULL AND deleted_at IS NULL AND used_at IS NOT NULL`,
+	"assistant that only reads":           `SELECT count(*) > 0 FROM oauth_grants WHERE scope NOT LIKE '%:write%' AND revoked_at IS NULL AND deleted_at IS NULL AND used_at IS NULL`,
 	"change through an assistant":         `SELECT count(*) > 0 FROM actions WHERE grant_id IS NOT NULL`,
 
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
