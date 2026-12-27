@@ -972,6 +972,48 @@ func TestChoresClockAhead(t *testing.T) {
 	}
 }
 
+// A photo that can no longer be brought back stays until the next day's
+// chores, for a backup that names it to copy it.
+func TestChoresPhotosDayLater(t *testing.T) {
+	d := dbtest.Migrated(t)
+	then := time.Now().AddDate(-1, 0, 0)
+	h := &house.House{DB: d, Now: func() time.Time { return then }}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	do := func(q string, args ...any) {
+		t.Helper()
+		if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+			_, err := a.Exec(q, args...)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := strings.Repeat("a", 26) + ".jpg"
+	do(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name)
+	do(`DELETE FROM lists_lists`)
+	h.Now = time.Now
+	do(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+	files := &photos.Files{Dir: t.TempDir()}
+	file := filepath.Join(files.Dir, name)
+	if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), UndoDays: 180, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stays := range []bool{true, false} {
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		chores(ctx, d, app, slog.New(slog.DiscardHandler))
+		stop()
+		if _, err := os.Stat(file); (err == nil) != stays {
+			t.Errorf("it's there: %v, want %v", err == nil, stays)
+		}
+	}
+}
+
 // The app as the container runs it: on a socket, asked by a proxy, then
 // told to stop.
 func TestServe(t *testing.T) {

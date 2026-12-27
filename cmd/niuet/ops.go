@@ -348,6 +348,14 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 		if err := app.PruneConnections(ctx); err != nil && ctx.Err() == nil {
 			log.Warn("forgetting expired sign-ins", "err", err)
 		}
+		// By the clock, as those have nothing to do with what was last done: one
+		// shared to the app and left there is no action. It's before others are
+		// forgotten, so that a backup that names one has a day to copy it.
+		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("deleting photos nothing has", "err", err)
+		} else if n > 0 {
+			log.Info("deleted photos nothing has", "files", n)
+		}
 		if app.UndoDays > 0 {
 			latest, err := app.House.Latest(ctx)
 			n := 0
@@ -359,13 +367,6 @@ func chores(ctx context.Context, d *sql.DB, app *web.App, log *slog.Logger) {
 			} else if n > 0 {
 				log.Info("forgot what can no longer be undone", "actions", n)
 			}
-		}
-		// Those have nothing to do with what was last done: one shared to the
-		// app and left there is no action.
-		if n, err := app.Photos.Prune(ctx, d, time.Now()); err != nil && ctx.Err() == nil {
-			log.Warn("deleting photos nothing has", "err", err)
-		} else if n > 0 {
-			log.Info("deleted photos nothing has", "files", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -117,8 +117,12 @@ func Photos(ctx context.Context, dir, from string) (copied, deleted int, err err
 		// By now those to delete are known to be gone, so a snapshot that
 		// names one has begun. Looked for before those there are, it's one or
 		// the other.
-		if making, err := db.Making(dir); err != nil || making {
-			return nil, errors.Join(err, errMaking)
+		making, err := db.Making(dir)
+		if err != nil {
+			return nil, err
+		}
+		if making {
+			return nil, errMaking
 		}
 		return named(ctx, dir)
 	})
