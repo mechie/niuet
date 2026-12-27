@@ -574,15 +574,18 @@ func TestHealthChecks(t *testing.T) {
 	}
 }
 
+// expired adds two sign-ins, one that has.
+const expired = `INSERT INTO users (id, auth_subject, display_name) VALUES (1, 'alex@example.com', 'Alex');
+	INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
+	INSERT INTO oauth_grants (id, user_id, client_id, scope, resource, created_at, expires_at) VALUES
+		(1, 1, 'c', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z');
+	INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES
+		('old', 1, 'access', '2026-01-01T01:00:00Z'), ('new', 1, 'access', '9999-12-31T23:59:59Z')`
+
 // The chores forget sign-ins that have expired.
 func TestChoresConnections(t *testing.T) {
 	d := dbtest.Migrated(t)
-	if _, err := d.Exec(`INSERT INTO users (id, auth_subject, display_name) VALUES (1, 'alex@example.com', 'Alex');
-		INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', '2026-01-01T00:00:00Z');
-		INSERT INTO oauth_grants (id, user_id, client_id, scope, resource, created_at, expires_at) VALUES
-			(1, 1, 'c', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z');
-		INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES
-			('old', 1, 'access', '2026-01-01T01:00:00Z'), ('new', 1, 'access', '9999-12-31T23:59:59Z')`); err != nil {
+	if _, err := d.Exec(expired); err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.DiscardHandler)
@@ -597,6 +600,37 @@ func TestChoresConnections(t *testing.T) {
 	var left string
 	if err := d.QueryRow(`SELECT group_concat(hash) FROM oauth_tokens`).Scan(&left); err != nil || left != "new" {
 		t.Errorf("left %q, %v", left, err)
+	}
+}
+
+// While it serves it does them.
+func TestServeChores(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	t.Setenv("NIUET_ADDR", "unix:"+filepath.Join(t.TempDir(), "niuet.sock"))
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	d, err := db.Open(t.Context(), filepath.Join(dataDir, "niuet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(expired); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan int)
+	go func() { done <- run(ctx, []string{"serve"}, io.Discard, io.Discard) }()
+	var left string
+	for deadline := time.Now().Add(30 * time.Second); left != "new" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if err := d.QueryRow(`SELECT group_concat(hash) FROM oauth_tokens`).Scan(&left); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	stop()
+	if code := <-done; code != 0 || left != "new" {
+		t.Errorf("stopped with %d, left %q", code, left)
 	}
 }
 
