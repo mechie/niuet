@@ -75,7 +75,7 @@ var features = map[string]string{
 	"archived note":                       `SELECT count(*) > 0 FROM notes_notes WHERE archived`,
 	"note that changed":                   `SELECT count(*) > 0 FROM notes_versions WHERE number > 1`,
 	"note that's only a title":            `SELECT count(*) > 0 FROM notes_versions v WHERE text = '' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
-	"note with lists, a quote and a link": `SELECT count(*) > 0 FROM notes_versions v WHERE text LIKE '%- %' AND text LIKE '%1. %' AND text LIKE '%> %' AND text LIKE '%](https://%' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
+	"note with lists, a quote and a link": `SELECT count(*) > 0 FROM notes_versions v WHERE char(10) || text LIKE '%' || char(10) || '- _%' AND char(10) || text LIKE '%' || char(10) || '1. _%' AND char(10) || text LIKE '%' || char(10) || '> _%' AND text LIKE '%[_%](https://_%)%' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
 	"items added by both":                 `SELECT count(DISTINCT added_by) = 2 FROM lists_items`,
 }
 
