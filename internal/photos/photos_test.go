@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -353,6 +354,52 @@ func TestBytesPerPixel(t *testing.T) {
 		if got := jpegBytesPerPixel(c.jpg); got != c.want {
 			t.Errorf("%s: %g, want %g", name, got, c.want)
 		}
+	}
+}
+
+// Each pixel is the mean of what it covers, also where that isn't whole.
+func TestFit(t *testing.T) {
+	grey := func(w int, values ...uint8) image.Image {
+		img := image.NewGray(image.Rect(5, 5, 5+w, 5+len(values)/w)) // not at 0
+		copy(img.Pix, values)
+		return img
+	}
+	for _, tc := range []struct {
+		name  string
+		img   image.Image
+		w, h  int
+		want  []uint8
+		wantW int
+	}{
+		{"as it is", grey(3, 1, 2, 3, 4, 5, 6), 3, 2, []uint8{1, 2, 3, 4, 5, 6}, 3},
+		{"blocks", grey(4, 0, 10, 100, 200, 20, 30, 0, 100), 2, 2, []uint8{15, 100}, 2},
+		{"parts of them across", grey(3, 0, 90, 240), 2, 1, []uint8{30, 190}, 2},
+		{"and down", grey(1, 0, 90, 240), 1, 2, []uint8{30, 190}, 1},
+		{"both", grey(3, 0, 90, 240, 0, 90, 240, 90, 90, 90), 2, 2, []uint8{30, 190, 70, 123}, 2},
+		{"rounded", grey(2, 0, 1), 1, 1, []uint8{1}, 1},
+		{"no thinner than a pixel", grey(4, 0, 0, 0, 4), 2, 9, []uint8{0, 2}, 2},
+	} {
+		got := fit(tc.img, tc.img.Bounds(), tc.w, tc.h)
+		var reds []uint8
+		for i := 0; i < len(got.Pix); i += 4 {
+			reds = append(reds, got.Pix[i])
+		}
+		if !slices.Equal(reds, tc.want) || got.Rect.Dx() != tc.wantW {
+			t.Errorf("%s: %d wide, %v", tc.name, got.Rect.Dx(), reds)
+		}
+	}
+}
+
+// One as large as they can be leaves no room for a copy of it that's
+// smaller than twice what's kept.
+func TestFitMemory(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 2*side-1, 2*side-1))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	fit(img, img.Rect, side, side)
+	runtime.ReadMemStats(&after)
+	if took := after.TotalAlloc - before.TotalAlloc; took > 11<<20 { // what's kept takes 10 MB
+		t.Errorf("it took %d MB", took>>20)
 	}
 }
 

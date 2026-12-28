@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	_ "image/png" // a decoder for image.Decode
 	"io"
@@ -16,7 +17,6 @@ import (
 	"runtime/metrics"
 	"sync"
 
-	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // as above
 )
 
@@ -254,51 +254,63 @@ func square(img image.Image, n int) *image.RGBA {
 }
 
 // fit is the r part of img over white, which flattens any transparency,
-// scaled down to fit w×h. It averages whole blocks of pixels, a row at a
-// time, and only then scales, by less than two: a better scaler alone
-// needs 32 bytes for each row of img and column of the result.
+// scaled down to fit w×h: each pixel is the mean of those of img that it
+// covers, by how much of each. It takes img a row at a time, since beside
+// one that's as large as they can be there's no memory for a second.
 func fit(img image.Image, r image.Rectangle, w, h int) *image.RGBA {
-	dw, dh := r.Dx(), r.Dy()
+	sw, sh := r.Dx(), r.Dy()
+	dw, dh := sw, sh
 	if dw > w {
 		dw, dh = w, max(1, dh*w/dw)
 	}
 	if dh > h {
 		dw, dh = max(1, dw*h/dh), h
 	}
-	small := reduce(img, r, max(1, min(r.Dx()/dw, r.Dy()/dh)))
-	if small.Rect.Dx() == dw && small.Rect.Dy() == dh {
-		return small
-	}
 	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
-	draw.ApproxBiLinear.Scale(dst, dst.Rect, small, small.Rect, draw.Src, nil)
+	row := image.NewRGBA(image.Rect(0, 0, sw, 1))
+	across, sums := make([]int, dst.Stride), make([]int, dst.Stride)
+	// Down img there are sh×dh steps: a row of img is dh of them, and one
+	// of dst is sh.
+	out, filled := dst.Pix, 0
+	for y := range sh {
+		draw.Draw(row, row.Rect, image.White, image.Point{}, draw.Src)
+		draw.Draw(row, row.Rect, img, image.Pt(r.Min.X, r.Min.Y+y), draw.Over)
+		narrow(across, row.Pix, sw, dw)
+		for left := dh; left > 0; {
+			part := min(left, sh-filled)
+			for i, sum := range across {
+				sums[i] += sum * part
+			}
+			left -= part
+			if filled += part; filled == sh {
+				for i, sum := range sums {
+					out[i] = uint8((sum + sw*sh/2) / (sw * sh)) // #nosec G115 -- the mean of bytes fits in a byte
+				}
+				clear(sums)
+				out, filled = out[dst.Stride:], 0
+			}
+		}
+	}
 	return dst
 }
 
-// reduce averages each f×f block of the r part of img, over white, into
-// one pixel.
-func reduce(img image.Image, r image.Rectangle, f int) *image.RGBA {
-	w, h := r.Dx(), r.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, (w+f-1)/f, (h+f-1)/f))
-	row := image.NewRGBA(image.Rect(0, 0, w, 1))
-	sums := make([]int, dst.Stride)
-	for dy := range dst.Rect.Dy() {
-		clear(sums)
-		rows := min(f, h-dy*f)
-		for sy := range rows {
-			draw.Draw(row, row.Rect, image.White, image.Point{}, draw.Src)
-			draw.Draw(row, row.Rect, img, image.Pt(r.Min.X, r.Min.Y+dy*f+sy), draw.Over)
-			for x := range w {
-				for c := range 4 {
-					sums[x/f*4+c] += int(row.Pix[x*4+c])
-				}
+// narrow sums a row of sw pixels into dw, as fit does with rows: each is
+// sw times its mean.
+func narrow(sums []int, row []uint8, sw, dw int) {
+	clear(sums)
+	filled := 0
+	for ; len(row) > 0; row = row[4:] {
+		for left := dw; left > 0; {
+			part := min(left, sw-filled)
+			for c := range 4 {
+				sums[c] += int(row[c]) * part
+			}
+			left -= part
+			if filled += part; filled == sw {
+				sums, filled = sums[4:], 0
 			}
 		}
-		out := dst.Pix[dy*dst.Stride:]
-		for i, sum := range sums {
-			out[i] = uint8(sum / (rows * min(f, w-i/4*f))) // #nosec G115 -- the mean of bytes fits in a byte
-		}
 	}
-	return dst
 }
 
 // turn turns img the way an EXIF orientation (1 to 8) says it should be
