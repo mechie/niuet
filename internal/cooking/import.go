@@ -225,7 +225,11 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 		return out, errors.New(`it needs at least one of "versions"`)
 	}
 
-	var cooks []CookLog
+	type cook struct {
+		CookLog
+		act *house.Act
+	}
+	var cooks []cook
 	for i, c := range in.Cooks {
 		im.in = fmt.Sprintf("%s, cook %d", at, i+1)
 		if c.Version == 0 && len(in.Versions) == 1 {
@@ -261,10 +265,18 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 		if fuzzy.DayOf(im.now).Before(l.On) {
 			return out, fmt.Errorf("%s hasn't come yet", l.On)
 		}
-		cooks = append(cooks, l)
+		on := string(l.On)
+		if l.On.Precision() != fuzzy.Day {
+			on = ""
+		}
+		act, err := im.as(on, "")
+		if err != nil {
+			return out, err
+		}
+		cooks = append(cooks, cook{l, act})
 	}
 	im.in = at
-	slices.SortStableFunc(cooks, func(a, b CookLog) int { return cmp.Compare(a.On, b.On) }) // undated ones first
+	slices.SortStableFunc(cooks, func(a, b cook) int { return cmp.Compare(a.On, b.On) }) // undated ones first
 	// The last cook says where a recipe is, if the file doesn't.
 	if d.Status == "" {
 		d.Status = Queued
@@ -338,16 +350,8 @@ func (im *importer) recipe(ctx context.Context, raw json.RawMessage) (out Import
 	}
 	out.AsWritten = unread(c.Ingredients)
 	im.in = at
-	for _, l := range cooks {
-		on := string(l.On)
-		if l.On.Precision() != fuzzy.Day {
-			on = ""
-		}
-		act, err := im.as(on, "")
-		if err != nil {
-			return out, err
-		}
-		if _, err := insertCook(ctx, act, id, l); err != nil {
+	for _, c := range cooks {
+		if _, err := insertCook(ctx, c.act, id, c.CookLog); err != nil {
 			return out, err
 		}
 	}

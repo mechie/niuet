@@ -193,10 +193,14 @@ func TestImportSkippedDay(t *testing.T) {
 	}
 	s := newStore(t)
 	s.House.Now = func() time.Time { return time.Date(2026, 3, 1, 12, 0, 0, 0, apia) }
-	for on, want := range map[string]string{"2011-12-29": "", "2011-12-30": `recipe 1 (Stew), version 1: there was no 2011-12-30 here`} {
-		_, err := s.Import(t.Context(), strings.NewReader(`{"recipes": [{"title": "Stew", "versions": [{"on": "`+on+`"}]}]}`), true)
+	for with, want := range map[string]string{
+		`"versions": [{"on": "2011-12-29"}]`:                                "",
+		`"versions": [{"on": "2011-12-30"}]`:                                `recipe 1 (Stew), version 1: there was no 2011-12-30 here`,
+		`"versions": [{}], "cooks": [{"on": "2012"}, {"on": "2011-12-30"}]`: `recipe 1 (Stew), cook 2: there was no 2011-12-30 here`,
+	} {
+		_, err := s.Import(t.Context(), strings.NewReader(`{"recipes": [{"title": "Stew", `+with+`}]}`), true)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: %v", on, err)
+			t.Errorf("%s: %v", with, err)
 		}
 	}
 }
