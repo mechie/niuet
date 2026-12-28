@@ -432,6 +432,26 @@ func TestKitchen(t *testing.T) {
 			s.open("/cooking/kitchen")
 			s.tap(row + `summary`)
 			s.tapToLoad(row + `button.out`)
+			if name == "" { // a save that fails is said over the offer
+				step(s, "fail a save", chromedp.Evaluate[bool](`(function () {
+					var real = window.fetch;
+					window.fetch = function () {
+						window.fetch = real;
+						return Promise.resolve(new Response("busy", { status: 503 }));
+					};
+					document.querySelector("form:has([value=Cumin]):has([value=always])").requestSubmit();
+					return true;
+				})()`))
+				s.eventually("the failure on top", s.shows(`main [role=alert].toast`))
+				if !step(s, "what's on top", chromedp.Evaluate[bool](`(function () {
+					var t = document.querySelector("main [role=alert].toast"), r = t.getBoundingClientRect();
+					var offer = document.querySelector(".toast.offers");
+					return !!offer && t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+				})()`)) {
+					t.Error("the offer hides that a save failed")
+				}
+				step(s, "be done with it", chromedp.Evaluate[bool](`(document.querySelector("main [role=alert].toast").remove(), true)`))
+			}
 			s.tapToLoad(`[data-hook=toast] [data-hook=put]`)
 			s.open("/cooking/kitchen")
 			s.tap(row + `summary`)

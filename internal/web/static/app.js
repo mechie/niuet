@@ -757,7 +757,7 @@
       var s = document.createElement("span");
       s.textContent = document.body.dataset[err instanceof Response ? "failed" : "offline"];
       t.append(s);
-      document.querySelector("main").prepend(t);
+      document.querySelector("main").append(t); // over a toast that's there
       float(t);
     });
   }
