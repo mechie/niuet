@@ -276,12 +276,26 @@ func (s *Store) Tick(ctx context.Context, by house.By, id, it int64, on bool) (i
 // LateTick is Tick for one made that long ago, on a phone without signal.
 // If something has been done with the item since, that stands, also by the
 // same person on another device: what was ticked is no longer what's there.
+// One moved to another list before that is ticked there, though the phone
+// still showed it on this one.
 func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool, ago time.Duration) (int64, error) {
 	kind := "item.tick"
 	if !on {
 		kind = "item.untick"
 	}
-	return s.onItem(ctx, by, kind, id, it, func(a *house.Act, i Item, _ List) error {
+	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
+		if _, err := list(ctx, a, id); err != nil {
+			return err
+		}
+		i, err := the(items(ctx, a, `WHERE i.id = ?`, it))
+		if err != nil {
+			return err
+		}
+		l, err := list(ctx, a, i.List)
+		if err != nil {
+			return err
+		}
+		a.Subject = about(i.Text, l.Name)
 		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
 			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?)`,

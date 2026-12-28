@@ -167,6 +167,22 @@ func TestLateTick(t *testing.T) {
 	late(true, alex, true, -time.Hour)
 }
 
+// The phone still showed the item where it was.
+func TestLateTickMoved(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Tape", "Milk"), s.with(t, "Hardware store")
+	tape := s.find(t, market, "Tape")
+	did(t)(s.EditItem(t.Context(), sam, market, tape, "Tape", tools))
+	if action, err := s.LateTick(t.Context(), alex, market, tape, true, 2*time.Minute); err != nil || action != 0 {
+		t.Errorf("from before it was moved: action %d, %v", action, err)
+	}
+	ticked := did(t)(s.LateTick(t.Context(), alex, market, tape, true, 0))
+	s.want(t, tools, "| Tape Alex")
+	if act, _ := s.House.Action(t.Context(), ticked); act.Subject != "Tape (Hardware store)" {
+		t.Errorf("the history says %s", act.Subject)
+	}
+}
+
 func TestAddItem(t *testing.T) {
 	s := newStore(t)
 	id := s.with(t, "Market", "  Eggs ", "Milk")
