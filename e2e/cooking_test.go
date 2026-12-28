@@ -555,6 +555,12 @@ func TestCookingWithoutSignal(t *testing.T) {
 		if s.count(`.rate`) != 1 {
 			t.Errorf("it ends at %s", s.path())
 		}
+		step(s, "write how it went", chromedp.SendKeys(chromedp.CSS(`[name=notes]`), "Smokier next time"))
+		s.tap(`.rate button.primary`)
+		s.eventually("it says there's no signal to save it", s.shows(`[data-hook=toast][role=alert]`))
+		if got := step(s, "what was written", chromedp.Evaluate[string](`document.querySelector(".rate [name=notes]").value`)); got != "Smokier next time" {
+			t.Errorf("what was written is now %q", got)
+		}
 	})
 	s.open("/cooking/r/2/edit")
 	s.tapToLoad(`main form button.primary`)

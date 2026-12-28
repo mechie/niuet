@@ -814,11 +814,16 @@
       try {
         sessionStorage.setItem("changed", String(Date.now()));
       } catch (e) {}
-      if (form.dataset.again) { // it changed while it was being sent
-        delete form.dataset.again;
-        delete form.dataset.sent;
-        form.requestSubmit();
-        return;
+      var path = new URL(form.getAttribute("action") || "", location.href).pathname;
+      if (form.dataset.again) {
+        // It changed while it was being sent. What's saved so far shows
+        // where it's read, also if the rest can't be sent.
+        var rest = function () {
+          delete form.dataset.again;
+          delete form.dataset.sent;
+          form.requestSubmit();
+        };
+        return outdate([path]).then(rest, rest);
       }
       var to = r.headers.get("Niuet-Go");
       // An error, or an answer that isn't the app's (the proxy's, while the
@@ -829,7 +834,7 @@
         // has an address of its own.
         to = new URL(to, location.href);
         var on = go.bind(null, to);
-        return outdate([new URL(form.getAttribute("action") || "", location.href).pathname, to.pathname]).then(on, on);
+        return outdate([path, to.pathname]).then(on, on);
       }
       return r.text().then(function (page) {
         document.open();

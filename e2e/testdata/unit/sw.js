@@ -412,6 +412,18 @@ swTest("a copy from before a change isn't shown while it can't be deleted", asyn
   }
 });
 
+swTest("a copy that waits for an answer goes with a change made meanwhile", async () => {
+  answers["/r/2-stew"] = answers["/r/3"] = page("before");
+  await tell({ ahead: ["/r/2-stew", "/r/3"] });
+  const slow = later();
+  answers["/r/2-stew"] = answers["/r/3"] = () => slow;
+  const stew = ask("/r/2-stew", { open: true }), other = ask("/r/3", { open: true });
+  await settle();
+  await tell({ changed: ["/r/2/edit"] });
+  slow.done(Promise.reject(new TypeError("no signal")));
+  equal([await stew.text, await other.text], ["no signal", "before"], "shown");
+});
+
 swTest("a new worker that still waits is asked to take over", async () => {
   const said = [], real = self.skipWaiting;
   self.registration = { waiting: { postMessage: (m) => said.push(m) } };

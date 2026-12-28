@@ -142,7 +142,10 @@ self.addEventListener("fetch", (e) => {
       if (path === "/settings") e.waitUntil(offlineAgain().catch(() => {}));
       return res;
     });
-    e.respondWith(ahead(req).then((was) => was ? sooner(now, was, 3 * APP.patience) : now.catch(() => caches.match("/offline"))));
+    const last = () => now.catch(() => caches.match("/offline"));
+    // A change made while the copy waited for an answer lets go of it.
+    e.respondWith(ahead(req).then((was) => was ?
+      sooner(now, was, 3 * APP.patience).then((res) => res === was ? ahead(req).then((still) => still || last()) : res) : last()));
     return;
   }
   if (path.startsWith("/static/")) {
