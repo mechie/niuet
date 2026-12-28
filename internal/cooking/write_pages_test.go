@@ -236,6 +236,17 @@ func TestDishPage(t *testing.T) {
 	pick["topping"] = []string{"cheese", "herbs", "egg", "peas"}
 	b.Post(at, pick).OK(422).Has("can&#39;t be drawn", `aria-label="Cheese" checked`, `aria-label="Tray" checked`)
 	b.Post(at, url.Values{"vessel": {"tray"}}).OK(422)
+
+	// What it had stays where it's drawn, and what's new comes after.
+	add(t, b.s, Details{Title: "Bowl", Dish: Dish{"bowl", "rice", "gold", []string{"peas", "egg", "carrot"}}}, Content{Tips: "Hot."})
+	pick = url.Values{"vessel": {"bowl"}, "food": {"rice"}, "colour": {"gold"}, "topping": {"carrot", "herbs", "peas"}}
+	after := Dish{"bowl", "rice", "gold", []string{"peas", "carrot", "herbs"}}
+	b.Get("/cooking/r/2/dish?" + pick.Encode()).OK(200).Has(string(after.Draw("dish")))
+	b.Post("/cooking/r/2/dish", pick).To("/cooking/r/2")
+	if r := b.recipe(t, 2); !reflect.DeepEqual(r.Dish, after) {
+		t.Errorf("saved %+v", r.Dish)
+	}
+
 	b.Get("/cooking/r/9/dish").OK(404)
 	b.Post("/cooking/r/9/dish", pick).OK(404)
 }

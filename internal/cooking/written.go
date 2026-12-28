@@ -167,19 +167,26 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 		return was // whatever they're called
 	}
 	var out []Ingredient
-	left := slices.Clone(was)
+	type kept struct {
+		Ingredient
+		line string
+	}
+	var left []kept
+	for _, g := range was {
+		left = append(left, kept{g, line(writeIngredient(p, g))})
+	}
 	moved := map[int]string{} // the lines of those in out that may have been
 	section := ""
 	for _, l := range strings.Split(s, "\n") {
 		if l = line(l); l == "" {
 			continue
 		}
-		same := func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }
-		i := slices.IndexFunc(left, func(g Ingredient) bool { return g.Section == section && same(g) })
+		same := func(g kept) bool { return g.line == l }
+		i := slices.IndexFunc(left, func(g kept) bool { return g.Section == section && same(g) })
 		group := func(g Ingredient) bool { return g.Section+":" == l }
 		var g Ingredient
 		if i >= 0 {
-			g = left[i]
+			g = left[i].Ingredient
 			left = slices.Delete(left, i, i+1)
 		} else if !slices.ContainsFunc(was, group) && slices.ContainsFunc(left, same) {
 			moved[len(out)] = l
@@ -200,8 +207,8 @@ func readIngredients(p *i18n.Printer, s string, was []Ingredient) []Ingredient {
 			continue
 		}
 		g := readIngredient(p, l)
-		if i := slices.IndexFunc(left, func(g Ingredient) bool { return line(writeIngredient(p, g)) == l }); i >= 0 {
-			g = left[i]
+		if i := slices.IndexFunc(left, func(g kept) bool { return g.line == l }); i >= 0 {
+			g = left[i].Ingredient
 			left = slices.Delete(left, i, i+1)
 		}
 		g.Section = out[n].Section

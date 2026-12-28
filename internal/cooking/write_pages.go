@@ -218,10 +218,12 @@ func (d dishPage) Preview() Dish {
 	return out
 }
 
-func dishSent(v url.Values) Dish {
+// dishSent is the dish picked in a form. Its toppings are drawn in order,
+// so those of was, which it had, come first and in theirs.
+func dishSent(v url.Values, was []string) Dish {
 	d := Dish{Vessel: v.Get("vessel"), Food: v.Get("food"), Colour: v.Get("colour")}
-	for _, t := range Toppings {
-		if slices.Contains(v["topping"], t) {
+	for _, t := range slices.Concat(was, Toppings) {
+		if slices.Contains(v["topping"], t) && !slices.Contains(d.Toppings, t) {
 			d.Toppings = append(d.Toppings, t)
 		}
 	}
@@ -253,14 +255,13 @@ func (s *pages) dishOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	d := rec.Dish
 	if q := r.URL.Query(); len(q) > 0 {
-		d = dishSent(q)
+		d = dishSent(q, d.Toppings)
 	}
 	s.dishForm(w, r, rec, d, nil)
 }
 
 func (s *pages) dishSave(w http.ResponseWriter, r *http.Request) {
-	d := dishSent(r.PostForm)
-	err := s.change(w, r, func(to *Details) { to.Dish = d })
+	err := s.change(w, r, func(to *Details) { to.Dish = dishSent(r.PostForm, to.Dish.Toppings) })
 	if err == nil {
 		return
 	}
@@ -269,7 +270,7 @@ func (s *pages) dishSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, missing)
 		return
 	}
-	s.dishForm(w, r, rec, d, err)
+	s.dishForm(w, r, rec, dishSent(r.PostForm, rec.Dish.Toppings), err)
 }
 
 func (s *pages) noteAdd(w http.ResponseWriter, r *http.Request) {
