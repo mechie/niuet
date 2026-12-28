@@ -128,9 +128,6 @@ func TestTick(t *testing.T) {
 	if err := s.House.DB.QueryRow(`SELECT ticked_by FROM lists_items WHERE id = ?`, milk).Scan(&by); err != nil || by != 1 {
 		t.Errorf("ticked by %d, %v", by, err)
 	}
-	if _, err := s.Tick(t.Context(), alex, id+1, eggs, true); !errors.Is(err, house.ErrNotFound) {
-		t.Errorf("another list's item: %v", err)
-	}
 	if _, err := s.Tick(t.Context(), alex, id, 99, true); !errors.Is(err, house.ErrNotFound) {
 		t.Errorf("no such item: %v", err)
 	}
@@ -181,6 +178,9 @@ func TestLateTickMoved(t *testing.T) {
 	if act, _ := s.House.Action(t.Context(), ticked); act.Subject != "Tape (Hardware store)" {
 		t.Errorf("the history says %s", act.Subject)
 	}
+	did(t)(s.Delete(t.Context(), sam, market))
+	did(t)(s.LateTick(t.Context(), alex, market, tape, false, 0)) // the phone doesn't know yet
+	s.want(t, tools, "Tape Alex |")
 }
 
 func TestAddItem(t *testing.T) {

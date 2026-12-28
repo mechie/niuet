@@ -276,17 +276,14 @@ func (s *Store) Tick(ctx context.Context, by house.By, id, it int64, on bool) (i
 // LateTick is Tick for one made that long ago, on a phone without signal.
 // If something has been done with the item since, that stands, also by the
 // same person on another device: what was ticked is no longer what's there.
-// One moved to another list before that is ticked there, though the phone
-// still showed it on this one.
-func (s *Store) LateTick(ctx context.Context, by house.By, id, it int64, on bool, ago time.Duration) (int64, error) {
+// One moved to another list before that is ticked there, whichever the phone
+// still showed it on: that one may even be gone.
+func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool, ago time.Duration) (int64, error) {
 	kind := "item.tick"
 	if !on {
 		kind = "item.untick"
 	}
 	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
-		if _, err := list(ctx, a, id); err != nil {
-			return err
-		}
 		i, err := the(items(ctx, a, `WHERE i.id = ?`, it))
 		if err != nil {
 			return err
