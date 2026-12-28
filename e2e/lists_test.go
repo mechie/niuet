@@ -129,7 +129,7 @@ func TestListsAddWithTickWaiting(t *testing.T) {
 		return true;
 	})()`))
 	s.tap(`#items [aria-label="Tick Carrots"]`)
-	s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+	s.eventually("it says there's no signal", s.shows(`[data-unsent]:not([hidden])`))
 	step(s, "add", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk\r"))
 	s.eventually("it's there", s.shows(`#items [aria-label="Tick Oat milk"]`))
 	if s.count(`#items [aria-label="Untick Carrots"]`) != 1 || s.count(`[data-unsent]:not([hidden])`) != 1 {
