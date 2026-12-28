@@ -94,7 +94,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 		}
 	} else if _, port, err := net.SplitHostPort(c.Addr); err != nil {
 		return c, fmt.Errorf("NIUET_ADDR: %w", err)
-	} else if port == "" || port == "0" {
+	} else if p, err := net.LookupPort("tcp", port); err == nil && p == 0 { // also "", or "00"
 		return c, fmt.Errorf("NIUET_ADDR %s: it needs a port, or nobody would know which it got", c.Addr)
 	}
 	insecure, err := strconv.ParseBool(get("NIUET_INSECURE_TCP", "false"))
