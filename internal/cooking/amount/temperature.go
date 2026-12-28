@@ -24,6 +24,9 @@ var temperature = regexp.MustCompile(`([-−–]?[\d.,]*\d)(?:( ?[-–] ?| (?:to
 // ranged is what makes "180 and 200 °C" a range.
 var ranged = regexp.MustCompile(`(?i)\b(?:between|entre) $`)
 
+// spacedMinus is a dash before a number that may be its sign or not.
+var spacedMinus = regexp.MustCompile(`[-−] $`)
+
 // degree is a temperature's number: its sign, whole part and decimals.
 var degree = regexp.MustCompile(`^([-−–]?)(\d{2,3})(?:[.,](\d{1,2}))?$`)
 
@@ -36,6 +39,7 @@ func Temperatures(text string) []Part {
 	var out []Part
 	// last is the latest temperature, in the scale was, and as °F.
 	at, last, was, wasF := 0, -1, "", []float64(nil)
+	end := 0 // of the match before
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -49,6 +53,10 @@ func Temperatures(text string) []Part {
 			return text[m[2*i]:m[2*i+1]]
 		}
 		start, first, second := m[0], group(1), group(3)
+		if rest, ok := strings.CutPrefix(first, ","); ok && start == end {
+			start, first = start+1, rest // "180°C,350°F"
+		}
+		end = m[1]
 		before, _ := utf8.DecodeLastRuneInString(text[:start])
 		word := unicode.IsLetter(before) || unicode.IsDigit(before) || before == '_'
 		if bare := strings.TrimLeft(first, "-−–"); word && bare != first {
@@ -68,16 +76,24 @@ func Temperatures(text string) []Part {
 		if low == nil || word || short && len(low[2]) < 3 {
 			continue
 		}
-		other, inF := degrees(low, scale), []float64{fahrenheit(low, scale)}
+		if len(low[2]) == 2 && spacedMinus.MatchString(text[:start]) {
+			continue // "at - 18 °C" is below zero, but "inside - 63 °C" isn't
+		}
+		one, inF := degrees(low, scale), []float64{fahrenheit(low, scale)}
+		other := strconv.Itoa(one)
 		if second != "" {
 			high := degree.FindStringSubmatch(second)
 			if high == nil {
 				continue
 			}
-			if h := degrees(high, scale); h != other {
-				other += "–" + h
-			}
 			inF = append(inF, fahrenheit(high, scale))
+			switch h := degrees(high, scale); {
+			case h == one:
+			case h > one == (inF[1] > inF[0]):
+				other += "–" + strconv.Itoa(h)
+			default: // so near that rounding turns them round: "149.9–150 °C"
+				other = strconv.Itoa(min(one, h))
+			}
 		}
 		if last >= 0 && scale != was && same(inF, wasF) && both.MatchString(text[at:start]) {
 			out[last].Other, last = "", -1
@@ -136,7 +152,7 @@ func fahrenheit(n []string, scale string) float64 {
 // degrees converts a temperature, a match of degree. An oven's is rounded
 // to where its dial has marks; one below, as for meat or sugar, only to a
 // whole degree.
-func degrees(n []string, scale string) string {
+func degrees(n []string, scale string) int {
 	v := parsed(n)
 	step := 1.
 	if scale == "F" {
@@ -150,5 +166,5 @@ func degrees(n []string, scale string) string {
 		}
 		v = v*1.8 + 32
 	}
-	return strconv.Itoa(int(math.Round(v/step) * step))
+	return int(math.Round(v/step) * step)
 }
