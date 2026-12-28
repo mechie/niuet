@@ -269,6 +269,8 @@ func TestRefuses(t *testing.T) {
 		"cut short":         {whole[:len(whole)/3], ErrImage},
 		"50 megapixels":     {header(0xc0, 8200, 6100, 0x22, 0x11, 0x11), ErrTooBig},
 		"very long":         {header(0xc0, 40000, 10, 0x11), ErrTooBig},
+		"narrow in blocks":  {header(0xc2, 193, 32768, 0x22, 0x11, 0x11), ErrTooBig},
+		"narrow":            {header(0xc2, 192, 32768, 0x22, 0x11, 0x11), ErrImage}, // it ends there
 		"large progressive": {header(0xc2, 4000, 3000, 0x22, 0x11, 0x11), ErrTooBig},
 	} {
 		if _, err := s.Save(bytes.NewReader(c.body)); !errors.Is(err, c.want) {
@@ -545,18 +547,20 @@ func TestMissing(t *testing.T) {
 		CREATE TABLE b_photos (id INTEGER PRIMARY KEY, file TEXT);
 		CREATE TABLE photos (x TEXT); -- not a section's
 		INSERT INTO a_photos (file) VALUES ('` + f.Name + `');
-		INSERT INTO b_photos (file) VALUES ('b.jpg')`); err != nil {
+		INSERT INTO b_photos (file) VALUES ('b.jpg');
+		CREATE TABLE change_log (table_name TEXT, before TEXT, after TEXT);
+		INSERT INTO change_log VALUES ('b_photos', NULL, '{"file": "b.jpg"}'), ('b_photos', '{"file": "c.jpg"}', NULL), ('notes', '{"file": "d.jpg"}', NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	missing("b.jpg", "b-t.jpg")
+	missing("b.jpg", "b-t.jpg", "c.jpg", "c-t.jpg") // one that was taken off, too
 	if err := os.Remove(filepath.Join(s.Dir, thumb(f.Name))); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(s.Dir, "b.jpg"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	missing(thumb(f.Name), "b.jpg", "b-t.jpg") // an empty one is no picture
-	s.Dir = filepath.Join(s.Dir, f.Name)       // no folder: it can't tell
+	missing(thumb(f.Name), "b.jpg", "b-t.jpg", "c.jpg", "c-t.jpg") // an empty one is no picture
+	s.Dir = filepath.Join(s.Dir, f.Name)                           // no folder: it can't tell
 	if got, err := Missing(t.Context(), d, s.Dir); err == nil {
 		t.Errorf("in a file: %q", got)
 	}
@@ -626,6 +630,26 @@ func TestPut(t *testing.T) {
 	}
 	if files, _ := os.ReadDir(dir); len(files) != 1 {
 		t.Errorf("left %v", files)
+	}
+}
+
+// What a decoder takes besides the pixels: a JPEG's come in blocks.
+func TestDecoded(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		format string
+		w, h   int
+		body   []byte
+		want   float64
+	}{
+		{"jpeg", 33, 32, header(0xc0, 33, 32, 0x22, 0x11, 0x11), 64 * 32 * 1.5},
+		{"jpeg", 32, 33, header(0xc0, 32, 33, 0x22, 0x11, 0x11), 32 * 64 * 1.5},
+		{"png", 33, 32, nil, 33 * 32 * 4},
+		{"webp", 33, 32, nil, 33*32*7 + unseen},
+	} {
+		if got := decoded(image.Config{Width: c.w, Height: c.h}, c.format, c.body); got != c.want {
+			t.Errorf("%s of %d×%d: %g, want %g", c.format, c.w, c.h, got, c.want)
+		}
 	}
 }
 
@@ -716,11 +740,16 @@ func tables(n int) []byte {
 		table(8, 256, 0)
 		one()
 	}
-	for range 4 * across * ((n + across - 1) / across * 4) {
+	// The first row, and then each as the one above it.
+	for range 4 * across {
 		code(0, 11)
 		code(0, 8)
 		code(0, 8)
 		code(255, 8)
+	}
+	for range (n+across-1)/across*4 - 1 {
+		code(256+14, 11)
+		put(63, 6)
 	}
 	if len(out)%2 == 1 {
 		out = append(out, 0)
@@ -733,7 +762,7 @@ func tables(n int) []byte {
 
 // TestWebPTables sends small WebPs, one of which would take over 100 MB.
 func TestWebPTables(t *testing.T) {
-	for n, want := range map[int]error{2400: ErrTooBig, 480: nil} {
+	for n, want := range map[int]error{2400: ErrTooBig, 980: ErrTooBig, 480: nil} {
 		body := tables(n)
 		if img, err := load(body); !errors.Is(err, want) || err == nil && img.Rect.Size() != image.Pt(192, 40) {
 			t.Errorf("%d groups, %d bytes: %v", n, len(body), err)

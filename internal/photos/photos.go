@@ -154,9 +154,10 @@ func copyFile(to, from, name string) error {
 	return put(to, name, body)
 }
 
-// Missing are the pictures the database names that aren't in dir:
-// each section says in the file column of its _photos table what it has.
-// d may be from before any of them.
+// Missing are the pictures the database names that aren't in dir: each
+// section says in the file column of its _photos table what it has, and the
+// change log what it had, which an undo can bring back. d may be from before
+// any of them.
 func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 	one := func(r *sql.Rows, s *string) error { return r.Scan(s) }
 	tables, err := db.Collect(ctx, d, one, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%!_photos' ESCAPE '!' ORDER BY name`)
@@ -165,7 +166,8 @@ func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 	}
 	var out []string
 	for _, t := range tables {
-		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` ORDER BY id`)
+		files, err := db.Collect(ctx, d, one, `SELECT file FROM `+db.QuoteIdent(t)+` UNION
+			SELECT coalesce(before, after) ->> '$.file' FROM change_log WHERE table_name = ? ORDER BY file`, t)
 		if err != nil {
 			return nil, err
 		}

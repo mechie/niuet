@@ -32,6 +32,9 @@ const (
 	maxPixels  = 40_000_000
 	maxDecoded = 48 << 20
 	maxSide    = 1 << 15
+	// unseen is how much more a WebP can come to hold between two looks at
+	// what it does, and after the last: some 230 times what's read.
+	unseen = 1 << 20
 )
 
 // decodeMu lets one photo be read and decoded at a time, so that several
@@ -70,14 +73,14 @@ func load(body []byte) (*image.RGBA, error) {
 		return nil, fmt.Errorf("%w: %d×%d pixels", ErrImage, cfg.Width, cfg.Height)
 	}
 	if max(cfg.Width, cfg.Height) > maxSide || cfg.Width*cfg.Height > maxPixels ||
-		float64(cfg.Width*cfg.Height)*bytesPerPixel(cfg, format, body) > maxDecoded {
+		decoded(cfg, format, body) > maxDecoded {
 		return nil, fmt.Errorf("%w: %d×%d %s", ErrTooBig, cfg.Width, cfg.Height, format)
 	}
 	var from io.Reader = bytes.NewReader(body)
 	if format == "webp" {
 		runtime.GC()
 		// Of the 7 bytes for each pixel, 3 come once it's read.
-		from = &frugal{Reader: from, most: held() + maxDecoded - 3*uint64(cfg.Width*cfg.Height)} // #nosec G115 -- within maxPixels
+		from = &frugal{Reader: from, most: held() + maxDecoded - unseen - 3*uint64(cfg.Width*cfg.Height)} // #nosec G115 -- within maxPixels
 	}
 	img, _, err := image.Decode(from)
 	if errors.Is(err, ErrTooBig) {
@@ -98,14 +101,14 @@ func load(body []byte) (*image.RGBA, error) {
 // its size doesn't tell and that take far more memory than its pixels.
 type frugal struct {
 	io.Reader
-	most   uint64
-	unseen int // bytes read since it last looked
+	most uint64
+	read int // bytes, since it last looked
 }
 
 func (f *frugal) Read(p []byte) (int, error) {
 	n, err := f.Reader.Read(p)
-	if f.unseen += n; f.unseen >= 32<<10 {
-		f.unseen = 0
+	if f.read += n; f.read >= 4<<10 {
+		f.read = 0
 		if held() > f.most {
 			runtime.GC() // what's no longer used counted too
 			if held() > f.most {
@@ -122,6 +125,18 @@ func held() uint64 {
 	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 	metrics.Read(s)
 	return s[0].Value.Uint64()
+}
+
+// decoded is the most memory that decoding an image takes.
+func decoded(cfg image.Config, format string, body []byte) float64 {
+	w, h, more := cfg.Width, cfg.Height, 0
+	switch format {
+	case "jpeg": // it's decoded in whole blocks, of 32 pixels at most
+		w, h = (w+31)&^31, (h+31)&^31
+	case "webp":
+		more = unseen
+	}
+	return float64(w*h)*bytesPerPixel(cfg, format, body) + float64(more)
 }
 
 // bytesPerPixel is the most a decoder holds for each pixel.
