@@ -26,7 +26,8 @@ logging, volumes and network they name:
    once.
 
 Someone on another tailnet can come in too: share the `niuet` node with
-them and add their login to `NIUET_ALLOWED_LOGINS`.
+them, add their login to `NIUET_ALLOWED_LOGINS`, and run `docker compose
+up -d niuet`.
 
 ## Updating
 
