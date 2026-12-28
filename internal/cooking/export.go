@@ -186,6 +186,6 @@ func shots(b *strings.Builder, margin string, ps []Photo) {
 		if what == "" {
 			what = "Photo"
 		}
-		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, md(what), p.Name)
+		fmt.Fprintf(b, "\n%s![%s](../photos/%s)\n", margin, words.MarkdownLabel(what), p.Name)
 	}
 }

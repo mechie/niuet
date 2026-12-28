@@ -146,6 +146,14 @@ func TestWrite(t *testing.T) {
 			t.Errorf("no recipe shows %s", p["file"])
 		}
 	}
+	// One that was cut short to nothing is left out, as if it were gone.
+	if err := os.Truncate(filepath.Join(files.Dir, kept[0]), 0); err != nil {
+		t.Fatal(err)
+	}
+	got = write(t, h, files)
+	if _, ok := got["photos/"+kept[0]]; ok || got["photos/"+kept[1]] == "" {
+		t.Error("an empty file is in the export, or what comes after isn't")
+	}
 }
 
 func texts(files map[string]string) (out []string) {

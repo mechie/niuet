@@ -21,6 +21,8 @@ func TestMarkdown(t *testing.T) {
 		"_very_ snake_case":                 `\_very\_ snake_case`,
 		"~~no~~ ~a~":                        `~\~no\~\~ ~a\~`,
 		"# one\n> two\n==\n---\n- a":        "\\# one\n\\> two\n\\==\n\\---\n- a",
+		"a\n > b\n  # c\n\t--\n   = d":      "a\n \\> b\n  \\# c\n\t\\--\n   \\= d",
+		"- > a\n 1. # b\n2) + --\n+a > b":   "- \\> a\n 1. \\# b\n2) + \\--\n+a > b",
 		"No #1 -- a = b\n-5 °C":             "No #1 -- a = b\n-5 °C",
 		"Budget #":                          `Budget \#`,
 		"Budget ## ":                        `Budget \## `,
@@ -36,12 +38,24 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
+func TestMarkdownLabel(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		`http://a.example/_x_[1]\`: `http://a.example/\_x\_\[1\]\\`,
+		"*From* http://a.example/": `\*From\* http://a.example/`,
+	} {
+		if got := MarkdownLabel(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestMarkdownLong writes texts that would take minutes if each mark
 // looked at all that follows.
 func TestMarkdownLong(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
-	for _, s := range []string{"& ", "h ", "&a", "http ", "# ", "&#1 "} {
+	for _, s := range []string{"& ", "h ", "&a", "http ", "# ", "&#1 ", "- ", " ", "1"} {
 		s = strings.Repeat(s, 100_000)
 		if got := Markdown(s); len(got) < len(s) {
 			t.Errorf("%.4q… lost some", s)

@@ -187,6 +187,9 @@ func picture(create func(string, uint16) (io.Writer, error), files *photos.Files
 	if err != nil {
 		return err
 	}
+	if is, err := in.Stat(); err != nil || is.Size() == 0 { // cut short, it's as good as gone
+		return errors.Join(err, in.Close())
+	}
 	out, err := create(path.Join("photos", name), zip.Store) // a JPEG gets no smaller
 	if err == nil {
 		_, err = io.Copy(out, in)
