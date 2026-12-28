@@ -242,7 +242,10 @@ func TestDishPage(t *testing.T) {
 	pick = url.Values{"vessel": {"bowl"}, "food": {"rice"}, "colour": {"gold"}, "topping": {"carrot", "herbs", "peas"}}
 	after := Dish{"bowl", "rice", "gold", []string{"peas", "carrot", "herbs"}}
 	b.Get("/cooking/r/2/dish?" + pick.Encode()).OK(200).Has(string(after.Draw("dish")))
+	b.Post("/cooking/r/2/dish", url.Values{"vessel": {"bowl"}, "food": {"rice"}, "colour": {"gold"}, "topping": {"carrot", "peas", "egg"}}).To("/cooking/r/2")
+	b.Get("/cooking/r/2").OK(200).Lacks("Changed the details") // saved as it was
 	b.Post("/cooking/r/2/dish", pick).To("/cooking/r/2")
+	b.Get("/cooking/r/2").OK(200).Has("Changed the details of Bowl")
 	if r := b.recipe(t, 2); !reflect.DeepEqual(r.Dish, after) {
 		t.Errorf("saved %+v", r.Dish)
 	}
