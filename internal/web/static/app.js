@@ -453,13 +453,14 @@
     showWaiting();
   };
   // send sends what waits, and then sees what's new. What's to be done
-  // with that, then, may wait for a later look.
+  // with that, then, may wait for a later look. It's for something that has
+  // arrived, which shows also when what waits can't be sent yet.
   var after;
   var send = function (then) {
     after = then || after;
     return waiting.send().then(function (all) {
-      if (all === null) return;
-      if (!all) return signal(false);
+      if (all === false) signal(false);
+      if (!all) return after && look();
       catchUp();
       return document.querySelector("[data-poll]") ? look() : signal(true);
     });

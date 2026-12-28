@@ -51,6 +51,25 @@ test("a second word on the same thing goes instead of the first", async () => {
   equal(p.asked, ["/b on=yes ago=0", "/a on=no ago=0"], "asked");
 });
 
+test("a second word on an item that was moved goes instead of the first", async () => {
+  const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
+  p.w.put("/l/1/items/2/tick", { on: "yes" }, "/l/1");
+  p.w.put("/l/1/items/22/tick", { on: "yes" }, "/l/1");
+  await p.w.send();
+  p.clock += 2000;
+  p.w.put("/l/2/items/2/tick", { on: "no" }, "/l/2");
+  equal(p.w.all().map((e) => e.url), ["/l/1/items/22/tick", "/l/2/items/2/tick"], "waiting");
+  equal(p.w.last("/l/1/items/2/tick"), { on: "no" }, "what the first should be");
+  p.answer = yes;
+  p.asked.length = 0;
+  p.clock += 10000;
+  await p.w.send();
+  equal(p.asked, ["/l/1/items/22/tick on=yes ago=11", "/l/2/items/2/tick on=no ago=2"], "from when the first could last arrive");
+  // What was sent for the other list stays until that's seen.
+  p.w.put("/l/1/items/2/tick", { on: "yes" }, "/l/1");
+  equal([p.w.behind("/l/2").length, p.w.last("/l/2/items/2/tick")], [1, { on: "yes" }], "the other list");
+});
+
 test("without signal it all stays, and goes later", async () => {
   const p = phone({ answer: () => Promise.reject(new TypeError("no signal")) });
   p.w.put("/a", { on: "yes" });

@@ -53,11 +53,18 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     }).filter(function (e) { return e && e.url && e.body; });
   }
 
+  // same is whether two addresses are of the same thing: an item is, by its
+  // number, whichever list a page showed it on.
+  function same(a, b) {
+    var item = /^.*(?=\/items\/\d+)/;
+    return a.replace(item, "") === b.replace(item, "");
+  }
+
   // last is what the last of them says url should be, one that's still to be
   // sent before any that was; null: nothing.
   w.last = function (url) {
     var found = stored().reduce(function (found, e) {
-      return e.url === url && (!e.done || !found || found.done) ? e : found;
+      return same(e.url, url) && (!e.done || !found || found.done) ? e : found;
     }, null);
     return found && found.body;
   };
@@ -74,7 +81,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   }
 
   // put leaves something to be sent. It says what url should be, rather
-  // than to change it: it goes instead of what waits for the same url, and
+  // than to change it: it goes instead of what waits for the same, and
   // sending it twice does no harm. If one of those was being sent, it may
   // have arrived, whether or not an answer comes back, and this has to count
   // as from after it: after is the latest that can have been. page is the
@@ -84,7 +91,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   w.put = function (url, body, page) {
     last = Math.max(last + 1, how.now());
     var key = PREFIX + String(last).padStart(15, "0") + ":" + Math.random().toString(36).slice(2);
-    var before = stored().filter(function (e) { return e.url === url; });
+    var before = stored().filter(function (e) { return e.url === url || (!e.done && same(e.url, url)); });
     var after = before.reduce(function (t, e) {
       return e.done ? t : Math.max(t, e.after || 0, e.tried ? e.tried + PATIENCE : 0);
     }, 0);

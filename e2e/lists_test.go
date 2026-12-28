@@ -119,6 +119,24 @@ func TestListsUnsentStays(t *testing.T) {
 	s.eventually("it's sent after", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
 }
 
+// What's added shows, also while a tick from before can't be sent.
+func TestListsAddWithTickWaiting(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "ticks don't arrive", chromedp.Evaluate[bool](`(() => {
+		const real = fetch;
+		window.fetch = (u, o) => (String(u).endsWith("/tick") ? Promise.reject(new TypeError("no signal")) : real(u, o));
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+	step(s, "add", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk\r"))
+	s.eventually("it's there", s.shows(`#items [aria-label="Tick Oat milk"]`))
+	if s.count(`#items [aria-label="Untick Carrots"]`) != 1 || s.count(`[data-unsent]:not([hidden])`) != 1 {
+		t.Error("what waits doesn't show any more")
+	}
+}
+
 // In the shop, without signal: the lists open, and what's ticked is sent
 // when there's signal again, even if the app was closed meanwhile.
 func TestListsOffline(t *testing.T) {
