@@ -458,6 +458,19 @@ swTest("of two read ahead at once, the last asked for stays", async () => {
   equal(await near(), ["/r/2/steps?for=9&step=1", "/r/2?for=9"], "of three");
 });
 
+swTest("what was read ahead stays until what's to take its place is all read", async () => {
+  answers["/r/2"] = answers["/r/2/steps"] = page("for 4");
+  await tell({ ahead: ["/r/2?for=4", "/r/2/steps?for=4&step=1", "/r/2/steps?for=4&step=2"] });
+  let left = 1; // reads there's signal for
+  answers = { "/r/2/steps": () => { if (left-- > 0) return new Response("for 6"); throw new TypeError("no signal"); } };
+  const six = { ahead: ["/r/2?for=6", "/r/2/steps?for=6&step=1", "/r/2/steps?for=6&step=2"] };
+  await tell(six);
+  equal(await near(), ["/r/2/steps?for=4&step=1", "/r/2/steps?for=4&step=2", "/r/2/steps?for=6&step=1", "/r/2?for=4"], "without signal for all");
+  answers["/r/2"] = answers["/r/2/steps"] = page("for 6");
+  await tell(six);
+  equal(await near(), ["/r/2/steps?for=6&step=1", "/r/2/steps?for=6&step=2", "/r/2?for=6"], "with it");
+});
+
 swTest("what's read ahead isn't from before a change to it", async () => {
   const slow = later();
   answers["/r/2-stew"] = answers["/r/2-stew/steps"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());

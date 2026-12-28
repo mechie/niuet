@@ -32,7 +32,9 @@ self.addEventListener("message", (e) => {
 });
 
 // readAhead keeps the pages with these addresses, in place of others with
-// the same paths, and lets go of what was read too long ago to be wanted.
+// the same paths once it has all of a path's (without signal for them, the
+// others are what there is), and lets go of what was read too long ago to
+// be wanted.
 // Each says in itself that it's a copy, for it to show (.is-copy). Another
 // may be asked for before this ends, as with a tap for each serving more: of
 // the addresses with one path, the last asked for count.
@@ -43,6 +45,13 @@ async function readAhead(addresses, again) {
   for (const url of want) latest.get(url.pathname).add(url.href);
   const wanted = (url) => latest.get(url.pathname).has(url.href);
   const pages = await caches.open(AHEAD);
+  const whole = async (path) => {
+    for (const href of latest.get(path)) {
+      const res = await pages.match(href);
+      if (!res || old(res) || outdated(new URL(href))) return false;
+    }
+    return true;
+  };
   await Promise.all(want.map(async (url) => {
     const was = !again && await pages.match(url.href);
     if (was && !old(was) && !outdated(url)) return;
@@ -63,7 +72,8 @@ async function readAhead(addresses, again) {
     const url = new URL(req.url);
     const mine = want.some((w) => w.href === url.href);
     await inTurn(async () => {
-      if ((latest.has(url.pathname) && !wanted(url)) || (!mine && old(await pages.match(req)))) await pages.delete(req);
+      const replaced = latest.has(url.pathname) && !wanted(url) && await whole(url.pathname);
+      if (replaced || (!mine && old(await pages.match(req)))) await pages.delete(req);
     });
   }
 }
