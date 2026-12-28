@@ -39,7 +39,7 @@ func Temperatures(text string) []Part {
 	var out []Part
 	// last is the latest temperature, in the scale was, and as °F.
 	at, last, was, wasF := 0, -1, "", []float64(nil)
-	end := 0 // of the match before
+	end := -1 // of the match before
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
