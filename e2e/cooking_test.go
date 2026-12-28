@@ -411,12 +411,16 @@ func TestCookingMode(t *testing.T) {
 
 	// The list with everything stays open as its amounts change.
 	s.tap(`.all summary`)
+	all, needs := s.text(`.all .ingredients`), s.text(`.needs`)
 	s.tap(`.all [data-key=more]`)
 	s.eventually("more of it", func(context.Context) bool {
 		return s.path() == "/cooking/r/2-smoky-black-bean-chili/steps?for=8&step=3&version=2"
 	})
 	if s.count(`.all[open]`) != 1 {
 		t.Error("the list closed")
+	}
+	if a, n := s.text(`.all .ingredients`), s.text(`.needs`); a == all || n == needs {
+		t.Errorf("for more, still %q and %q", a, n)
 	}
 	s.tap(`.steps-top .clip`)
 	s.tap(`[data-key=next]`)
