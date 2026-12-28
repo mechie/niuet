@@ -155,6 +155,9 @@ func plainAddr(addr string) string {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		host = ip.Unmap().String()
 	}
+	if p, err := net.LookupPort("tcp", port); err == nil {
+		port = strconv.Itoa(p)
+	}
 	return net.JoinHostPort(host, port)
 }
 

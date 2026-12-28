@@ -111,6 +111,8 @@ func TestLoadConfigMCP(t *testing.T) {
 		{"NIUET_ADDR", "unix:/run//niuet-mcp/mcp.sock"},
 		{"NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", "[0:0:0:0:0:0:0:1]:8080"},
 		{"NIUET_ADDR", "127.0.0.1:8080", "NIUET_MCP_ADDR", "[::ffff:127.0.0.1]:8080"},
+		{"NIUET_ADDR", "127.0.0.1:80", "NIUET_MCP_ADDR", "127.0.0.1:http"},
+		{"NIUET_ADDR", "127.0.0.1:8080", "NIUET_MCP_ADDR", "127.0.0.1:08080"},
 	} {
 		if _, err := load(bad...); err == nil {
 			t.Errorf("%v accepted", bad)
