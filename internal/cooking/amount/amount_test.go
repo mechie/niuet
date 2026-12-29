@@ -395,6 +395,7 @@ func TestTemperatures(t *testing.T) {
 		"Oven - 180 °C, inside – 63 °C":      "Oven - [180 °C|350 °F], inside – [63 °C|145 °F]",
 		"149.9–150 °C, 150–149.9 °C":         "[149.9–150 °C|300 °F], [150–149.9 °C|300 °F]",
 		",75°C":                              ",75°C",
+		"x350F,75°C":                         "x350F,75°C",
 		"-180C and x350F":                    "[-180C|-292 °F] and x350F",
 		"5-10 °C, 100-1000 °F":               "5-10 °C, 100-1000 °F",
 		"100 g of 70% cacao, 200 Cals, 5 °C": "100 g of 70% cacao, 200 Cals, 5 °C",

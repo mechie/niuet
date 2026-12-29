@@ -39,7 +39,7 @@ func Temperatures(text string) []Part {
 	var out []Part
 	// last is the latest temperature, in the scale was, and as °F.
 	at, last, was, wasF := 0, -1, "", []float64(nil)
-	end := -1 // of the match before
+	end := -1 // of the one before, if it's a temperature
 	plain := func(to int) {
 		if to > at {
 			out = append(out, Part{Text: text[at:to]})
@@ -56,7 +56,6 @@ func Temperatures(text string) []Part {
 		if rest, ok := strings.CutPrefix(first, ","); ok && start == end {
 			start, first = start+1, rest // "180°C,350°F"
 		}
-		end = m[1]
 		before, _ := utf8.DecodeLastRuneInString(text[:start])
 		word := unicode.IsLetter(before) || unicode.IsDigit(before) || before == '_'
 		if bare := strings.TrimLeft(first, "-−–"); word && bare != first {
@@ -97,6 +96,7 @@ func Temperatures(text string) []Part {
 		}
 		if last >= 0 && scale != was && same(inF, wasF) && both.MatchString(text[at:start]) {
 			out[last].Other, last = "", -1
+			end = m[1]
 			continue
 		}
 		to := " °C"
@@ -104,6 +104,7 @@ func Temperatures(text string) []Part {
 			to = " °F"
 		}
 		plain(start)
+		end = m[1]
 		last, was, wasF = len(out), scale, inF
 		out = append(out, Part{Text: text[start:m[1]], Other: other + to})
 		at = m[1]
