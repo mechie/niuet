@@ -140,7 +140,7 @@ func (p *printer) rows(ctx context.Context, q db.Querier, query string) {
 	}
 	defer rows.Close()
 	sep := "[\n"
-	for rows.Next() {
+	for p.err == nil && rows.Next() {
 		var row string
 		if err := rows.Scan(&row); err != nil {
 			p.err = err

@@ -692,7 +692,8 @@ var missingMessage = regexp.MustCompile(`\[[a-z_]+\.[a-z0-9_.%]*\]`)
 // checkPage fails on untranslated messages.
 func (s *session) checkPage() {
 	s.t.Helper()
-	html := step(s, "page HTML", chromedp.OuterHTML(chromedp.CSS("html")))
+	// Not by its node, which goes when the script writes a page in its place.
+	html := step(s, "page HTML", chromedp.Evaluate[string](`document.documentElement.outerHTML`))
 	if m := missingMessage.FindAllString(html, -1); m != nil {
 		s.t.Errorf("%s: untranslated messages %v", s.path(), m)
 	}

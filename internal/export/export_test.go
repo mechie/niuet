@@ -72,14 +72,23 @@ func TestWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One that was taken away stays for an undo, and out of the export.
-	taken := filepath.Join(files.Dir, "abcdefghijklmnopqrstuvwxyz.jpg")
-	if err := os.WriteFile(taken, []byte("x"), 0o600); err != nil {
+	var id int64
+	var taken photos.File
+	if err := h.DB.QueryRow(`SELECT id, file FROM cooking_photos ORDER BY id LIMIT 1`).Scan(&id, &taken.Name); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := (&notes.Store{House: h}).Add(t.Context(), house.By{User: 1}, notes.Details{}, notes.Content{Title: filepath.Base(taken)}); err != nil {
+	if _, err := (&cooking.Store{House: h}).RemovePhoto(t.Context(), house.By{User: 1}, id); err != nil {
 		t.Fatal(err)
 	}
 	got := write(t, h, files)
+	for _, name := range taken.Files() {
+		if _, err := os.Stat(filepath.Join(files.Dir, name)); err != nil {
+			t.Errorf("an undo has no photo to bring back: %v", err)
+		}
+		if _, ok := got["photos/"+name]; ok {
+			t.Errorf("%s was taken away, and is in it", name)
+		}
+	}
 
 	var all everything
 	if err := json.Unmarshal([]byte(got["niuet.json"]), &all); err != nil {

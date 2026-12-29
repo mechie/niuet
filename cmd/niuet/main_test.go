@@ -380,13 +380,16 @@ func TestExportCmd(t *testing.T) {
 		if err != nil || code != 0 {
 			t.Fatalf("%d, %v", code, err)
 		}
-		if _, err := z.Open("kitchen.md"); err != nil {
-			t.Error(err)
+		if text, err := fs.ReadFile(z, "kitchen.md"); err != nil || len(text) == 0 {
+			t.Errorf("kitchen.md: %q, %v", text, err)
 		}
 	}
 	// It never writes over a file, and one it couldn't finish goes.
 	if code, _, _ := runCmd(t, "export", "-o", name); code != 1 {
 		t.Errorf("wrote over a file: %d", code)
+	}
+	if now, err := os.ReadFile(name); err != nil || !bytes.Equal(now, written) {
+		t.Errorf("the file that was there isn't as it was: %v", err)
 	}
 	d, err := db.Open(t.Context(), filepath.Join(dataDir, "niuet.db"))
 	if err != nil {
