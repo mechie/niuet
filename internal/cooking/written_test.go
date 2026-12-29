@@ -251,8 +251,8 @@ func TestChangedTagKinds(t *testing.T) {
 	was := written{Title: "Stew", Tags: "Dinner"}
 	sent := written{Title: "Stew", Tags: "dinner, Fast"}
 	now := Details{Title: "Bean stew", Tags: []Tag{{"other", "Dinner"}}}
-	sent.changed(was, Details{Title: "Stew", Tags: []Tag{{"meal", "dinner"}, {"", "Fast"}}}, &now)
-	if want := (Details{Title: "Bean stew", Tags: []Tag{{"other", "dinner"}, {"", "Fast"}}}); !reflect.DeepEqual(now, want) {
-		t.Errorf("got %+v, want %+v", now, want)
+	err := sent.changed(was, &now)
+	if want := (Details{Title: "Bean stew", Tags: []Tag{{"other", "dinner"}, {"", "Fast"}}}); err != nil || !reflect.DeepEqual(now, want) {
+		t.Errorf("got %+v, %v, want %+v", now, err, want)
 	}
 }

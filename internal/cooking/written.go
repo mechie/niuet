@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mechie/niuet/internal/cooking/amount"
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/words"
 )
@@ -57,40 +58,65 @@ func (t written) read(p *i18n.Printer, r *Recipe) error {
 	}
 	c.Ingredients = readIngredients(p, t.Ingredients, c.Ingredients)
 	c.Steps = readSteps(t.Steps, c.Steps)
-	had := r.Tags
-	r.Tags = nil
-	for _, name := range strings.Split(t.Tags, ",") {
+	r.Tags = readTags(t.Tags, r.Tags)
+	return nil
+}
+
+// readTags reads tags written without their kinds, which had has.
+func readTags(s string, had []Tag) []Tag {
+	var tags []Tag
+	for _, name := range strings.Split(s, ",") {
 		tag := Tag{Name: line(name)}
 		if i := slices.IndexFunc(had, func(h Tag) bool { return words.Key(h.Name) == words.Key(tag.Name) }); i >= 0 {
 			tag.Kind = had[i].Kind
 		}
-		r.Tags = append(r.Tags, tag)
+		tags = append(tags, tag)
+	}
+	return tags
+}
+
+// changed writes over a recipe's details, as they are by now, only those
+// that t has otherwise than was, where it started: someone else may have
+// changed the rest. It fails if they changed one of those too.
+func (t written) changed(was written, now *Details) error {
+	for _, f := range []struct {
+		now      *string
+		was, new string
+	}{{&now.Title, was.Title, line(t.Title)}, {&now.Source, was.Source, line(t.Source)}, {(*string)(&now.Status), string(was.Status), string(t.Status)}} {
+		if f.new == f.was {
+			continue
+		}
+		if *f.now != f.was && *f.now != f.new {
+			return house.ErrChanged
+		}
+		*f.now = f.new
+	}
+	if t.Tags != was.Tags {
+		tags, keys := readTags(t.Tags, now.Tags), tagKeys(now.Tags)
+		if !slices.Equal(keys, tagKeys(readTags(was.Tags, nil))) && !slices.Equal(keys, tagKeys(tags)) {
+			return house.ErrChanged
+		}
+		now.Tags = tags
 	}
 	return nil
 }
 
-// changed writes over a recipe's details, as they are by now, only those
-// that t, which reads as to, has otherwise than was, where it started:
-// someone else may have changed the rest.
-func (t written) changed(was written, to Details, now *Details) {
-	if t.Title != was.Title {
-		now.Title = to.Title
+// over is t to be saved over a recipe that has changed since was, where t
+// started, and is now as now says: what t changed, and the rest as now.
+func (t written) over(was, now written) written {
+	if t.Title == was.Title {
+		t.Title = now.Title
 	}
-	if t.Source != was.Source {
-		now.Source = to.Source
+	if t.Source == was.Source {
+		t.Source = now.Source
 	}
-	if t.Status != was.Status {
-		now.Status = to.Status
+	if t.Status == was.Status {
+		t.Status = now.Status
 	}
-	if t.Tags != was.Tags {
-		had := now.Tags
-		now.Tags = slices.Clone(to.Tags)
-		for i, tag := range now.Tags { // written without its kind
-			if at := slices.IndexFunc(had, func(h Tag) bool { return words.Key(h.Name) == words.Key(tag.Name) }); at >= 0 {
-				now.Tags[i].Kind = had[at].Kind
-			}
-		}
+	if t.Tags == was.Tags {
+		t.Tags = now.Tags
 	}
+	return t
 }
 
 func number(n int) string {

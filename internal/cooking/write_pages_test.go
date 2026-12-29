@@ -158,7 +158,7 @@ func TestEditRecipeTogether(t *testing.T) {
 	}
 	// A save sent again once someone has changed what it did isn't the same
 	// one; it is with a tag as others write it.
-	f := form(map[string]string{"title": "Pie", "tags": "lunch, Dinner", "tips": "Warm.", "base": "2"})
+	f := form(map[string]string{"title": "Pie", "source": "Sam", "tags": "lunch, Dinner", "status": "to_retry", "tips": "Warm.", "base": "2", "was": wasOf(write(printer(t, "en"), r))})
 	b.Post(at, f).To("/cooking/r/1-pie")
 	b.Post(at, f).To("/cooking/r/1-pie")
 	if _, err := b.s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Title = "Cake" }); err != nil {
@@ -167,6 +167,52 @@ func TestEditRecipeTogether(t *testing.T) {
 	b.Post(at, f).OK(409)
 	if r = b.recipe(t, id); r.Title != "Cake" || r.Current != 3 {
 		t.Errorf("sent again, it's %s, version %d", r.Title, r.Current)
+	}
+	// So is one with a detail someone has changed since, though there's no
+	// newer version: it isn't taken back until that has been seen, nor is
+	// what they changed besides.
+	was := write(printer(t, "en"), r)
+	before := func(change map[string]string) url.Values {
+		f := url.Values{"title": {was.Title}, "source": {was.Source}, "tags": {was.Tags}, "status": {string(was.Status)}, "tips": {was.Tips}, "base": {"3"}, "was": {wasOf(was)}}
+		for k, v := range change {
+			f.Set(k, v)
+		}
+		return f
+	}
+	theirs := func(d *Details) {
+		d.Title, d.Source, d.Tags, d.Status = "Tart", "Kim", []Tag{{"other", "Snack"}, {"diet", "Vegan"}}, Keeper
+	}
+	if _, err := b.s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { theirs(d) }); err != nil {
+		t.Fatal(err)
+	}
+	now := b.recipe(t, id)
+	for name, mine := range map[string][2]string{
+		"title": {"Flan", `value="Flan"`}, "source": {"Lou", `value="Lou"`}, "tags": {"Dinner", `value="Dinner"`}, "status": {"queued", `value="queued" checked`},
+	} {
+		page := b.Post(at, before(map[string]string{name: mine[0]})).OK(409).
+			Has("This recipe changed while you were writing", mine[1], `name="was" value="`+html.EscapeString(wasOf(write(printer(t, "en"), now)))+`"`)
+		for other, shown := range map[string]string{"title": `value="Tart"`, "source": `value="Kim"`, "tags": `value="Snack, Vegan"`, "status": `value="keeper" checked`} {
+			if other != name {
+				page.Has(shown)
+			}
+		}
+	}
+	if got := b.recipe(t, id); !reflect.DeepEqual(got, now) {
+		t.Errorf("refused, it's %+v, not %+v", got, now)
+	}
+	// The same change as theirs is no change.
+	b.Post(at, before(map[string]string{"title": " Tart", "source": "Kim ", "tags": "vegan,, snack, Snack", "status": "keeper"})).To("/cooking/r/1-tart")
+	if got := b.recipe(t, id); got.Title != "Tart" || len(got.Tags) != 2 || got.Tags[0].Kind != "diet" {
+		t.Errorf("changed as they did, it's %+v", got)
+	}
+	f = before(map[string]string{"title": "Flan"})
+	f.Set("was", wasOf(write(printer(t, "en"), now)))
+	f.Set("source", "Kim")
+	f.Set("tags", "Snack, Vegan")
+	f.Set("status", "keeper")
+	b.Post(at, f).To("/cooking/r/1-flan")
+	if r = b.recipe(t, id); r.Title != "Flan" || r.Source != "Kim" {
+		t.Errorf("seen and saved, it's %+v", r)
 	}
 	// Without where it started from, or refused, it's still a form.
 	b.Post(at, url.Values{"title": {"Pie"}, "base": {"2"}, "status": {"queued"}, "makes": {"x"}}).OK(422).

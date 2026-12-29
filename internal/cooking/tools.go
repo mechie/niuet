@@ -759,9 +759,7 @@ func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := in.onto(&Details{}, &Content{}); err != nil {
 		return "", err
 	}
-	saved, was, r, err := t.Store.edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, func(d *Details, c *Content) {
-		_ = in.onto(d, c) // checked above
-	})
+	saved, was, r, err := t.Store.edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, in.recipeArgs.onto)
 	if errors.Is(err, house.ErrChanged) {
 		return "", fmt.Errorf("refused: R%d is at version %d now, not %d. Read it again with get_recipe, and make the change on that", in.Recipe, was.Current, in.Version)
 	}

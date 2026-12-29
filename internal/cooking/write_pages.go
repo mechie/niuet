@@ -142,9 +142,9 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 		s.writeForm(w, r, rec, d, err)
 		return
 	}
-	saved, err := s.Edit(r.Context(), s.By(r), rec.ID, d.Base, d.Reason, func(det *Details, c *Content) {
+	saved, _, _, err := s.edit(r.Context(), s.By(r), rec.ID, d.Base, d.Reason, func(det *Details, c *Content) error {
 		*c = to.Version.Content
-		d.Recipe.changed(was, to.Details, det)
+		return d.Recipe.changed(was, det)
 	})
 	if errors.Is(err, house.ErrChanged) { // it may have since it was read above
 		if rec, err = s.Recipe(r.Context(), rec.ID, 0); err != nil {
@@ -152,6 +152,8 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = house.ErrChanged
+		now := write(s.Printer(r), rec)
+		d.Recipe, d.Was = d.Recipe.over(was, now), wasOf(now)
 	}
 	if err != nil {
 		s.writeForm(w, r, rec, d, err)

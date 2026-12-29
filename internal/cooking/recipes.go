@@ -128,13 +128,16 @@ func link(source string) string {
 // that one, details too: a save sent twice is one. Changing only details
 // takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (Saved, error) {
-	out, _, _, err := s.edit(ctx, by, recipe, base, reason, change)
+	out, _, _, err := s.edit(ctx, by, recipe, base, reason, func(d *Details, c *Content) error {
+		change(d, c)
+		return nil
+	})
 	return out, err
 }
 
 // edit is Edit, and the recipe just before and after: read later, it could
-// have someone else's change too.
-func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (out Saved, was, now Recipe, err error) {
+// have someone else's change too. A change that fails saves nothing.
+func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content) error) (out Saved, was, now Recipe, err error) {
 	out.Recipe = recipe
 	out.Action, err = s.House.Do(ctx, by, "recipe.details", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
@@ -145,7 +148,9 @@ func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, r
 		d, c := r.Details, r.Version.Content
 		d.Tags, d.Dish.Toppings = slices.Clone(d.Tags), slices.Clone(d.Dish.Toppings)
 		c.Ingredients, c.Steps = slices.Clone(c.Ingredients), slices.Clone(c.Steps)
-		change(&d, &c)
+		if err := change(&d, &c); err != nil {
+			return err
+		}
 		if d.Status == "" {
 			if d.Status = r.Status; r.Status == Archived {
 				if d.Status, err = unarchived(ctx, a, recipe); err != nil {

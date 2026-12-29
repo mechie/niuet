@@ -239,16 +239,20 @@ func (d Details) clean() (Details, error) {
 // same reports whether two recipes have the same details, but for how
 // their tags are written, sorted and kept, and their kinds.
 func (d Details) same(as Details) bool {
-	keys := func(tags []Tag) []string {
-		var out []string
-		for _, t := range tags {
-			out = append(out, words.Key(t.Name))
-		}
-		slices.Sort(out)
-		return out
-	}
 	return d.Title == as.Title && d.Status == as.Status && d.Source == as.Source && d.Dish.same(as.Dish) &&
-		slices.Equal(keys(d.Tags), keys(as.Tags))
+		slices.Equal(tagKeys(d.Tags), tagKeys(as.Tags))
+}
+
+// tagKeys is which tags those are, however they're written and sorted.
+func tagKeys(tags []Tag) []string {
+	var out []string
+	for _, t := range tags {
+		if key := words.Key(t.Name); key != "" {
+			out = append(out, key)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // same is for toppings that are none, or no list at all.

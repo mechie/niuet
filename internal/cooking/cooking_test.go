@@ -256,6 +256,9 @@ func TestEdit(t *testing.T) {
 			t.Errorf("from %d: %+v, %v", base, out, err)
 		}
 	}
+	if out, err := s.Edit(ctx, alex, id, 1, "", func(d *Details, _ *Content) { d.Source = "Mine" }); err != house.ErrChanged || out != (Saved{}) {
+		t.Errorf("where it's from, from 1: %+v, %v", out, err)
+	}
 	// Details alone make no version, and need no base.
 	saved, err = s.Edit(ctx, alex, id, 0, "", func(d *Details, _ *Content) {
 		d.Status = Keeper
