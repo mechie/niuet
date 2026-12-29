@@ -136,12 +136,14 @@ func checkAddr(name, addr string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	} else if p, err := net.LookupPort("tcp", port); err == nil && p == 0 { // also "", or "00"
 		return fmt.Errorf("%s %s: it needs a port, or nobody would know which it got", name, addr)
+	} else if _, number := strconv.Atoi(port); err != nil && number == nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }
 
 // sameAddr reports whether two addresses that passed checkAddr are the
-// same one, however each is written.
+// same one, however each is written. All the machine's are, in IPv4 or 6.
 func sameAddr(a, b string) bool { return plainAddr(a) == plainAddr(b) }
 
 func plainAddr(addr string) string {
@@ -153,7 +155,11 @@ func plainAddr(addr string) string {
 		return addr
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		host = ip.Unmap().String()
+		if ip = ip.Unmap(); ip.IsUnspecified() {
+			host = ""
+		} else {
+			host = ip.String()
+		}
 	}
 	if p, err := net.LookupPort("tcp", port); err == nil {
 		port = strconv.Itoa(p)

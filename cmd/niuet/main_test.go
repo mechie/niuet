@@ -68,7 +68,7 @@ func TestLoadConfig(t *testing.T) {
 		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
 		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
 		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
-		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false, "[::1]:00": false, "[::1]:http": true},
+		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false, "[::1]:00": false, "[::1]:http": true, "[::1]:65535": true, "[::1]:65536": false, "[::1]:-1": false},
 	} {
 		for v, ok := range values {
 			env = map[string]string{key: v}
@@ -112,14 +112,18 @@ func TestLoadConfigMCP(t *testing.T) {
 		{"NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", "[0:0:0:0:0:0:0:1]:8080"},
 		{"NIUET_ADDR", "127.0.0.1:8080", "NIUET_MCP_ADDR", "[::ffff:127.0.0.1]:8080"},
 		{"NIUET_ADDR", "127.0.0.1:80", "NIUET_MCP_ADDR", "127.0.0.1:http"},
+		{"NIUET_ADDR", ":8080", "NIUET_MCP_ADDR", "[::]:8080", "NIUET_INSECURE_TCP", "1"},
+		{"NIUET_ADDR", "0.0.0.0:8080", "NIUET_MCP_ADDR", ":8080", "NIUET_INSECURE_TCP", "1"},
 		{"NIUET_ADDR", "127.0.0.1:8080", "NIUET_MCP_ADDR", "127.0.0.1:08080"},
 	} {
 		if _, err := load(bad...); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
 	}
-	if _, err := load("NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", "[::1]:8081"); err != nil {
-		t.Errorf("another port refused: %v", err)
+	for _, other := range []string{"[::1]:8081", "127.0.0.1:8080"} {
+		if _, err := load("NIUET_ADDR", "[::1]:8080", "NIUET_MCP_ADDR", other); err != nil {
+			t.Errorf("another address refused: %v", err)
+		}
 	}
 	// Off, the rest doesn't matter.
 	if c, err := load("NIUET_MCP_ADDR", "", "NIUET_MCP_URL", ""); err != nil || c.MCPAddr != "" {

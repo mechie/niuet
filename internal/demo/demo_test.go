@@ -62,7 +62,7 @@ var features = map[string]string{
 	"equipment with a note":               `SELECT count(*) > 0 FROM cooking_equipment WHERE note <> ''`,
 	"assistant that changes things":       connected + `scope = 'household:read household:write' AND used_at IS NOT NULL`,
 	"assistant that only reads":           connected + `scope = 'household:read' AND used_at IS NULL`,
-	"change through an assistant":         `SELECT count(*) > 0 FROM actions WHERE grant_id IS NOT NULL`,
+	"change through an assistant":         connected + `scope LIKE '%:write' AND id IN (SELECT grant_id FROM actions)`,
 
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
 }
