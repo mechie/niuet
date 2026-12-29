@@ -234,7 +234,8 @@ func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string)
 }
 
 // PutItem is AddItem for what the house ran out of: Shopping goes by
-// where it went.
+// where it went. Nothing's done if it's on another list since it was
+// offered.
 func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
 	return s.add(ctx, by, "item.put", id, text)
 }
@@ -245,8 +246,14 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, tex
 		if err != nil {
 			return err
 		}
-		if l.Archived && kind == "item.put" { // since it was offered: nobody would find it there
-			return house.ErrNotFound
+		if kind == "item.put" {
+			if l.Archived { // since it was offered: nobody would find it there
+				return house.ErrNotFound
+			}
+			open, err := items(ctx, a, `JOIN lists_lists l ON l.id = i.list_id WHERE i.ticked_at IS NULL AND NOT l.archived`)
+			if err != nil || pick(open, itemText, text).ID != 0 {
+				return err
+			}
 		}
 		i, isNew, err := addItem(ctx, a, l.ID, text)
 		a.Subject = about(i.Text, l.Name)

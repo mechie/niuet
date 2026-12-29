@@ -61,6 +61,22 @@ func TestShoppingMovedOnto(t *testing.T) {
 	}
 }
 
+// One offered before someone put it on another list isn't on both.
+func TestPutItemElsewhere(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	market, tools, old := s.with(t, "Market"), s.with(t, "Hardware store", "Salt"), s.with(t, "Party", "Ice")
+	did(t)(s.Archive(t.Context(), alex, old))
+	if action, err := s.PutItem(t.Context(), alex, market, "salt"); action != 0 || err != nil {
+		t.Errorf("action %d, %v", action, err)
+	}
+	s.want(t, market, "|")
+	did(t)(s.PutItem(t.Context(), alex, market, "Ice")) // nobody looks at the other one
+	did(t)(s.Tick(t.Context(), alex, tools, s.find(t, tools, "Salt"), true))
+	did(t)(s.PutItem(t.Context(), alex, market, "Salt"))
+	s.want(t, market, "Ice Alex, Salt Alex |")
+}
+
 func TestShopping(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())

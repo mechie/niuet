@@ -187,12 +187,12 @@ func TestLateTickMoved(t *testing.T) {
 // puts it back; then it's by who added the other.
 func TestMovedOnto(t *testing.T) {
 	s := newStore(t)
-	market := s.with(t, "Market", "Rice")
-	diy := s.with(t, "DIY")
+	market, diy := s.with(t, "Market"), s.with(t, "DIY")
+	did(t)(s.PutItem(t.Context(), sam, diy, "rice"))
+	did(t)(s.AddItem(t.Context(), alex, market, "Rice"))
 	rice := s.find(t, market, "Rice")
 	move := func() {
 		t.Helper()
-		did(t)(s.PutItem(t.Context(), sam, diy, "rice"))
 		if _, _, err := s.Update(t.Context(), alex, Update{Move: []Move{{From: "DIY", To: "Market", Items: []string{"rice"}}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -200,6 +200,7 @@ func TestMovedOnto(t *testing.T) {
 	move()
 	s.want(t, market, "Rice Alex |")
 	did(t)(s.LateTick(t.Context(), alex, market, rice, true, 2*time.Minute))
+	did(t)(s.PutItem(t.Context(), sam, diy, "rice"))
 	move()
 	s.want(t, market, "Rice Sam |")
 	if action, err := s.LateTick(t.Context(), alex, market, rice, true, 2*time.Minute); err != nil || action != 0 {
