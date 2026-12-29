@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -136,7 +137,7 @@ func checkAddr(name, addr string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	} else if p, err := net.LookupPort("tcp", port); err == nil && p == 0 { // also "", or "00"
 		return fmt.Errorf("%s %s: it needs a port, or nobody would know which it got", name, addr)
-	} else if _, number := strconv.Atoi(port); err != nil && number == nil {
+	} else if _, number := strconv.Atoi(port); err != nil && (number == nil || errors.Is(number, strconv.ErrRange)) {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil

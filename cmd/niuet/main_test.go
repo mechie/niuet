@@ -68,7 +68,7 @@ func TestLoadConfig(t *testing.T) {
 		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
 		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
 		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
-		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false, "[::1]:00": false, "[::1]:http": true, "[::1]:65535": true, "[::1]:65536": false, "[::1]:-1": false},
+		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false, "[::1]:00": false, "[::1]:http": true, "[::1]:65535": true, "[::1]:65536": false, "[::1]:9223372036854775808": false, "[::1]:-1": false},
 	} {
 		for v, ok := range values {
 			env = map[string]string{key: v}
@@ -105,7 +105,7 @@ func TestLoadConfigMCP(t *testing.T) {
 		t.Errorf("%v %v", c.MCPRedirectURIs, err)
 	}
 	for _, bad := range [][]string{
-		{"NIUET_MCP_URL", ""}, {"NIUET_APP_URL", ""}, {"NIUET_MCP_ADDR", "unix:mcp.sock"}, {"NIUET_MCP_ADDR", "8081"},
+		{"NIUET_MCP_URL", ""}, {"NIUET_APP_URL", ""}, {"NIUET_MCP_ADDR", "unix:mcp.sock"}, {"NIUET_MCP_ADDR", "8081"}, {"NIUET_MCP_ADDR", "[::1]:9223372036854775808"},
 		{"NIUET_ADDR", "unix:/run/niuet-mcp/mcp.sock"},
 		// One address, written two ways.
 		{"NIUET_ADDR", "unix:/run//niuet-mcp/mcp.sock"},
