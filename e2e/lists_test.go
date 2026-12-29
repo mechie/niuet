@@ -63,13 +63,11 @@ func (s *session) holdAnswer() {
 	step(s, "hold the next answer back", chromedp.Evaluate[bool](`(() => {
 		const real = window.fetch;
 		window.fetch = async (url, how) => {
+			if (how && how.method === "POST") return real(url, how);
+			window.fetch = real;
 			const answer = await real(url, how);
-			if (!(how && how.method === "POST")) {
-				window.fetch = real;
-				window.held = true;
-				await new Promise((go) => { window.release = go; });
-			}
-			return answer;
+			window.held = true;
+			return (await new Promise((go) => { window.release = go; })) || answer;
 		};
 		window.dispatchEvent(new Event("online"));
 		return true;
@@ -80,11 +78,11 @@ func (s *session) holdAnswer() {
 	})
 }
 
-// releaseAnswer gives the page its answer, once a tap just made is over:
-// till then the page wouldn't use it.
-func (s *session) releaseAnswer() {
+// releaseAnswer gives the page its answer, or the one that as makes, once
+// a tap just made is over: till then the page wouldn't use it.
+func (s *session) releaseAnswer(as string) {
 	s.t.Helper()
-	step(s, "the late answer", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.release(); setTimeout(r, 300, true); }, 100))`, chromedp.EvalAwaitPromise))
+	step(s, "the late answer", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.release(`+as+`); setTimeout(r, 300, true); }, 100))`, chromedp.EvalAwaitPromise))
 }
 
 // What the page asked for before a tick was sent, and comes after, doesn't
@@ -96,10 +94,51 @@ func TestListsLateAnswer(t *testing.T) {
 	s.tap(`#items [aria-label="Tick Carrots"]`)
 	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
 	s.eventually("it's ticked", s.shows(ticked))
-	s.releaseAnswer()
+	s.releaseAnswer("")
 	if s.count(ticked) != 1 {
 		t.Error("the late answer took the tick back")
 	}
+}
+
+// One from while the list was deleted doesn't draw the page again once a
+// newer one has shown that it's back.
+func TestListsLateGone(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "type", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat mi"))
+	s.holdAnswer()
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	other.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("a newer answer", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	step(s, "mark the page", chromedp.Evaluate[bool](`window.same = true`))
+	s.releaseAnswer(`new Response("", { status: 404 })`)
+	if !step(s, "look for the mark", chromedp.Evaluate[bool](`window.same === true && document.querySelector("#add input").value === "Oat mi"`)) {
+		t.Error("the late answer drew the page again")
+	}
+}
+
+// What's typed while an item is being added stays, for the next.
+func TestListsTypeOn(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "hold what's sent", chromedp.Evaluate[bool](`(() => {
+		const real = fetch, go = new Promise((r) => { window.release = r; });
+		window.fetch = async (u, o) => { if (o && o.method === "POST") await go; return real(u, o); };
+		return true;
+	})()`))
+	step(s, "add", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk\r"))
+	step(s, "type the next", chromedp.SetValue(chromedp.CSS(`#add input`), "Fi"))
+	s.releaseAnswer("")
+	s.eventually("the first is added", s.shows(`#items [aria-label="Tick Oat milk"]`))
+	if v := step(s, "the field", chromedp.Value(chromedp.CSS(`#add input`))); v != "Fi" {
+		t.Errorf("the next has %q", v)
+	}
+	step(s, "add it", chromedp.SendKeys(chromedp.CSS(`#add input`), "gs\r"))
+	s.eventually("the next is added", s.shows(`#items [aria-label="Tick Figs"]`))
+	s.eventually("the field is empty", func(context.Context) bool {
+		return step(s, "the field", chromedp.Value(chromedp.CSS(`#add input`))) == ""
+	})
 }
 
 // An answer from when there was signal doesn't hide that there's none and a
@@ -111,7 +150,7 @@ func TestListsUnsentStays(t *testing.T) {
 	s.offline(func() {
 		s.tap(`#items [aria-label="Tick Carrots"]`)
 		s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
-		s.releaseAnswer()
+		s.releaseAnswer("")
 		if s.count(`[data-unsent]:not([hidden])`) != 1 {
 			t.Error("the late answer hid that there's no signal")
 		}

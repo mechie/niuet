@@ -488,11 +488,13 @@
     var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
     var sent = waiting.behind(kept.dataset.poll);
+    var late = function () { return was !== waiting.sent || place < shown; };
     return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
+      if (r.ok || (r.status === 404 && late())) return r.text();
       if (r.status === 404) location.reload(); // it's gone, and the page says so
-      return r.ok ? r.text() : Promise.reject(new Error(r.status));
+      return Promise.reject(new Error(r.status));
     }).then(function (text) {
-      if (pressed || was !== waiting.sent || place < shown) return;
+      if (pressed || late()) return;
       shown = place;
       draw(text, kept.dataset.swap);
       sent.forEach(waiting.drop); // it says so itself now
@@ -601,7 +603,11 @@
       if (!to && (r.status >= 500 || !/^text\/html/.test(r.headers.get("Content-Type")))) throw r;
       if (to && form.dataset.stay !== undefined) {
         ready(form, button);
+        var next = Array.from(form.elements).filter(function (f) { return f.type === "text" && f.value !== data.get(f.name); }).map(function (f) {
+          return [f, f.value];
+        });
         form.reset();
+        next.forEach(function (n) { n[0].value = n[1]; }); // typed while it was being sent
         waiting.sent++;
         send(function () {
           var added = document.querySelector(form.dataset.stay);

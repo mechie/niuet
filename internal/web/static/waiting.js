@@ -61,10 +61,11 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   }
 
   // last is what the last of them says url should be, one that's still to be
-  // sent before any that was; null: nothing.
+  // sent before any that was; null: nothing. One that was sent only counts
+  // for its own page: another may have been drawn since.
   w.last = function (url) {
     var found = stored().reduce(function (found, e) {
-      return same(e.url, url) && (!e.done || !found || found.done) ? e : found;
+      return (e.done ? e.url === url && (!found || found.done) : same(e.url, url)) ? e : found;
     }, null);
     return found && found.body;
   };

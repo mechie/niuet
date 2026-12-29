@@ -88,6 +88,7 @@ test("what was sent stays until its page is seen again", async () => {
   equal(await p.w.send(), true, "sent");
   equal([p.w.all().length, p.w.lasting(), p.w.behind().map((e) => e.page), p.w.behind("/l/2").length], [0, true, ["/l/1", "/l/2"], 1], "after");
   equal(p.w.last("/l/1/items/2"), { on: "yes" }, "what it should be");
+  equal(p.w.last("/l/3/items/2"), null, "on another list, which may be newer");
   p.w.behind("/l/2").forEach(p.w.drop);
   equal(await p.w.send(), true, "again");
   equal([p.asked.length, p.w.behind().length, p.w.last("/l/2/items/3")], [2, 1, null], "after seeing one");
