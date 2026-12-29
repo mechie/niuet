@@ -173,7 +173,7 @@ func Missing(ctx context.Context, d *sql.DB, dir string) ([]string, error) {
 		}
 		for _, f := range files {
 			for _, name := range []string{f, thumb(f)} {
-				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
+				if fi, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) || err == nil && (fi.Size() == 0 || !fi.Mode().IsRegular()) {
 					out = append(out, name)
 				} else if err != nil {
 					return nil, err
@@ -233,5 +233,5 @@ func whole(dir string, f fs.DirEntry) (bool, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	return err == nil && got.Size() >= want.Size(), err
+	return err == nil && got.Mode().IsRegular() && got.Size() >= want.Size(), err
 }

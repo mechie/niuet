@@ -496,7 +496,7 @@ func TestCopyOneFails(t *testing.T) {
 	t.Parallel()
 	from, to := t.TempDir(), t.TempDir()
 	for _, c := range []string{"a", "b"} {
-		if err := os.WriteFile(filepath.Join(from, strings.Repeat(c, 26)+".jpg"), make([]byte, 100000), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(from, strings.Repeat(c, 26)+".jpg"), make([]byte, 1), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -505,6 +505,9 @@ func TestCopyOneFails(t *testing.T) {
 	}
 	if n, err := Copy(to, from); n != 1 || err == nil {
 		t.Errorf("copied %d: %v", n, err)
+	}
+	if n, err := Uncopied(to, from, time.Now().Add(time.Hour)); n != 1 || err != nil {
+		t.Errorf("with a folder in its place, %d aren't copied: %v", n, err)
 	}
 }
 
@@ -559,7 +562,10 @@ func TestMissing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.Dir, "b.jpg"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	missing(thumb(f.Name), "b.jpg", "b-t.jpg", "c.jpg", "c-t.jpg") // an empty one is no picture
+	if err := os.Mkdir(filepath.Join(s.Dir, "c.jpg"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	missing(thumb(f.Name), "b.jpg", "b-t.jpg", "c.jpg", "c-t.jpg") // an empty one is no picture, nor is a folder
 	s.Dir = filepath.Join(s.Dir, f.Name)                           // no folder: it can't tell
 	if got, err := Missing(t.Context(), d, s.Dir); err == nil {
 		t.Errorf("in a file: %q", got)
