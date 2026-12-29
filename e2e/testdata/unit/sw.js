@@ -471,6 +471,27 @@ swTest("what was read ahead stays until what's to take its place is all read", a
   equal(await near(), ["/r/2/steps?for=6&step=1", "/r/2/steps?for=6&step=2", "/r/2?for=6"], "with it");
 });
 
+swTest("what's asked for again as it's about to go stays", async () => {
+  answers["/r/2"] = page("the recipe");
+  const four = { ahead: ["/r/2?for=4"] }, { match } = Cache.prototype;
+  await tell(four);
+  let again;
+  Cache.prototype.match = async function (what) {
+    if (!again && String(what).endsWith("for=6")) {
+      again = tell(four);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return match.apply(this, arguments);
+  };
+  try {
+    await tell({ ahead: ["/r/2?for=6"], again: true });
+    await again;
+  } finally {
+    Cache.prototype.match = match;
+  }
+  equal(await near(), ["/r/2?for=4"], "kept");
+});
+
 swTest("what's read ahead isn't from before a change to it", async () => {
   const slow = later();
   answers["/r/2-stew"] = answers["/r/2-stew/steps"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());
