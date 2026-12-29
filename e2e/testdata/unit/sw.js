@@ -492,6 +492,23 @@ swTest("what's asked for again as it's about to go stays", async () => {
   equal(await near(), ["/r/2?for=4"], "kept");
 });
 
+swTest("reading the same ahead again looks at each copy once", async () => {
+  answers["/r/2/steps"] = page("a step");
+  const steps = { ahead: [1, 2, 3, 4, 5].map((n) => "/r/2/steps?step=" + n) }, { match } = Cache.prototype;
+  await tell(steps);
+  let looks = 0;
+  Cache.prototype.match = function () {
+    looks++;
+    return match.apply(this, arguments);
+  };
+  try {
+    await tell(steps);
+  } finally {
+    Cache.prototype.match = match;
+  }
+  equal(looks, 5, "looks");
+});
+
 swTest("what's read ahead isn't from before a change to it", async () => {
   const slow = later();
   answers["/r/2-stew"] = answers["/r/2-stew/steps"] = answers["/r/21-pie"] = () => slow.then((r) => r.clone());

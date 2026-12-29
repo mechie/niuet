@@ -72,7 +72,8 @@ async function readAhead(addresses, again) {
     const url = new URL(req.url);
     const mine = want.some((w) => w.href === url.href);
     await inTurn(async () => {
-      const replaced = latest.has(url.pathname) && await whole(url.pathname) && !wanted(url); // it may be since
+      const extra = () => latest.has(url.pathname) && !wanted(url);
+      const replaced = extra() && await whole(url.pathname) && extra(); // it may be wanted since
       if (replaced || (!mine && old(await pages.match(req)))) await pages.delete(req);
     });
   }
