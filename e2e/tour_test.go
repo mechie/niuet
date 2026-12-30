@@ -45,6 +45,8 @@ var tourExtra = []string{
 	"/cooking/cooks/3", // rated, of an old version
 	"/cooking/shared",  // where a phone shares photos to, with none
 	"/cooking/kitchen/tastes/item",
+	"/cooking/kitchen/tastes/item?who=g:",
+	"/cooking/kitchen/guests/item",
 	"/cooking/kitchen/notes/item",
 	"/notes?q=rhubarb", // nothing found
 	consent,            // where an assistant sends someone

@@ -7,8 +7,9 @@
 <section class="card shelf">
   {{with .Name}}<h2>{{.}}</h2>{{end}}
   <ul>
-    {{range .Rows}}<li><details>
+    {{range .Rows}}<li{{if .Theirs}} class="theirs"{{end}}><details>
       <summary>
+        {{if .Guest.URL}}<span class="who" aria-hidden="true">{{initial .Name}}</span>{{end}}
         <span class="says{{if .Out}} meta{{end}}">{{.Name}}{{with .Note}}<span class="meta">{{.}}</span>{{end}}{{with .Text}}<span class="meta prose">{{.}}</span>{{end}}</span>
         {{if .Out}}<span class="out">{{icon "out"}}{{t "cooking.out"}}</span>{{else if .Mark}}<span class="mark">{{.Mark}}</span>{{end}}
       </summary>
@@ -21,6 +22,7 @@
           <input type="hidden" name="text" value="{{.Name}}"><input type="hidden" name="back" value="{{.URL}}">
           <button class="wide" data-hook="put">{{icon "lists"}}{{t "shopping.add" .Put.Label}}</button>
         </form>{{else if .On.URL}}<a class="button wide" href="{{.On.URL}}">{{icon "lists"}}{{t "shopping.on" .On.Label}}</a>{{end}}
+        {{with .Guest}}{{if .URL}}<a class="button wide" href="{{.URL}}">{{icon "plus"}}{{.Label}}</a>{{end}}{{end}}
         <div class="pair">
           {{if .Stock}}<form method="post" action="{{.URL}}">
             <input type="hidden" name="was" value="{{.Name}}">
@@ -36,6 +38,7 @@
     </details></li>
     {{end}}
   </ul>
+  {{if .More.URL}}<a class="add-one" href="{{.More.URL}}">{{icon "plus"}}{{.More.Label}}</a>{{end}}
 </section>
 {{else}}
 {{template "empty" dict "Art" "nest" "Text" (t "cooking.kitchen.none") "Head" false "URL" $d.Add "Action" (t "cooking.kitchen.add")}}

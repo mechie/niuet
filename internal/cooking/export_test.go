@@ -82,6 +82,8 @@ func TestExport(t *testing.T) {
 	update(t, s,
 		SetTaste{Subject: "Liver", Strength: "never", Note: new("ever")},
 		SetTaste{User: 2, Subject: "Lime", Strength: "loves"},
+		SetTaste{Guest: "Kim [2]", Subject: "Nuts*", Strength: "never"},
+		SetGuest{Name: "Jo"},
 		SetStock{Name: "Rice", Tier: "always", Category: new("Basics")},
 		SetStock{Name: "Miso", Tier: "sometimes", Out: new(true)},
 		SetEquipment{Name: "Cooker", Have: new(true)},
@@ -188,6 +190,11 @@ Written 2026-03-01, Alex.
 ## Loves
 
 - Sam: Lime
+
+## Guests
+
+- Jo: nothing written down
+- Kim \[2\]: never Nuts\*
 
 ## Always there
 

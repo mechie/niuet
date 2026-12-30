@@ -3,7 +3,6 @@ package cooking
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"slices"
 	"strings"
 
@@ -15,6 +14,7 @@ import (
 // A Kitchen is what whoever suggests a recipe should know.
 type Kitchen struct {
 	Tastes    []Taste     // the household's first, then by person; never, avoid, loves
+	Guests    []Guest     // by name
 	Stock     []StockItem // by tier, then category and name
 	Equipment []Equipment // what there is first
 	Notes     []HouseNote
@@ -22,8 +22,9 @@ type Kitchen struct {
 
 // A Taste is what someone won't eat, or loves.
 type Taste struct {
-	User     int64 // 0: the whole household
-	Who      string
+	User     int64 // 0: the whole household, or Guest
+	Guest    string
+	Who      string // the person's name, or the guest's
 	Strength string // one of Strengths
 	Subject  string
 	Note     string
@@ -59,7 +60,10 @@ func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
 	return house.Read(ctx, s.House, func(tx *sql.Tx) (Kitchen, error) {
 		var k Kitchen
 		var err error
-		if k.Tastes, err = tastes(ctx, tx, ""); err != nil {
+		if k.Tastes, err = tastes(ctx, tx, `WHERE t.guest_id IS NULL`); err != nil {
+			return k, err
+		}
+		if k.Guests, err = guests(ctx, tx); err != nil {
 			return k, err
 		}
 		if k.Stock, err = db.Collect(ctx, tx, func(r *sql.Rows, i *StockItem) error {
@@ -81,16 +85,17 @@ func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
 }
 
 // Never returns what someone here must not be given, for saying again
-// wherever recipes are read or written.
+// wherever recipes are read or written. Guests aren't here unless they're
+// coming, which only whoever asks knows.
 func (s *Store) Never(ctx context.Context) ([]Taste, error) {
-	return tastes(ctx, s.House.DB, `WHERE t.strength = 'never'`)
+	return tastes(ctx, s.House.DB, `WHERE t.strength = 'never' AND t.guest_id IS NULL`)
 }
 
 func tastes(ctx context.Context, q db.Querier, where string) ([]Taste, error) {
 	return db.Collect(ctx, q, func(r *sql.Rows, t *Taste) error {
-		return r.Scan(&t.User, &t.Who, &t.Strength, &t.Subject, &t.Note)
-	}, `SELECT coalesce(t.user_id, 0), coalesce(u.display_name, ''), t.strength, t.subject, t.note
-		FROM cooking_tastes t LEFT JOIN users u ON u.id = t.user_id `+where+`
+		return r.Scan(&t.User, &t.Guest, &t.Who, &t.Strength, &t.Subject, &t.Note)
+	}, `SELECT coalesce(t.user_id, 0), coalesce(g.name, ''), coalesce(u.display_name, g.name, ''), t.strength, t.subject, t.note
+		FROM cooking_tastes t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN cooking_guests g ON g.id = t.guest_id `+where+`
 		ORDER BY coalesce(t.user_id, 0), CASE t.strength WHEN 'never' THEN 0 WHEN 'avoid' THEN 1 ELSE 2 END, t.folded`) // #nosec G202 -- the callers' constants
 }
 
@@ -178,9 +183,11 @@ func (o Only) check(id int64, name string, like []string) error {
 }
 
 // SetTaste adds a taste, with its Strength, or changes the one its person
-// has of the same subject. The person is by ID; 0 is the household.
+// has of the same subject. The person is by ID; 0 is the household. A
+// guest is by name, and added if they're new and so is the taste.
 type SetTaste struct {
 	User     int64
+	Guest    string // "": User's
 	Subject  string
 	Strength string  // "": as it was
 	Rename   string  // "": as it was
@@ -191,6 +198,7 @@ type SetTaste struct {
 // RemoveTaste takes one away.
 type RemoveTaste struct {
 	User    int64
+	Guest   string // "": User's
 	Subject string
 }
 
@@ -304,30 +312,17 @@ func (d *Changed) change(ctx context.Context, a *house.Act, kind string, same bo
 	return err
 }
 
-// whose names who a taste is of, by ID or 0, to assistants.
-func whose(ctx context.Context, a *house.Act, user int64) (string, error) {
-	if user == 0 {
-		return "everyone", nil
-	}
-	var name string
-	err := a.QueryRowContext(ctx, `SELECT display_name FROM users WHERE id = ?`, user).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = house.ErrNotFound
-	}
-	return name, err
-}
-
-const tasteNames = `SELECT id, subject FROM cooking_tastes WHERE coalesce(user_id, 0) = ? ORDER BY id`
+const tasteNames = `SELECT id, subject FROM cooking_tastes WHERE coalesce(user_id, 0) = ? AND coalesce(guest_id, 0) = ? ORDER BY id`
 
 func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
-	id, name, like, err := named(ctx, a, c.Subject, tasteNames, c.User)
-	if err == nil {
-		err = c.Only.check(id, name, like)
-	}
+	o, err := ownerOf(ctx, a, c.User, c.Guest, c.Strength != "" && c.Rename == "" && c.Only != OnlyOld)
 	if err != nil {
 		return Changed{}, err
 	}
-	who, err := whose(ctx, a, c.User)
+	id, name, like, err := named(ctx, a, c.Subject, tasteNames, o.user, o.guest)
+	if err == nil {
+		err = c.Only.check(id, name, like)
+	}
 	if err != nil {
 		return Changed{}, err
 	}
@@ -338,8 +333,8 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		if c.Strength == "" || c.Rename != "" {
 			return Changed{}, &UnknownError{name, like}
 		}
-		d := Changed{Kind: "taste.add", Name: name, Who: who, To: c.Strength, Like: like}
-		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, strength, subject, folded, note) VALUES (?, ?, ?, ?, ?)`, null(c.User), c.Strength, d.Name, words.Key(d.Name), toPtr("", c.Note))
+		d := Changed{Kind: "taste.add", Name: name, Who: o.says, To: c.Strength, Like: like}
+		_, err := a.ExecContext(ctx, `INSERT INTO cooking_tastes (user_id, guest_id, strength, subject, folded, note) VALUES (?, ?, ?, ?, ?, ?)`, null(o.user), null(o.guest), c.Strength, d.Name, words.Key(d.Name), toPtr("", c.Note))
 		return d, err
 	}
 	var was Taste
@@ -347,10 +342,10 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		return Changed{}, err
 	}
 	now := Taste{Strength: to(was.Strength, c.Strength), Subject: to(was.Subject, c.Rename), Note: toPtr(was.Note, c.Note)}
-	if err := taken(ctx, a, id, now.Subject, tasteNames, c.User); err != nil {
+	if err := taken(ctx, a, id, now.Subject, tasteNames, o.user, o.guest); err != nil {
 		return Changed{}, err
 	}
-	d := Changed{Name: now.Subject, Was: renamed(was.Subject, now.Subject), Who: who}
+	d := Changed{Name: now.Subject, Was: renamed(was.Subject, now.Subject), Who: o.says}
 	if now.Strength != was.Strength {
 		d.From, d.To = was.Strength, now.Strength
 	}
@@ -359,12 +354,12 @@ func (c SetTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
 }
 
 func (c RemoveTaste) apply(ctx context.Context, a *house.Act) (Changed, error) {
-	who, err := whose(ctx, a, c.User)
+	o, err := ownerOf(ctx, a, c.User, c.Guest, false)
 	if err != nil {
 		return Changed{}, err
 	}
-	d, err := remove(ctx, a, "taste.remove", c.Subject, `DELETE FROM cooking_tastes WHERE id = ?`, tasteNames, c.User)
-	d.Who = who
+	d, err := remove(ctx, a, "taste.remove", c.Subject, `DELETE FROM cooking_tastes WHERE id = ?`, tasteNames, o.user, o.guest)
+	d.Who = o.says
 	return d, err
 }
 

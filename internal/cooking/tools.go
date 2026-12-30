@@ -26,6 +26,7 @@ import (
 const instructions = `Cooking: recipes with every version kept and how each cook went, and what's in the kitchen.
 - Call kitchen_context before you suggest, choose or adapt anything to eat, and before saving a recipe: it has tastes, limits, stock, equipment and how this house does things. Once a conversation is enough.
 - What someone must never be given is a hard limit, whoever asks and wherever they are.
+- A guest's tastes count only when they say that guest is coming. Then what they must never be given is as hard a limit as anyone's: say which of what you suggest was chosen around it. If a guest who is coming isn't in kitchen_context, ask what they don't eat, and offer to save it.
 - If they're cooking somewhere else, or say to ignore the kitchen, leave its stock and equipment out of it for this conversation, and don't save that. Tastes and limits still hold.
 - Search the recipes before you make up a new one, and look at how past cooks went.
 - Recipes go by number: "R4" is recipe 4. Ratings are stars, from 0.5 to 5 in halves.
@@ -105,7 +106,7 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "kitchen_context", Title: "Know the kitchen",
-			Description: "What to know before suggesting or adapting anything to eat: what each person never eats, avoids and loves, what's in stock, the equipment, and how this house does things. Call it before any recipe suggestion.",
+			Description: "What to know before suggesting or adapting anything to eat: what each person and each guest never eats, avoids and loves, what's in stock, the equipment, and how this house does things. Call it before any recipe suggestion.",
 			InputSchema: mcp.Schema(nil),
 			Call:        t.context,
 		},
@@ -187,10 +188,12 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 				}, "name")),
 				"tastes": list("", thing(map[string]any{
 					"person":   person,
+					"guest":    str("Instead of person: someone who visits, by name. One who's new is added."),
 					"subject":  str(`"raw onion".`),
 					"strength": enum("never: a hard limit, such as an allergy; avoid: unless they ask for it. Needed to add one.", Strengths),
 					"note":     plain,
 				}, "subject")),
+				"guests": list("Only to rename or remove one, who goes with their tastes: tastes adds them.", thing(map[string]any{"name": plain}, "name")),
 				"equipment": list("", thing(map[string]any{
 					"name": plain,
 					"have": yes("false: worth knowing they don't have it. Needed to add one."),
@@ -242,6 +245,10 @@ func (k Kitchen) Text() string {
 			by.write(&b)
 		}
 	}
+	if len(k.Guests) > 0 {
+		head("Guests. Leave them out of it unless they're coming; then their never is a hard limit too")
+		guestGroups(k.Guests, func(s string) string { return s }).write(&b)
+	}
 	if len(k.Stock) > 0 {
 		head("In the kitchen. What isn't listed isn't there, but for fresh vegetables, fruit, meat and fish: ask about those")
 		out := newGroups()
@@ -286,6 +293,21 @@ func (k Kitchen) Text() string {
 		return "Nothing is written down about this kitchen yet. Ask what matters, and offer to save it with update_kitchen."
 	}
 	return b.String()
+}
+
+// guestGroups are the guests with what each never eats, avoids and loves,
+// their words put as by says.
+func guestGroups(all []Guest, by func(string) string) *groups {
+	out := newGroups()
+	for _, g := range all {
+		if len(g.Tastes) == 0 {
+			out.add(by(g.Name), "nothing written down")
+		}
+		for _, t := range g.Tastes {
+			out.add(by(g.Name), t.Strength+" "+by(noted(t.Subject, t.Note)))
+		}
+	}
+	return out
 }
 
 func who(t Taste) string {
@@ -1027,9 +1049,13 @@ type kitchenArgs struct {
 		Remove             bool
 	}
 	Tastes []struct {
-		Person, Subject, Strength, Rename string
-		Note                              *string
-		Remove                            bool
+		Person, Guest, Subject, Strength, Rename string
+		Note                                     *string
+		Remove                                   bool
+	}
+	Guests []struct {
+		Name, Rename string
+		Remove       bool
 	}
 	Equipment []struct {
 		Name, Rename string
@@ -1055,6 +1081,10 @@ func (in kitchenArgs) changes(person func(name string) (house.User, error)) ([]K
 	}
 	for _, c := range in.Tastes {
 		var user int64
+		guest := line(c.Guest)
+		if guest != "" && line(c.Person) != "" {
+			return nil, fmt.Errorf("the taste %q is a person's or a guest's: give one of the two", c.Subject)
+		}
 		if p := line(c.Person); p != "" && !strings.EqualFold(p, "household") {
 			u, err := person(p)
 			if err != nil {
@@ -1063,10 +1093,17 @@ func (in kitchenArgs) changes(person func(name string) (house.User, error)) ([]K
 			user = u.ID
 		}
 		if c.Remove {
-			changes = append(changes, RemoveTaste{User: user, Subject: c.Subject})
+			changes = append(changes, RemoveTaste{User: user, Guest: guest, Subject: c.Subject})
 			continue
 		}
-		changes = append(changes, SetTaste{User: user, Subject: c.Subject, Strength: c.Strength, Rename: c.Rename, Note: c.Note})
+		changes = append(changes, SetTaste{User: user, Guest: guest, Subject: c.Subject, Strength: c.Strength, Rename: c.Rename, Note: c.Note})
+	}
+	for _, c := range in.Guests {
+		if c.Remove {
+			changes = append(changes, RemoveGuest{c.Name})
+			continue
+		}
+		changes = append(changes, SetGuest{Name: c.Name, Rename: c.Rename})
 	}
 	for _, c := range in.Equipment {
 		if c.Remove {
@@ -1095,7 +1132,7 @@ func (t *tools) updateKitchen(ctx context.Context, raw json.RawMessage) (string,
 		return "", err
 	}
 	if len(changes) == 0 {
-		return "", errors.New("nothing to change: give stock, tastes, equipment or house_notes")
+		return "", errors.New("nothing to change: give stock, tastes, guests, equipment or house_notes")
 	}
 	did, action, err := t.UpdateKitchen(ctx, t.c.By, changes...)
 	var u *UnknownError

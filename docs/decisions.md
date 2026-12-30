@@ -95,6 +95,18 @@ refused with the names it may mean, and never guesses: "miso" may not be
 the white one. Running out of something keeps its tier, which says what's
 usual.
 
+### Guests are a name and their tastes (2026-12-31)
+What visitors don't eat is kept so that nobody has to ask twice. Guests
+aren't people of the house: nobody signs in as one, and there are no contact
+details, nor who came when.
+- **They count only when they're coming**, which only whoever asks knows. So
+  an assistant is shown them apart, and what every answer about a recipe
+  repeats, that someone must never be given something, leaves them out.
+- **A guest's "never" is as hard as anyone's** while they are. Recipes don't
+  warn of it: the assistant says it when it suggests something.
+- **Adding a taste adds the guest**, by name as everything in the kitchen.
+  One can't have the name of someone who lives here.
+
 ### A list lives on (2026-12-22)
 A list stays once everything on it is done, for the next time: the
 shopping is one list every week. Ticked items drop below the rest until

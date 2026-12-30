@@ -30,6 +30,7 @@ var audited = map[string]bool{
 	"cooking_recipe_notes": true,
 	"cooking_tags":         true,
 	"cooking_tastes":       true,
+	"cooking_guests":       true,
 	"cooking_stock":        true,
 	"cooking_equipment":    true,
 	"cooking_house_notes":  true,

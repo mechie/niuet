@@ -39,6 +39,7 @@ func TestImport(t *testing.T) {
 Miso: added, always, out right now
 raw onion (Sam): added, avoid
 peanuts (everyone): added, never
+shellfish (Kim, a new guest): added, never
 Pressure cooker: added
 Blender: added
 Batches: added
@@ -90,7 +91,7 @@ Batches: added
 	}
 	// One undo takes it all out.
 	a, err := s.House.Action(t.Context(), did.Action)
-	if err != nil || a.Kind != "cooking.import" || a.Subject != "Lentil stew +6" || a.Who != "" {
+	if err != nil || a.Kind != "cooking.import" || a.Subject != "Lentil stew +7" || a.Who != "" {
 		t.Errorf("%+v, %v", a, err)
 	}
 	if _, err := s.House.Undo(t.Context(), house.By{User: 1}, did.Action); err != nil {
@@ -325,6 +326,7 @@ func TestImportRefused(t *testing.T) {
 		`{"kitchen": {"stoc": []}}`:                 `the kitchen: json: unknown field "stoc"`,
 		`{"kitchen": {"stock": [{"name": "Tea"}]}}`: `the kitchen, stock 1 (Tea): "Tea" isn't on the list. To add it, say its tier or strength`,
 		`{"kitchen": {"stock": [{"name": "Miso", "tier": "always"}, {"name": "Tea", "tier": "daily"}]}}`:       `the kitchen, stock 2 (Tea): tier: error.choice`,
+		`{"kitchen": {"guests": [{"name": "Kim"}, {"name": "alex"}]}}`:                                         `the kitchen, guests 2 (alex): name: cooking.error.lives_here`,
 		`{"kitchen": {"tastes": [{"person": "Kim", "subject": "onion"}]}}`:                                     `the kitchen, tastes 1 (onion): nobody here`,
 		`{"kitchen": {"equipment": [{"name": " ", "have": true}]}}`:                                            `the kitchen, equipment 1: name: cooking.error.name`,
 		`{"kitchen": {"house_notes": [{"topic": "Batches", "text": ""}]}}`:                                     `the kitchen, house_notes 1 (Batches): `,

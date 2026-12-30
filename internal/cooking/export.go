@@ -68,6 +68,7 @@ func kitchenMarkdown(k Kitchen) string {
 		}
 		part(s.title, by)
 	}
+	part("Guests", guestGroups(k.Guests, md))
 	for _, tier := range Tiers {
 		by := newGroups()
 		for _, i := range k.Stock {

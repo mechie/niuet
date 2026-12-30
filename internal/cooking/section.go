@@ -22,7 +22,7 @@ func Section() web.Section {
 			"cook.log", "cook.edit", "cook.rate", "cook.unrate", "cook.delete",
 			"photo.add", "photo.edit", "photo.cover", "photo.remove",
 			"stock.add", "stock.move", "stock.out", "stock.back", "stock.edit", "stock.remove",
-			"taste.add", "taste.edit", "taste.remove", "equipment.add", "equipment.edit", "equipment.remove",
+			"taste.add", "taste.edit", "taste.remove", "guest.add", "guest.edit", "guest.remove", "equipment.add", "equipment.edit", "equipment.remove",
 			"house_note.add", "house_note.edit", "house_note.remove", "kitchen.update",
 			"cooking.import",
 		},

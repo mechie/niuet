@@ -218,6 +218,8 @@ var forms = [][2]string{
 	{"/cooking/shared/keep", "to=recipe:2&photo=" + shared},
 	{"/cooking/kitchen/stock", "was=Eggs&name=Eggs&tier=usually&category=Fridge&note=six&out=yes"},
 	{"/cooking/kitchen/tastes", "name=Lime&strength=loves&who=2&note=always"},
+	{"/cooking/kitchen/tastes", "name=Nuts&strength=never&who=g:&guest=Kim"},
+	{"/cooking/kitchen/guests", "name=Kim"},
 	{"/cooking/kitchen/equipment", "name=Wok&have=yes"},
 	{"/cooking/kitchen/notes", "was=Batches&name=Batch+size&text=Six."},
 	{"/cooking/kitchen/stock/remove", "was=Eggs"},
