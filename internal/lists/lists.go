@@ -26,7 +26,9 @@ type List struct {
 	ID       int64
 	Name     string
 	Archived bool
-	Open     int // items still to do
+	// ShopOrder: it goes as the shop does, and not as things were added.
+	ShopOrder bool
+	Open      int // items still to do
 }
 
 // An Item is a line of a list.
@@ -38,12 +40,12 @@ type Item struct {
 	Ticked bool
 }
 
-const listQuery = `SELECT l.id, l.name, l.archived, (SELECT count(*) FROM lists_items i WHERE i.list_id = l.id AND i.ticked_at IS NULL)
+const listQuery = `SELECT l.id, l.name, l.archived, l.shop_order, (SELECT count(*) FROM lists_items i WHERE i.list_id = l.id AND i.ticked_at IS NULL)
 	FROM lists_lists l `
 
 func lists(ctx context.Context, q db.Querier, where string, args ...any) ([]List, error) {
 	return db.Collect(ctx, q, func(r *sql.Rows, l *List) error {
-		return r.Scan(&l.ID, &l.Name, &l.Archived, &l.Open)
+		return r.Scan(&l.ID, &l.Name, &l.Archived, &l.ShopOrder, &l.Open)
 	}, listQuery+where, args...)
 }
 
@@ -63,7 +65,7 @@ func (s *Store) List(ctx context.Context, id int64) (List, []Item, error) {
 		if l, err = list(ctx, tx, id); err != nil {
 			return nil, err
 		}
-		return itemsOf(ctx, tx, id)
+		return shown(ctx, tx, l, s.House.Today)
 	})
 	return l, all, err
 }

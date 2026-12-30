@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mechie/butaca/kit/mcp"
 
@@ -36,7 +37,7 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name: "get_lists", Title: "Read the lists",
-			Description: "Every list with what's still to do on it, or one list in full, with what's ticked.",
+			Description: "Every list with what's still to do on it, or one list in full, with what's ticked. One they have in shop order goes as they walk the shop.",
 			InputSchema: mcp.Schema(map[string]any{"list": str("One list, by name.")}),
 			Call:        t.get,
 		},
@@ -65,17 +66,17 @@ func (t *tools) get(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	// In one go, or something moved between two lists meanwhile would be on
 	// both or neither.
-	return house.Read(ctx, t.House, func(tx *sql.Tx) (string, error) { return read(ctx, tx, in.List) })
+	return house.Read(ctx, t.House, func(tx *sql.Tx) (string, error) { return read(ctx, tx, in.List, t.House.Today) })
 }
 
 // read is one list in full, or with no name what's to do on every one.
-func read(ctx context.Context, tx *sql.Tx, name string) (string, error) {
+func read(ctx context.Context, tx *sql.Tx, name string, now func() time.Time) (string, error) {
 	if name != "" {
 		l, err := known(ctx, tx, name)
 		if err != nil {
 			return "", explain(err)
 		}
-		all, err := itemsOf(ctx, tx, l.ID)
+		all, err := shown(ctx, tx, l, now)
 		if err != nil {
 			return "", err
 		}
@@ -95,7 +96,7 @@ func read(ctx context.Context, tx *sql.Tx, name string) (string, error) {
 	}
 	var b strings.Builder
 	for _, l := range all {
-		is, err := itemsOf(ctx, tx, l.ID)
+		is, err := shown(ctx, tx, l, now)
 		if err != nil {
 			return "", err
 		}

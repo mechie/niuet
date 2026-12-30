@@ -124,6 +124,26 @@ week's shopping would bury everything else.
 Lists and the kitchen's stock are apart, but for one thing: ticking what the
 kitchen has as out says it was bought ("Buying it puts it back").
 
+### A list can go in shop order (2026-12-31)
+Nobody sorts a list by hand before shopping, but the order things are ticked
+in is the way round the shop. A list learns it, and shows it once someone
+says so in its menu: off, it goes as things are added, which is right for
+any list that isn't shopping.
+- **A trip is one person's ticks with less than an hour between them**, and
+  counts once it's over, or the list would move under whoever is in the shop.
+  Two people who part ways in the shop each walk their own.
+- **Ticks within five seconds of each other are one stop**, whose things have
+  no order among them, and a trip under a minute is none: ticking everything
+  once at home teaches nothing.
+- **Trips vote on each pair of things** (`shopOrder`), and between as many of
+  each the last one wins. So one odd trip doesn't turn a list round, and
+  things that were never on a trip together find their places through others.
+- **What has no place yet goes first**, where it's seen.
+
+Rejected: a place in the shop for each thing, averaged over trips, since
+the third thing of four and of forty aren't as far in; and aisles set up by
+hand.
+
 ### Lists work without signal (2026-12-22)
 In a shop the signal is poor and the other person may be adding things.
 So an open list asks for itself every few seconds, and the service worker

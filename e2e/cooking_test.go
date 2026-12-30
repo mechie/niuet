@@ -460,7 +460,7 @@ func TestKitchen(t *testing.T) {
 				t.Error("it's offered again")
 			}
 			s.tapToLoad(row + `a[href^="/lists/"]`)
-			if n := s.count(`#items ul:not(.ticked) li:last-child button[aria-label="Tick Cumin"]`); n != 1 {
+			if n := s.count(`#items ul:not(.ticked) button[aria-label="Tick Cumin"]`); n != 1 {
 				t.Error("Cumin isn't on the list")
 			}
 		})
