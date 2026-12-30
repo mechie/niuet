@@ -159,6 +159,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     var from = Math.max(e.at, e.after || 0);
     var body = new URLSearchParams(Object.assign({ ago: Math.max(0, Math.floor((how.now() - from) / 1000)) }, e.body));
     note(e, { tried: how.now() }); // for put
+    if (!mine[e.key] && !isStored(e.key)) return drain(); // another page put something in its place since
     return how.fetch(e.url, {
       method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
     }).then(function (r) {

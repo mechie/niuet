@@ -292,6 +292,19 @@ test("what's sent as something newer goes in its place isn't brought back", asyn
   equal([p.w.last("/l/1/items/2"), p.w.behind().length], [{ on: "no" }, 0], "what it should be");
 });
 
+test("one that another page replaces as it's about to go doesn't", async () => {
+  const p = phone(), other = phone({ storage: p.storage });
+  p.w.put("/a", { on: "yes" });
+  const { now } = p;
+  p.now = () => { // which is looked at once it's chosen
+    p.now = now;
+    other.w.put("/a", { on: "no" });
+    return now();
+  };
+  await p.w.send();
+  equal(p.asked, ["/a on=no ago=0"], "asked");
+});
+
 test("a change made by another page counts as sent", async () => {
   const p = phone();
   p.w.elsewhere("timer 1");
