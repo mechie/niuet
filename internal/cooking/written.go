@@ -67,6 +67,9 @@ func readTags(s string, had []Tag) []Tag {
 	var tags []Tag
 	for _, name := range strings.Split(s, ",") {
 		tag := Tag{Name: line(name)}
+		if tag.Name == "" {
+			continue
+		}
 		if i := slices.IndexFunc(had, func(h Tag) bool { return words.Key(h.Name) == words.Key(tag.Name) }); i >= 0 {
 			tag.Kind = had[i].Kind
 		}

@@ -31,6 +31,7 @@ func (s *pages) writeRoutes(mux web.Router) {
 // writePage is the form a recipe is written in.
 type writePage struct {
 	URL      string
+	Lang     string // what the recipe is written in, for FormPrinter
 	Base     int    // the version it changes; 0: a new recipe
 	Was      string // the details the form started from, for writeSave
 	Recipe   written
@@ -46,7 +47,7 @@ type writePage struct {
 func (s *pages) writeForm(w http.ResponseWriter, r *http.Request, rec Recipe, d writePage, refused error) {
 	p := s.Printer(r)
 	page := &web.Page{Title: p.T("cooking.add"), Tab: home, Back: &web.Link{URL: home, Label: p.T("cooking.recipes")}}
-	d.URL, d.Statuses = "/cooking/new", Statuses()
+	d.URL, d.Lang, d.Statuses = "/cooking/new", s.FormPrinter(r).Lang, Statuses()
 	if rec.ID != 0 {
 		page.Title = p.T("cooking.edit_recipe")
 		page.Back = &web.Link{URL: Path(rec.ID, rec.Title), Label: rec.Title}
@@ -86,9 +87,9 @@ func wasOf(t written) string {
 func writeSent(r *http.Request) written {
 	f := r.PostForm
 	return written{
-		Title: f.Get("title"), Makes: f.Get("makes"), Active: f.Get("active"), Total: f.Get("total"),
+		Title: line(f.Get("title")), Makes: f.Get("makes"), Active: f.Get("active"), Total: f.Get("total"),
 		Ingredients: f.Get("ingredients"), Steps: f.Get("steps"), Tips: f.Get("tips"),
-		Source: f.Get("source"), Tags: f.Get("tags"), Status: Status(f.Get("status")),
+		Source: line(f.Get("source")), Tags: tagNames(readTags(f.Get("tags"), nil)), Status: Status(f.Get("status")),
 	}
 }
 
@@ -98,7 +99,7 @@ func (s *pages) writeNew(w http.ResponseWriter, r *http.Request) {
 
 func (s *pages) writeAdd(w http.ResponseWriter, r *http.Request) {
 	t, rec := writeSent(r), Recipe{}
-	err := t.read(s.Printer(r), &rec)
+	err := t.read(s.FormPrinter(r), &rec)
 	var saved Saved
 	if err == nil {
 		// Once they've seen every one it looks like, it's added anyway.
@@ -133,12 +134,13 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 	}
 	d := writePage{Recipe: writeSent(r), Reason: r.PostForm.Get("reason"), Was: r.PostForm.Get("was")}
 	d.Base, _ = strconv.Atoi(r.PostForm.Get("base"))
-	was := write(s.Printer(r), rec)
+	p := s.FormPrinter(r)
+	was := write(p, rec)
 	if json.Unmarshal([]byte(d.Was), &was) != nil {
 		d.Was = wasOf(was)
 	}
 	to := rec
-	if err = d.Recipe.read(s.Printer(r), &to); err != nil {
+	if err = d.Recipe.read(p, &to); err != nil {
 		s.writeForm(w, r, rec, d, err)
 		return
 	}
@@ -152,7 +154,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = house.ErrChanged
-		now := write(s.Printer(r), rec)
+		now := write(p, rec)
 		d.Recipe, d.Was = d.Recipe.over(was, now), wasOf(now)
 	}
 	if err != nil {

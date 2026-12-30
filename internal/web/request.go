@@ -78,6 +78,15 @@ func (a *App) By(r *http.Request) house.By { return house.By{User: a.User(r).ID}
 // Printer writes in the language of the person asking.
 func (a *App) Printer(r *http.Request) *i18n.Printer { return a.reqCtx(r).printer }
 
+// FormPrinter writes in the language that the form sent says it's in, in
+// its field lang: theirs may have changed since it was opened.
+func (a *App) FormPrinter(r *http.Request) *i18n.Printer {
+	if lang := r.PostForm.Get("lang"); i18n.Supported(lang) {
+		return a.messages.For(lang)
+	}
+	return a.Printer(r)
+}
+
 // tzCookie holds the device's IANA time zone, written by app.js.
 const tzCookie = "tz"
 

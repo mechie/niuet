@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/mechie/niuet/internal/web/webtest"
@@ -130,6 +131,39 @@ func TestEditRecipe(t *testing.T) {
 	b.Post("/cooking/r/9/edit", f).OK(404)
 }
 
+// A form is read in the language it was written in, though whoever sends it
+// has changed theirs since.
+func TestWriteOtherLanguage(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	id := add(t, b.s, Details{Title: "Stew", Status: Queued}, tricky)
+	const at = "/cooking/r/1/edit"
+	b.Get(at).OK(200).Has(`name="lang" value="en"`)
+	was := b.recipe(t, id)
+	w := write(printer(t, "en"), was)
+	f := url.Values{
+		"lang": {"en"}, "title": {w.Title}, "makes": {w.Makes}, "total": {w.Total}, "active": {w.Active}, "ingredients": {w.Ingredients}, "steps": {w.Steps},
+		"tips": {w.Tips}, "status": {string(w.Status)}, "base": {"1"}, "was": {wasOf(w)},
+	}
+	b.Exec(`UPDATE users SET locale = 'ca'`)
+	b.Get(at).OK(200).Has(`name="lang" value="ca"`)
+	b.Post(at, f).To("/cooking/r/1-stew")
+	if now := b.recipe(t, id); !reflect.DeepEqual(now, was) {
+		t.Errorf("saved as it was, it's now %+v", now)
+	}
+	f.Set("total", "x")
+	b.Post(at, f).OK(422).Has(`name="lang" value="en"`, "always this much: the cooker")
+	f.Set("total", "")
+	f.Set("title", "Soup")
+	b.Post("/cooking/new", f).To("/cooking/r/2-soup")
+	if now := b.recipe(t, 2); !now.Version.Ingredients[0].Fixed {
+		t.Errorf("a new one has %+v", now.Version.Ingredients[0])
+	}
+	f.Set("title", "Broth")
+	f.Set("lang", "xx")
+	b.Post("/cooking/new", f).To("/cooking/r/3-broth")
+}
+
 // Two people with the form open each change what they changed.
 func TestEditRecipeTogether(t *testing.T) {
 	t.Parallel()
@@ -214,6 +248,13 @@ func TestEditRecipeTogether(t *testing.T) {
 	if r = b.recipe(t, id); r.Title != "Flan" || r.Source != "Kim" {
 		t.Errorf("seen and saved, it's %+v", r)
 	}
+	// Spaces are no change: what they changed there stays in the form.
+	f = url.Values{"title": {" Flan "}, "source": {"Kim "}, "tags": {strings.ReplaceAll(tagNames(r.Tags), ", ", " ,") + ","}, "status": {"queued"}, "tips": {r.Version.Tips}, "base": {"3"}, "was": {wasOf(write(printer(t, "en"), r))}}
+	if _, err := b.s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { theirs(d); d.Tags, d.Status = nil, ToRetry }); err != nil {
+		t.Fatal(err)
+	}
+	b.Post(at, f).OK(409).Has(`name="title" value="Tart"`, `name="source" value="Kim"`, `name="tags" value=""`, `value="queued" checked`)
+	r = b.recipe(t, id)
 	// Without where it started from, or refused, it's still a form.
 	b.Post(at, url.Values{"title": {"Pie"}, "base": {"2"}, "status": {"queued"}, "makes": {"x"}}).OK(422).
 		Has(`name="was" value="` + html.EscapeString(wasOf(write(printer(t, "en"), r))) + `"`)

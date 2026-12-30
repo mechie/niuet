@@ -2,6 +2,7 @@
 {{/* What was typed is only in this page, so its links open beside it. */}}
 {{$d := .Data}}{{$r := .Data.Recipe}}
 <form method="post" action="{{$d.URL}}" class="stack">
+  <input type="hidden" name="lang" value="{{$d.Lang}}">
   {{with $d.Like}}<div class="error" role="alert">{{t "cooking.like"}} {{range .}}<a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Label}}</a> {{end}}</div>{{end}}
   {{with $d.Newer}}<div class="error" role="alert">{{t "cooking.newer"}} <a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Label}}</a></div>{{end}}
   <label class="field">{{t "cooking.title"}}<input type="text" name="title" value="{{$r.Title}}" required autocomplete="off"></label>
