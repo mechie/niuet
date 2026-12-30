@@ -121,9 +121,10 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   }
 
   // fold is a name as the app tells two apart: but for accents, capitals
-  // and punctuation.
+  // and punctuation. The Catalan "l·l" is one letter, and going through
+  // capitals makes one of the letters that share theirs (ß and ss, σ and ς).
   w.fold = function (s) {
-    var plain = s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    var plain = s.normalize("NFD").replace(/[\p{M}·]/gu, "").toUpperCase().toLowerCase();
     return (plain.match(/[\p{L}\p{N}]+/gu) || [plain.trim()]).join(" ");
   };
 

@@ -403,6 +403,7 @@ test("one that's taken back from another page just before it goes isn't sent", a
 test("names are the same but for accents, capitals and punctuation", async () => {
   const { w } = phone();
   equal(["Crème  fraîche!", " Oat-milk", "🍋 "].map(w.fold), ["creme fraiche", "oat milk", "🍋"], "folded");
+  equal(["Col·lagen", "COL·LAGEN", "Weißbrot", "WEISSBROT"].map(w.fold), ["collagen", "collagen", "weissbrot", "weissbrot"], "one letter written two ways"); // typos:ignore-line
 });
 
 test("one that's too long doesn't hold the rest up", async () => {
