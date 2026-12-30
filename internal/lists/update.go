@@ -38,6 +38,9 @@ type Done struct {
 	Item string // as it's written; "": the list itself
 	From string // the list a moved one was on
 	Like []string
+	// Thing is what's in the kitchen's stock again with a tick, or out
+	// again without it; "": nothing.
+	Thing string
 }
 
 // An UnknownError is a change to a list or an item that isn't there. It
@@ -54,12 +57,16 @@ func (e *UnknownError) Unwrap() error { return house.ErrNotFound }
 // Update makes changes as one action: all of them, or none.
 func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, action int64, err error) {
 	action, err = s.House.Do(ctx, by, "lists.update", "", func(a *house.Act) error {
-		if did, err = u.apply(ctx, a); err != nil {
+		if did, err = s.apply(ctx, a, u); err != nil {
 			return err
 		}
 		var names, abouts []string
+		var last Done
 		one := true // every change is to an item, and of one kind
 		for _, d := range did {
+			if d.Kind != "" {
+				last = d
+			}
 			switch {
 			case d.Kind == "":
 			case d.Item == "":
@@ -76,6 +83,9 @@ func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, 
 			}
 		}
 		a.Subject = strings.Join(abouts, ", ")
+		if len(names) == 1 && last.Thing != "" {
+			a.Kind, a.Subject = stockKind(last.Kind == "item.tick"), last.Thing
+		}
 		return nil
 	})
 	if err != nil {
@@ -84,7 +94,7 @@ func (s *Store) Update(ctx context.Context, by house.By, u Update) (did []Done, 
 	return did, action, nil
 }
 
-func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
+func (s *Store) apply(ctx context.Context, a *house.Act, u Update) (did []Done, err error) {
 	for _, name := range u.Create {
 		open, err := lists(ctx, a, inUse)
 		if err != nil {
@@ -127,7 +137,7 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 			did = append(did, d)
 		}
 	}
-	each := func(ons []On, kind string, do func(i Item, l List) (bool, error)) error {
+	each := func(ons []On, kind string, do func(Item) (changed bool, thing string, err error)) error {
 		for _, on := range ons {
 			l, err := known(ctx, a, on.List)
 			if err != nil {
@@ -138,11 +148,11 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 				if err != nil {
 					return err
 				}
-				changed, err := do(i, l)
+				changed, thing, err := do(i)
 				if err != nil {
 					return err
 				}
-				d := Done{List: l.Name, Item: i.Text}
+				d := Done{List: l.Name, Item: i.Text, Thing: thing}
 				if changed {
 					d.Kind = kind
 				}
@@ -151,10 +161,16 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 		}
 		return nil
 	}
-	if err := each(u.Tick, "item.tick", func(i Item, _ List) (bool, error) { return !i.Ticked, tick(ctx, a, i, true, a.At) }); err != nil {
+	ticked := func(on bool) func(Item) (bool, string, error) {
+		return func(i Item) (bool, string, error) {
+			thing, err := s.tickStock(ctx, a, i, on, a.At)
+			return i.Ticked != on, thing, err
+		}
+	}
+	if err := each(u.Tick, "item.tick", ticked(true)); err != nil {
 		return nil, err
 	}
-	if err := each(u.Untick, "item.untick", func(i Item, _ List) (bool, error) { return i.Ticked, tick(ctx, a, i, false, a.At) }); err != nil {
+	if err := each(u.Untick, "item.untick", ticked(false)); err != nil {
 		return nil, err
 	}
 	for _, m := range u.Move {
@@ -164,7 +180,7 @@ func (u Update) apply(ctx context.Context, a *house.Act) (did []Done, err error)
 		}
 		did = append(did, moved...)
 	}
-	err = each(u.Remove, "item.remove", func(i Item, _ List) (bool, error) { return true, removeItem(ctx, a, i) })
+	err = each(u.Remove, "item.remove", func(i Item) (bool, string, error) { return true, "", removeItem(ctx, a, i) })
 	return did, err
 }
 

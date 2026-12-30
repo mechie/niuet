@@ -20,13 +20,15 @@ type Caller struct {
 	Name string   // the person's
 	// URL is the app's address, for the links an answer gives:
 	// https://niuet.example.ts.net.
-	URL string
+	URL   string
+	Stock Stock // the app's, filled in by Assistant
 }
 
 // Assistant is the MCP server an assistant talks to: every section's
 // tools, acting for c, and the one that undoes what they did. Without
 // write it has only those that read.
 func (a *App) Assistant(c Caller, write bool) *mcp.Server {
+	c.Stock = a.stock
 	s := &mcp.Server{Name: "niuet", Title: "Niuet", Version: a.Version, Log: a.Log}
 	about := []string{
 		"Niuet is a household's shared app. Everyone in it, and their assistants, see and change the same things. " +

@@ -19,6 +19,7 @@ import (
 	"github.com/mechie/niuet/internal/lists"
 	"github.com/mechie/niuet/internal/notes"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/web"
 )
 
 // Partner is the login of the household's other person.
@@ -44,7 +45,7 @@ func Seed(ctx context.Context, h *house.House, files *photos.Files, login string
 	// What it adds was added over the last weeks, in the order run has it.
 	at := now.AddDate(0, 0, -40)
 	past := &house.House{DB: h.DB, Now: func() time.Time { at = at.Add(time.Hour); return at }}
-	sd := &seeder{at: &at, ctx: ctx, h: past, files: files, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past}, notes: &notes.Store{House: past}, now: now}
+	sd := &seeder{at: &at, ctx: ctx, h: past, files: files, cooking: &cooking.Store{House: past}, lists: &lists.Store{House: past, Stock: web.Stock{Got: cooking.Got, NotGot: cooking.NotGot}}, notes: &notes.Store{House: past}, now: now}
 	sd.run(login)
 	if sd.err == nil {
 		_, sd.err = h.Forget(ctx, now.AddDate(0, 0, -UndoDays))

@@ -11,6 +11,8 @@ var en = map[string]string{
 	"act.item.put":       "Added %s",
 	"act.item.tick":      "Ticked %s",
 	"act.item.untick":    "Unticked %s",
+	"act.item.bought":    "%s is back in the kitchen",
+	"act.item.unbought":  "Out of %s again",
 	"act.item.edit":      "Changed %s",
 	"act.item.move":      "Moved %s",
 	"act.item.remove":    "Removed %s",

@@ -35,6 +35,25 @@ func TestShoppingList(t *testing.T) {
 	}
 }
 
+// Ticking what the kitchen is out of says so, and its Undo takes back both.
+func TestListsBought(t *testing.T) {
+	for name, opts := range map[string][]option{"js": {seeded}, "no js": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/lists/1")
+			s.tap(`#items [aria-label="Tick White miso"]`)
+			s.eventually("it's ticked", s.shows(`#items [aria-label="Untick White miso"]`))
+			s.wantText(`[data-hook=toast] span`, "White miso is back in the kitchen")
+			s.tapToLoad(`[data-hook=toast] button`)
+			s.eventually("it's to buy again", s.shows(`#open [aria-label="Tick White miso"]`))
+			s.open("/cooking/kitchen")
+			if s.count(`form:has(input[name=was][value="White miso"]) button[name=out][value=no]`) != 1 {
+				t.Error("the kitchen still has it")
+			}
+		})
+	}
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)

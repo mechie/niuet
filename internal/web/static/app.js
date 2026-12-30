@@ -608,6 +608,13 @@
     var all = Object.keys(by).map(function (lost) { return by[lost].join(", ") + ": " + lost; });
     if (all.length) say(all.join(" "));
   };
+  // toasted floats what a page has to say of what was sent.
+  var toasted = function (text) {
+    var t = new DOMParser().parseFromString(pages.createHTML(text), "text/html").querySelector("[data-toast]");
+    if (!t) return;
+    document.querySelector("main").append(t); // over one that's there
+    float(t);
+  };
   // look draws again what the page keeps up to date. It waits for a finger
   // to leave the screen: a tap on what's replaced under it is lost. An
   // answer older than one that's shown, or than what was sent since, is
@@ -618,12 +625,18 @@
     if (!kept) return;
     var sent = waiting.behind(kept.dataset.poll);
     var late = function () { return was !== waiting.sent || place < shown; };
-    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
+    var headers = { "Niuet-Open": "1" };
+    if (sent.length) headers["Niuet-Toast"] = "1"; // it may have done more than what shows
+    var says = function (text) {
+      if (sent.length) toasted(text); // said once, so also if the rest is dropped
+      return text;
+    };
+    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: waiting.soon(10000) }).then(function (r) {
       if (r.status === 404 && !late()) { // it's gone, and the page says so
         location.reload();
         return new Promise(function () {});
       }
-      return r.ok || r.status === 404 ? r.text() : Promise.reject(new Error(r.status));
+      return r.ok || r.status === 404 ? r.text().then(says) : Promise.reject(new Error(r.status));
     }).then(function (text) {
       if (pressed || late()) return;
       shown = place;

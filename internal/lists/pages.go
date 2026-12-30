@@ -31,7 +31,7 @@ func Section() web.Section {
 		Messages: Messages,
 		Kinds: []string{
 			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear",
-			"item.add", "item.put", "item.tick", "item.untick", "item.edit", "item.move", "item.remove", "lists.update",
+			"item.add", "item.put", "item.tick", "item.untick", "item.bought", "item.unbought", "item.edit", "item.move", "item.remove", "lists.update",
 		},
 		Quiet:        []string{"item.tick", "item.untick"},
 		Shopping:     Shopping,
@@ -57,7 +57,7 @@ type pages struct {
 }
 
 func routes(a *web.App, mux web.Router) {
-	p := &pages{App: a, Store: &Store{House: a.House}}
+	p := &pages{App: a, Store: &Store{House: a.House, Stock: a.Stock()}}
 	mux.HandleFunc("GET /lists", p.latest)
 	mux.HandleFunc("GET /lists/new", p.newForm)
 	mux.HandleFunc("POST /lists/new", p.newSave)
@@ -271,12 +271,17 @@ func ago(r *http.Request) time.Duration {
 	return time.Duration(s) * time.Second
 }
 
-// tick ticks an item off or puts it back.
+// tick ticks an item off or puts it back. It shows, so there's only more
+// to say when the kitchen changed with it.
 func (s *pages) tick(w http.ResponseWriter, r *http.Request) {
 	id, it := ids(r)
-	if _, err := s.LateTick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes", ago(r)); err != nil {
+	action, err := s.LateTick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes", ago(r))
+	if err != nil {
 		s.Fail(w, r, err)
 		return
+	}
+	if act, err := s.App.House.Action(r.Context(), action); err == nil && (act.Kind == "item.bought" || act.Kind == "item.unbought") {
+		s.Toast(w, action, act.Kind, act.Subject)
 	}
 	web.SeeOther(w, r, listURL(id))
 }
