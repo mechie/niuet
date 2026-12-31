@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$url := .Data.URL}}
+<ol class="plain">
+  {{range .Data.Rows}}
+  <li class="card padded version" data-hook="version">
+    <div class="heading">
+      <h2>{{t "cooking.version" .Number}}</h2>
+      {{if .Rating}}{{stars .Rating}}{{else if not .Times}}<span class="tag">{{t "cooking.not_made"}}</span>{{end}}
+    </div>
+    <p class="says">{{if .Reason}}{{.Reason}}{{else if .Restores}}{{t "cooking.went_back" .Restores}}{{else if eq .Number 1}}{{t "cooking.first"}}{{end}}</p>
+    <p class="meta">{{.On}}{{with .Author}} · {{.}}{{end}}{{with .Times}} · {{tn "cooking.cooked_times" .}}{{end}}</p>
+    {{with .Lines}}
+    <ul class="changes">
+      {{range .}}<li><span>{{.Name}}</span>
+        {{- if not .From}} <span class="to">{{.To}} <span class="meta">({{t "cooking.new"}})</span></span>
+        {{- else if not .To}} <span class="from-to"><del>{{.From}}</del> <span class="meta">({{t "cooking.gone"}})</span></span>
+        {{- else}} <span class="from-to"><del>{{.From}}</del>{{icon "arrow"}}<span class="to">{{.To}}</span></span>{{end}}</li>
+      {{end}}
+    </ul>
+    {{end}}
+    {{with .Others}}<p class="meta">{{t "cooking.also_changed" (join .)}}</p>{{end}}
+    {{if not .Newest}}
+    <div class="buttons">
+      <a class="button" href="{{.URL}}">{{t "cooking.view"}}</a>
+      <form method="post" action="{{$url}}/restore"><input type="hidden" name="version" value="{{.Number}}"><button>{{t "cooking.use"}}</button></form>
+    </div>
+    {{end}}
+  </li>
+  {{end}}
+</ol>
+{{end}}

@@ -16,11 +16,13 @@ import (
 // Query is every recipe that isn't archived.
 type Query struct {
 	Text    string   // words in the title, the ingredients, the tags or the source
+	Title   string   // or else words in the title, however long it takes
 	With    []string // ingredients it has
 	Without []string // ingredients it doesn't, or can do without
 	Tags    []string // it has all of these
 	Status  []Status // it has one of these; none: any but archived
 	Rating  Score    // it's rated this or more
+	Within  int      // it takes this many minutes or fewer; 0: any time
 	// NotSince leaves out what was cooked on this date or after.
 	NotSince fuzzy.Date
 }
@@ -75,7 +77,8 @@ func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
 		for _, t := range f.Tags {
 			text = append(text, words.Of(t.Name)...)
 		}
-		if words.Typed(q.Text, slices.Concat(append(f.ingredients, text)...)) {
+		slow := q.Within > 0 && (f.Total == 0 || f.Total > q.Within)
+		if !slow && words.Typed(q.Text, slices.Concat(append(f.ingredients, text)...)) || q.Title != "" && words.Typed(q.Title, words.Of(f.Title)) {
 			out = append(out, f.Summary)
 		}
 	}
