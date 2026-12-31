@@ -252,8 +252,18 @@ func (d Dish) plain() bool {
 	return d.Vessel == "" && d.Food == "" && d.Colour == "" && len(d.Toppings) == 0
 }
 
+// mostLines is more ingredients or steps than any recipe has. Comparing two
+// versions takes the product of theirs in memory.
+const mostLines = 500
+
 // clean is c tidied up, or why it can't be saved.
 func (c Content) clean() (Content, error) {
+	if len(c.Ingredients) > mostLines {
+		return c, invalid("ingredients", "cooking.error.long", mostLines)
+	}
+	if len(c.Steps) > mostLines {
+		return c, invalid("steps", "cooking.error.long", mostLines)
+	}
 	c.Yield.Unit = line(c.Yield.Unit)
 	if y := c.Yield; y.Low < 0 || y.High != 0 && y.High <= y.Low || y.Low == 0 && y != (Yield{}) {
 		return c, invalid("yield", "cooking.error.yield")

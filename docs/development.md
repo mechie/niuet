@@ -60,7 +60,7 @@ in `internal/db/audit.go` (a test checks).
 | `cmd/niuet` | the subcommands (`niuet help` lists them) |
 | `internal/db` | open, read-only hardening, migrations, change-log triggers, snapshots, restore |
 | `internal/house` | what sections share: people, actions, history, undo |
-| `internal/cooking` | the cooking section: recipes, their versions, cooks and ratings, finding them, and the kitchen |
+| `internal/cooking` | the cooking section: recipes, their versions, cooks and ratings, finding them, the kitchen, and an assistant's tools for them |
 | `internal/cooking/amount` | reads, scales, converts and shows amounts: "1½ cups" |
 | `internal/words` | matches what someone types: accents, capitals, plurals |
 | `internal/web` | the shell: identity, headers, layout, components, Settings, history, the installable app |
@@ -91,6 +91,13 @@ has a `data-hook`. In a container without user namespaces, set
 
 The app's icons (`internal/web/static/icon-*.png`) are renders of the
 design system's SVGs.
+
+## Assistants
+
+A section's tools are in its `Section.Tools`, and `web.App.Assistant`
+joins them. A test calls one with the JSON an assistant would send, and
+compares the whole answer (`internal/cooking/tools_test.go`): those words
+are all the assistant has to go on, so read them as it would.
 
 ## Contributing
 

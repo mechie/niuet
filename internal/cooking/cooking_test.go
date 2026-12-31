@@ -168,6 +168,8 @@ func TestAddRefuses(t *testing.T) {
 		{func(_ *Details, c *Content) { c.Active = -1 }, "time", "cooking.error.time"},
 		{func(_ *Details, c *Content) { c.Total = -1 }, "time", "cooking.error.time"},
 		{func(_ *Details, c *Content) { c.Active = c.Total + 1 }, "time", "cooking.error.time"},
+		{func(_ *Details, c *Content) { c.Steps = slices.Repeat([]string{"Stir."}, mostLines+1) }, "steps", "cooking.error.long"},
+		{func(_ *Details, c *Content) { c.Ingredients = slices.Repeat([]Ingredient{{Name: "Salt"}}, mostLines+1) }, "ingredients", "cooking.error.long"},
 		{func(_ *Details, c *Content) { c.Ingredients = []Ingredient{{Name: " "}} }, "ingredients", "cooking.error.ingredient"},
 	} {
 		d, c := stew, stewText
