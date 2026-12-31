@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  <input type="hidden" name="key" value="{{$d.Key}}">
+  {{if $d.Was}}<input type="hidden" name="was" value="{{$d.Was}}">{{end}}
+  {{range $field, $was := $d.Shown}}<input type="hidden" name="shown_{{$field}}" value="{{$was}}">{{end}}
+  <label class="field">{{t (printf "cooking.item.name.%s" $d.Part)}}<input type="text" name="name" value="{{$d.Name}}" required autocomplete="off"></label>
+  {{if $d.Choices}}<fieldset class="field">
+    <legend>{{t (printf "cooking.item.%s" $d.Field)}}</legend>
+    <div class="seg">{{range $d.Choices}}<label><input type="radio" name="{{$d.Field}}" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</div>
+  </fieldset>{{end}}
+  {{if eq $d.Part "tastes"}}{{if $d.Was}}<input type="hidden" name="who" value="{{$d.Who}}">{{else}}<fieldset class="field">
+    <legend>{{t "cooking.item.who"}}</legend>
+    <div class="chips wrap"><label class="chip"><input type="radio" name="who" value="0"{{if not $d.Who}} checked{{end}}>{{t "cooking.household"}}</label>
+      {{range $d.People}}<label class="chip"><input type="radio" name="who" value="{{.ID}}"{{if eq .ID $d.Who}} checked{{end}}>{{.Name}}</label>
+      {{end}}</div>
+  </fieldset>{{end}}{{end}}
+  {{if eq $d.Part "stock"}}<label class="field">{{t "cooking.item.category"}}<input type="text" name="category" value="{{$d.Category}}" list="categories" autocomplete="off"></label>
+  <datalist id="categories">{{range $d.Categories}}<option value="{{.}}">{{end}}</datalist>{{end}}
+  {{if eq $d.Part "notes"}}<label class="field">{{t "cooking.item.text"}}<textarea name="text" rows="3" required>{{$d.Text}}</textarea></label>
+  {{else}}<label class="field">{{t "cooking.note"}}<input type="text" name="note" value="{{$d.Note}}" autocomplete="off"></label>{{end}}
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{end}}
