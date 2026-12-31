@@ -347,6 +347,19 @@ food, its colour, up to three toppings), as SVG written into the page by
 saved, an assistant can pick it, and it follows the design in light and
 dark. Left out: artwork from an assistant, and drawings picked at random.
 
+### A recipe is sent as a picture or as text (2026-12-31)
+For someone who has no access to the app: the version and servings on screen,
+without ratings, notes, cooks, its source or who wrote it. It goes through
+the phone's own share menu, or is saved or copied where there's none.
+
+The script draws the picture from the page as it's laid out, word by word,
+always light, so that what's sent is what's shown and no server has to know
+fonts. The drawn dish is an image of its own there (`dish.svg`), since the
+content policy refuses the one a script would make of the page's.
+
+Rejected: a public link. Nothing of the house is on the internet, and what
+was sent can't change later.
+
 ### Photos are made small, and lose where they were taken (2026-12-22)
 A photo is of a recipe, of one cook of it, or of a note. The first a
 recipe gets replaces its drawing until someone picks another, or the

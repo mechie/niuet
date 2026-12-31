@@ -29,7 +29,7 @@ const minTarget = 44
 
 // tourSkip are GET routes the crawl doesn't look for: files rather than
 // pages.
-var tourSkip = []string{"/healthz", "/manifest.webmanifest", "/sw.js", "/static/", "/export"}
+var tourSkip = []string{"/healthz", "/manifest.webmanifest", "/sw.js", "/static/", "/export", "/cooking/r/{recipe}/dish.svg"}
 
 // tourExtra are pages the crawl wouldn't reach from links alone, visited
 // last.
@@ -38,6 +38,8 @@ var tourExtra = []string{
 	"/cooking?q=rhubarb",           // nothing found
 	"/cooking/r/2?for=9&version=1", // an old version, scaled
 	"/cooking/r/2/edit",            // with everything in it
+	"/cooking/r/2/send?for=9",
+	"/cooking/r/2/send?as=text",
 	"/cooking/r/2/dish",
 	"/cooking/r/2/steps?for=9&step=3", // step by step
 	"/cooking/r/2/steps?step=4",

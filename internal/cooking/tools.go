@@ -27,6 +27,7 @@ const instructions = `Cooking: recipes with every version kept and how each cook
 - Call kitchen_context before you suggest, choose or adapt anything to eat, and before saving a recipe: it has tastes, limits, stock, equipment and how this house does things. Once a conversation is enough.
 - What someone must never be given is a hard limit, whoever asks and wherever they are.
 - A guest's tastes count only when they say that guest is coming. Then what they must never be given is as hard a limit as anyone's: say which of what you suggest was chosen around it. If a guest who is coming isn't in kitchen_context, ask what they don't eat, and offer to save it.
+- To write one out for someone they'd send it to, read it with get_recipe and leave out the ratings, notes, cooks, its number and who made it. In the app, Send in the recipe's menu does it too.
 - If they're cooking somewhere else, or say to ignore the kitchen, leave its stock and equipment out of it for this conversation, and don't save that. Tastes and limits still hold.
 - Search the recipes before you make up a new one, and look at how past cooks went.
 - Recipes go by number: "R4" is recipe 4. Ratings are stars, from 0.5 to 5 in halves.

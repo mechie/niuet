@@ -2,16 +2,17 @@
 <header class="hero{{with .Data.Dish.Colour}} tint-{{.}}{{end}}">
   <div class="top">
     {{with .Back}}<a class="back" href="{{.URL}}">{{icon "back"}}<span class="clip">{{.Label}}</span></a>{{end}}
-    {{if not .Data.Old}}{{$at := .Data.URL}}<details class="menu" data-hook="recipe-menu">
+    {{$at := .Data.URL}}<details class="menu" data-hook="recipe-menu">
       <summary class="icon-button" aria-label="{{t "cooking.more_to_do"}}">{{icon "more"}}</summary>
       <div class="card">
-        <a href="{{$at}}/edit">{{icon "edit"}}{{t "cooking.edit"}}</a>
+        <a href="{{.Data.Send}}" id="send">{{icon "share"}}{{t "cooking.send"}}</a>
+        {{if not .Data.Old}}<a href="{{$at}}/edit">{{icon "edit"}}{{t "cooking.edit"}}</a>
         <a href="{{$at}}/dish">{{icon "recipes"}}{{t "cooking.change_dish"}}</a>
         <form method="post" action="{{$at}}/status">{{if eq .Data.Status "archived"}}<button name="status" value="">{{icon "archive"}}{{t "cooking.unarchive"}}</button>
           {{- else}}<button name="status" value="archived">{{icon "archive"}}{{t "cooking.archive"}}</button>{{end}}</form>
-        <form method="post" action="{{$at}}/delete"><button class="remove">{{icon "trash"}}{{t "cooking.delete"}}</button></form>
+        <form method="post" action="{{$at}}/delete"><button class="remove">{{icon "trash"}}{{t "cooking.delete"}}</button></form>{{end}}
       </div>
-    </details>{{end}}
+    </details>
   </div>
   <div class="what">
     {{if .Data.Cover.Name}}<img class="dish" src="{{.Data.Cover.Thumb}}" alt="" width="112" height="112">{{else}}{{dish .Data.Dish "dish"}}{{end}}
@@ -44,9 +45,9 @@
   <div class="heading">
     <h2>{{t "cooking.ingredients"}}</h2>
     <div class="servings">
-      {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients start" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
+      {{if $d.Fewer}}<a class="icon-button" href="{{$d.Fewer}}" data-swap="ingredients start send" data-key="fewer" aria-label="{{t "cooking.fewer"}}">{{icon "minus"}}</a>{{end}}
       <span data-say>{{$d.Makes}}</span>
-      {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients start" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
+      {{if $d.More}}<a class="icon-button" href="{{$d.More}}" data-swap="ingredients start send" data-key="more" aria-label="{{t "cooking.more"}}">{{icon "plus"}}</a>{{end}}
     </div>
   </div>
   <div class="card padded">

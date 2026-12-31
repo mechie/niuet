@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}
+<nav class="seg parts" aria-label="{{t "cooking.send_as"}}">
+  {{if $d.AsText}}<a href="{{$d.To}}">{{t "cooking.as_picture"}}</a><a href="" aria-current="page">{{t "cooking.as_text"}}</a>
+  {{else}}<a href="" aria-current="page">{{t "cooking.as_picture"}}</a><a href="{{$d.To}}">{{t "cooking.as_text"}}</a>{{end}}
+</nav>
+<div class="stack">
+{{if $d.AsText}}
+  <textarea id="sent" class="sent" readonly rows="16" aria-label="{{$d.Recipe.Title}}">{{$d.Written}}</textarea>
+  <button type="button" class="primary" data-send="sent" hidden>{{icon "share"}}{{t "cooking.send"}}</button>
+  <button type="button" data-copy="sent" data-copied="{{t "action.copied"}}" aria-label="{{t "cooking.copy"}}" hidden>{{icon "copy"}}{{icon "check"}}{{t "cooking.copy"}}</button>
+  <p class="meta hint" role="alert" data-copy-failed="sent" hidden>{{t "cooking.copy_failed"}}</p>
+{{else}}
+  <article id="sent" class="sent card">
+    <header><img class="dish" src="{{$d.Image}}" alt="" width="74" height="74">
+      <div><h2>{{$d.Recipe.Title}}</h2>{{with $d.Facts}}<p class="meta">{{.}}</p>{{end}}</div></header>
+    {{range $d.Groups}}<p>{{with .Name}}<strong>{{.}}:</strong> {{end}}{{range $i, $g := .Items}}{{if $i}}, {{end}}{{if $g.Counted}}<strong class="much">{{$g.Amount}}</strong> {{end}}{{$g.Name}}{{if not $g.Counted}}{{with $g.Amount}}, {{.}}{{end}}{{end}}{{with $g.Note}} ({{.}}){{end}}{{if $g.Optional}} ({{t "cooking.optional"}}){{end}}{{end}}</p>
+    {{end}}
+    {{with $d.Steps}}<ol>{{range .}}<li><span>{{.Number}}</span><span class="prose">{{.Text}}</span></li>{{end}}</ol>{{end}}
+    {{with $d.Tips}}<p class="prose">{{.}}</p>{{end}}
+  </article>
+  <button type="button" class="primary" data-send="sent" data-name="{{$d.File}}" hidden>{{icon "share"}}<span>{{t "cooking.send"}}</span><span hidden>{{t "cooking.save_picture"}}</span></button>
+{{end}}
+  <p class="meta hint" role="alert" data-send-failed="sent" hidden>{{t "cooking.send_failed"}}</p>
+</div>
+{{end}}
