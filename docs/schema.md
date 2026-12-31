@@ -46,7 +46,7 @@ ORDER BY a.id DESC LIMIT 20;
 | `cooking_recipe_notes` | comments on a recipe that aren't about one cook |
 | `cooking_photos` | photos of a recipe, or of one cook of it (`cook_id`). `file` is its name in the data folder's `photos/`, where a small square copy ends in `-t.jpg` |
 | `cooking_tastes` | what someone, or the whole household (`user_id` NULL), never eats, avoids unless they ask for it, or loves |
-| `cooking_stock` | what the kitchen has always, usually or sometimes; `out` is 1 when there's none right now; `bought` is the tick on a list (its item and when) that had it there again, if nothing has said otherwise since |
+| `cooking_stock` | what the kitchen has always, usually or sometimes; `out` is 1 when there's none right now; `bought` is the tick on a list (its item and action) that had it there again, if nothing has said otherwise since |
 | `cooking_equipment` | tools the kitchen has, or that it's worth knowing it doesn't |
 | `cooking_house_notes` | how things are done here, by topic |
 
@@ -77,7 +77,7 @@ WHERE v.recipe_id = 4 ORDER BY v.number, c.cooked_on;
 | Table | Holds |
 | --- | --- |
 | `lists_lists` | a list, in use or archived. Its number is never given out twice, and `folded` keeps its name unique, as in the kitchen; an item's, what it says, on its list |
-| `lists_items` | what's on it, in the order of `position`; `ticked_at` is empty while it's to do, and has milliseconds (`…:SS.000Z`), as several are ticked in a second. Those ticked show after the rest, the last one ticked first. `added_by` is who added it, or put it back after it was ticked, and `put` the action that put it there because the house ran out of it |
+| `lists_items` | what's on it, in the order of `position`; `ticked_at` is empty while it's to do, and has milliseconds (`…:SS.000Z`), as several are ticked in a second. Those ticked show after the rest, the last one ticked first. `tick` is the action that last ticked it. `added_by` is who added it, or put it back after it was ticked, and `put` the action that put it there because the house ran out of it |
 | `lists_said` | when an item was last said to be needed or done though it was already, so that what a phone without signal did before that, and sends later, doesn't change it |
 | `lists_received` | the keys phones gave what they've added, so that one sent again because its answer was lost isn't added twice |
 

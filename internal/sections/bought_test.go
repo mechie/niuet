@@ -307,6 +307,7 @@ func TestUnboughtAfterUndo(t *testing.T) {
 func TestUnboughtOtherTick(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, "Miso", "Rice")
+	s.House.Now = func() time.Time { return s.now } // all in one moment
 	s.tick("2", "yes")
 	s.out("Rice", true)
 	out := s.last()

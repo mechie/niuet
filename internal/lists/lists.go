@@ -5,7 +5,6 @@ package lists
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"slices"
 	"time"
 
@@ -400,16 +399,13 @@ func stockKind(on bool) string {
 // what's unticked is out again if the tick had changed that. It returns the
 // name of the thing in the stock that changed; "": none.
 func (s *Store) tickStock(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) (string, error) {
-	was := tickedAt(at)
-	if !on && i.Ticked {
-		if err := a.QueryRowContext(ctx, `SELECT ticked_at FROM lists_items WHERE id = ?`, i.ID).Scan(&was); err != nil {
-			return "", err
-		}
-	}
 	if err := tick(ctx, a, i, on, at); err != nil || i.Ticked == on || s.Stock.Got == nil {
 		return "", err
 	}
-	name := fmt.Sprint(i.ID, " ", was)
+	var name string // which undo and redo keep
+	if err := a.QueryRowContext(ctx, `SELECT concat(id, ' ', tick) FROM lists_items WHERE id = ?`, i.ID).Scan(&name); err != nil {
+		return "", err
+	}
 	if on {
 		return s.Stock.Got(ctx, a, i.Text, name)
 	}
@@ -433,7 +429,7 @@ func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) erro
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(at), a.By.User, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0), tick = ? WHERE id = ?`, tickedAt(at), a.By.User, a.ID, i.ID)
 	return err
 }
 
