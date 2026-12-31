@@ -70,6 +70,7 @@ in `internal/db/audit.go` (a test checks).
 | `internal/web/webtest` | runs the app for tests, and checks every page's templates against their data (`CheckPages`) |
 | `internal/i18n` | the message engine, dates and numbers; `i18ntest` checks a catalog |
 | `internal/fuzzy` | dates that may be only a year or a month |
+| `internal/export` | everything in one zip to read without the app: each section's own Markdown, the audited tables as JSON, the photos |
 | `internal/backup` | the nightly snapshot, and the copy of the photos |
 | `internal/demo`, `cmd/niuet-demo` | the invented house `make demo` and the browser tests run on |
 | `e2e` | drives the app in Chrome: flows, and a tour of every page that checks its layout and accessibility |

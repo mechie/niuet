@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -101,13 +103,7 @@ func Audit(ctx context.Context, tx *sql.Tx, table string) error {
 }
 
 func auditTriggers(table string, cols []string) []string {
-	row := func(x string) string {
-		var args []string
-		for _, c := range cols {
-			args = append(args, quoteString(c), x+"."+QuoteIdent(c))
-		}
-		return "json_object(" + strings.Join(args, ", ") + ")"
-	}
+	row := func(x string) string { return RowJSON(x, cols) }
 	trigger := func(op, when, id, before, after string) string {
 		return fmt.Sprintf(`CREATE TRIGGER %s AFTER %s ON %s %sBEGIN
 	SELECT RAISE(ABORT, 'write outside an action') WHERE NOT EXISTS (SELECT 1 FROM current_action);
@@ -122,6 +118,19 @@ END`, QuoteIdent(auditPrefix+table+"_"+op), strings.ToUpper(op), QuoteIdent(tabl
 		trigger("delete", "", "OLD.id", row("OLD"), "NULL"),
 	}
 }
+
+// RowJSON is SQL for a row of the table or alias x as a JSON object.
+func RowJSON(x string, cols []string) string {
+	var args []string
+	for _, c := range cols {
+		args = append(args, quoteString(c), x+"."+QuoteIdent(c))
+	}
+	return "json_object(" + strings.Join(args, ", ") + ")"
+}
+
+// Audited returns the audited tables, which are those that hold what the
+// household wrote.
+func Audited() []string { return slices.Sorted(maps.Keys(audited)) }
 
 // A Querier is a *sql.DB, *sql.Tx or *sql.Conn.
 type Querier interface {

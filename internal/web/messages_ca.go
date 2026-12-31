@@ -41,6 +41,8 @@ var ca = map[string]string{
 	"settings.language":      "Idioma",
 	"settings.language_auto": "Automàtic",
 	"settings.data":          "Les teves dades",
+	"settings.export":        "Exporta",
+	"settings.export_hint":   "Tot, fotos incloses, per llegir-ho sense Niuet",
 	"settings.about":         "Quant a",
 	"locale.en":              "English",
 	"locale.ca":              "Català",
