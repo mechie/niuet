@@ -59,13 +59,17 @@ func TestListsBoughtOnce(t *testing.T) {
 	s := start(t, seeded)
 	s.open("/lists/1")
 	step(s, "answer the next with the same page", chromedp.Evaluate[bool](`(() => {
-		const real = window.fetch;
+		const real = window.fetch, said = document.documentElement.dataset;
 		let first;
+		said.times = 0;
+		new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => {
+			if (n.dataset && n.dataset.hook === "toast") said.times++;
+		}))).observe(document.querySelector("main"), { childList: true });
 		window.fetch = async (url, how) => {
 			if (!(how && how.headers && how.headers["Niuet-Toast"])) return real(url, how);
 			const r = await real(url, how);
 			if (first) {
-				document.documentElement.dataset.again = "yes";
+				said.again = "yes";
 				return first.clone();
 			}
 			if (r.ok) first = r.clone();
@@ -78,8 +82,8 @@ func TestListsBoughtOnce(t *testing.T) {
 	s.tap(`#open li:first-child button[aria-label^="Tick"]`)
 	s.eventually("it's answered again", s.shows(`[data-again]`))
 	s.settle()
-	if n := s.count(`[data-hook=toast]`); n != 1 {
-		t.Errorf("said %d times", n)
+	if s.count(`[data-times="1"]`) != 1 { // it may have faded by now
+		t.Error("it wasn't said once")
 	}
 }
 
