@@ -15,6 +15,11 @@ func (sd *seeder) kitchen() {
 		cooking.SetTaste{User: alex, Subject: "Very sweet mains", Strength: "avoid", Note: new("a spoonful of honey is fine")},
 		cooking.SetTaste{User: alex, Subject: "Black pepper", Strength: "loves"},
 		cooking.SetTaste{Subject: "Soups that are a whole dinner", Strength: "loves"},
+		cooking.SetTaste{Guest: "Kim", Subject: "Walnuts", Strength: "never", Note: new("and anything fried with them")},
+		cooking.SetTaste{Guest: "Jo", Subject: "Meat", Strength: "never"},
+		cooking.SetTaste{Guest: "Jo", Subject: "Aubergine", Strength: "avoid"},
+		cooking.SetTaste{Guest: "Jo", Subject: "Mushrooms", Strength: "loves"},
+		cooking.SetGuest{Name: "Robin"},
 	)
 	stock := func(tier, category string, names ...string) {
 		var cs []cooking.KitchenChange

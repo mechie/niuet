@@ -467,6 +467,41 @@ func TestKitchen(t *testing.T) {
 	}
 }
 
+// A new guest's name is asked for only when it's one's, and what they
+// can't eat is by theirs.
+func TestGuests(t *testing.T) {
+	for name, opts := range map[string][]option{"": {seeded}, "without JavaScript": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/cooking/kitchen/tastes")
+			s.tapToLoad(`a.add-one`)
+			asked := func(want bool) {
+				t.Helper()
+				if step(s, "look for the name", chromedp.Evaluate[bool](`document.querySelector("[name=guest]").offsetParent !== null`)) != want {
+					t.Errorf("the name is asked for: %v", !want)
+				}
+			}
+			asked(true)
+			s.tap(`label:has([name=who][value="0"])`)
+			asked(false)
+			s.tap(`label:has([name=who][value="g:"])`)
+			step(s, "say who", chromedp.SendKeys(chromedp.CSS(`[name=guest]`), "Noor"))
+			step(s, "say what", chromedp.SendKeys(chromedp.CSS(`[name=name]`), "Prawns"))
+			s.tapToLoad(`button.primary`)
+			row := `details:has([name=was][value=Noor]) `
+			if n := s.count(`li:has([name=was][value=Noor]) + li.theirs [value=Prawns]`); n == 0 {
+				t.Error("Noor's prawns aren't by Noor")
+			}
+			s.open("/cooking/kitchen/tastes")
+			s.tap(row + `summary`)
+			s.tapToLoad(row + `button.gone-for-good`)
+			if n := s.count(`main [value=Prawns]`); n != 0 {
+				t.Error("the prawns outlived Noor")
+			}
+		})
+	}
+}
+
 // More and fewer servings while cooking leave the focus on their buttons
 // and a temperature in the scale it was turned to.
 func TestScaleStep(t *testing.T) {

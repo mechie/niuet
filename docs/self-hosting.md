@@ -223,7 +223,8 @@ Niuet can write the file from notes in any shape:
     "stock": [{"name": "Miso", "tier": "always", "category": "Fridge", "note": "white", "out": true}],
     "tastes": [
       {"person": "Sam", "subject": "raw onion", "strength": "avoid"},
-      {"subject": "peanuts", "strength": "never", "note": "allergy"}
+      {"subject": "peanuts", "strength": "never", "note": "allergy"},
+      {"guest": "Kim", "subject": "shellfish", "strength": "never"}
     ],
     "equipment": [{"name": "Pressure cooker", "have": true}, {"name": "Blender", "have": false}],
     "house_notes": [{"topic": "Batches", "text": "Double anything that freezes."}]
@@ -243,6 +244,8 @@ Only a recipe's `title` and `versions` are needed.
   nobody knows.
 - `by` and `person` are names as the app shows them, never "me". Without one, nobody is
   named.
+- A taste is of a `person`, of a `guest` who visits, or of the whole
+  household. A guest needs nothing else to be there.
 - `status` is `queued`, `keeper`, `to_retry` or `archived`. Without it, the
   last cook decides: a keeper from four stars, else one to retry.
 - `dish` is how to draw it. Its words, and those for a tag's `kind`, a

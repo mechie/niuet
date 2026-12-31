@@ -330,6 +330,11 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .shelf { margin-top: 18px; padding: 12px var(--s-4) 2px; }
 .shelf h2 { margin: 0 0 var(--s-2); font-size: 1rem; color: var(--accent); }
 .shelf li + li, .shelf h2 + ul { border-top: 1px solid var(--line); }
+.shelf li.theirs { padding-left: 38px; border-top: 0; }
+.shelf .add-one { min-height: var(--tap); display: flex; align-items: center; gap: 7px; border-top: 1px solid var(--line); color: var(--accent); font-size: 0.9375rem; font-weight: 700; text-decoration: none; }
+.shelf .add-one svg.icon { width: 20px; height: 20px; }
+/* A new guest's name, for when that's whose it is. */
+form:not(:has([name="who"][value="g:"]:checked)) > .new-guest { display: none; }
 .shelf summary { min-height: 52px; padding: 6px 0; display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
 .shelf summary::-webkit-details-marker { display: none; }
 .shelf .says { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 600; }

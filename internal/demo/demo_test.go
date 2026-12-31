@@ -60,8 +60,10 @@ var features = map[string]string{
 	"photo, but still a drawing": `SELECT count(*) > 0 FROM cooking_recipes r JOIN cooking_photos p ON p.recipe_id = r.id WHERE r.cover_id IS NULL`,
 
 	"taste of each strength":              `SELECT count(DISTINCT strength) = 3 FROM cooking_tastes`,
-	"taste of the household's":            `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NULL`,
+	"taste of the household's":            `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NULL AND guest_id IS NULL`,
 	"taste of one person's":               `SELECT count(*) > 0 FROM cooking_tastes WHERE user_id IS NOT NULL`,
+	"taste of a guest's":                  `SELECT count(DISTINCT guest_id) > 1 FROM cooking_tastes`,
+	"guest with nothing written down":     `SELECT count(*) > 0 FROM cooking_guests WHERE id NOT IN (SELECT guest_id FROM cooking_tastes WHERE guest_id IS NOT NULL)`,
 	"taste with a note":                   `SELECT count(*) > 0 FROM cooking_tastes WHERE note <> ''`,
 	"stock in each tier":                  `SELECT count(DISTINCT tier) = 3 FROM cooking_stock`,
 	"stock with no category":              `SELECT count(*) > 0 FROM cooking_stock WHERE category = ''`,

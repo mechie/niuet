@@ -43,6 +43,9 @@ func TestKitchenPages(t *testing.T) {
 		t.Helper()
 		part := strings.TrimSuffix(strings.TrimPrefix(path, "/cooking/kitchen/"), "/remove")
 		to := kitchenURL(part)
+		if part == "tastes" {
+			want += " | Guests:" // where there are any tastes
+		}
 		b.Post(path, form).To(to)
 		if got := shelves(b.Get(to).OK(200).Lacks("[cooking.")); got != want {
 			t.Errorf("after %v on %s:\n%s\nwant\n%s", form, path, got, want)
@@ -114,6 +117,56 @@ func TestKitchenPages(t *testing.T) {
 	b.Post("/cooking/kitchen/attic/remove", url.Values{"was": {"x"}}).OK(404)
 }
 
+func TestGuestPages(t *testing.T) {
+	t.Parallel()
+	b := newBrowser(t)
+	const tastes, guests = "/cooking/kitchen/tastes", "/cooking/kitchen/guests"
+	do := func(path string, form url.Values, want string) {
+		t.Helper()
+		b.Post(path, form).To(tastes)
+		if got := shelves(b.Get(tastes).OK(200).Lacks("[cooking.", "[act.")); got != want {
+			t.Errorf("after %v on %s:\n%s\nwant\n%s", form, path, got, want)
+		}
+	}
+	b.Get(tastes).OK(200).Has("Nothing here yet").Lacks("Guests")
+	b.Get(tastes+"/item").OK(200).Has("Add a taste", `value="0" checked`, `name="who" value="g:">Someone new`, `name="guest" value=""`)
+	b.Get(tastes+"/item?who=g:").OK(200).Has("<h1>Add a guest</h1>", `value="g:" checked`).Lacks(`value="0" checked`)
+	b.Post(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"g:"}, "guest": {" "}}).OK(422).
+		Has("Say who visits", `value="g:" checked`, `name="name" value="Nuts"`)
+	b.Post(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"g:"}, "guest": {"SAM"}}).OK(422).
+		Has("SAM lives here", `value="g:" checked`, `name="guest" value="SAM"`)
+	do(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"g:"}, "guest": {"Kim & Co"}, "note": {"all"}}, "Guests: Kim &amp; Co, Nuts (all) Never,")
+	b.Get(tastes + "/item").Has(`value="g:Kim &amp; Co">Kim &amp; Co (guest)</label>`) // someone who lives here may have the name too
+	do(tastes, url.Values{"name": {"Figs"}, "strength": {"loves"}, "who": {"g:Kim & Co"}}, "Guests: Kim &amp; Co, Nuts (all) Never, Figs Loves,")
+	b.Post(tastes, url.Values{"name": {"figs"}, "strength": {"loves"}, "who": {"g:Kim & Co"}}).OK(422).Has("Figs is already there", `value="g:Kim &amp; Co" checked`)
+	b.Get(tastes).Has(`href="/cooking/kitchen/tastes/item?who=g%3AKim&#43;%26&#43;Co"`, `href="/cooking/kitchen/guests/item?name=Kim&#43;%26&#43;Co"`,
+		`href="/cooking/kitchen/tastes/item?name=Figs&amp;who=g%3AKim&#43;%26&#43;Co"`, `href="/cooking/kitchen/tastes/item?who=g%3A"`)
+	b.Get(tastes+"/item?who=g:Kim+%26+Co").OK(200).Has("Add a taste", `value="g:Kim &amp; Co" checked`)
+	b.Get(tastes+"/item?name=figs&who=g:kim+%26+co").OK(200).Has(`name="was" value="Figs"`, `type="hidden" name="who" value="g:Kim &amp; Co"`, `value="loves" checked`)
+	b.Get(tastes + "/item?name=Figs&who=g:Jo").OK(404)
+	b.Get(tastes + "/item?name=Figs").OK(404) // not everyone's
+	do(tastes, url.Values{"was": {"Figs"}, "who": {"g:Kim & Co"}, "strength": {"avoid"}}, "Guests: Kim &amp; Co, Nuts (all) Never, Figs Avoid,")
+	do(tastes+"/remove", url.Values{"was": {"Figs"}, "who": {"g:Kim & Co"}}, "Guests: Kim &amp; Co, Nuts (all) Never,")
+
+	b.Get(guests).To(tastes)
+	b.Get(guests+"/item").OK(200).Has("Add a guest").Lacks(`name="note"`, `type="radio"`)
+	do(guests, url.Values{"name": {"Jo"}}, "Guests: Jo, Kim &amp; Co, Nuts (all) Never,")
+	b.Post(guests, url.Values{"name": {"jo"}}).OK(422).Has("Jo is already there")
+	b.Get(guests+"/item?name=jo").OK(200).Has(`name="was" value="Jo"`, "<h1>Jo</h1>").Lacks("shown_")
+	b.Get(guests + "/item?name=Robin").OK(404)
+	b.Post(guests, url.Values{"was": {"Jo"}, "name": {"Sam"}}).OK(422).Has("Sam lives here", `name="was" value="Jo"`)
+	do(guests, url.Values{"was": {"Jo"}, "name": {"Joan"}}, "Guests: Joan, Kim &amp; Co, Nuts (all) Never,")
+
+	// A guest who's removed while a taste of theirs is written: it's still
+	// theirs, not everyone's.
+	do(guests+"/remove", url.Values{"was": {"Kim & Co"}}, "Guests: Joan,")
+	b.Post(guests+"/remove", url.Values{"was": {"Kim & Co"}}).OK(404)
+	b.Post(tastes, url.Values{"was": {"Nuts"}, "name": {"All nuts"}, "strength": {"never"}, "who": {"g:Kim & Co"}}).OK(422).
+		Has("Nuts isn&#39;t in the kitchen any more", `value="g:" checked`, `name="guest" value="Kim &amp; Co"`).Lacks(`value="0" checked`)
+	do(tastes, url.Values{"name": {"Soup"}, "strength": {"loves"}, "who": {"0"}}, "All of us: Soup Loves, | Guests: Joan,")
+	b.Get("/history").Has("Removed a guest: Kim &amp; Co", "Renamed a guest: Joan", "Added a guest: Jo")
+}
+
 var hiddenField = regexp.MustCompile(`<input type="hidden" name="([^"]*)" value="([^"]*)">`)
 
 // TestKitchenFormTogether: a form changes what its user changed in it, not
@@ -148,7 +201,7 @@ func TestKitchenFormTogether(t *testing.T) {
 		{"stock", "note", url.Values{"tier": {"always"}, "note": {"white"}}, url.Values{"note": {"red"}},
 			[]string{"tier", "sometimes", "category", "", "note", "white"}, "Sometimes: Miso (red),"},
 		{"tastes", "strength", url.Values{"strength": {"loves"}, "who": {"2"}}, url.Values{"strength": {"never"}, "who": {"2"}},
-			[]string{"strength", "loves", "note", "raw"}, "sam: Miso (raw) Never,"},
+			[]string{"strength", "loves", "note", "raw"}, "sam: Miso (raw) Never, | Guests:"},
 		{"equipment", "have", url.Values{"have": {"yes"}}, url.Values{"have": {"no"}},
 			[]string{"have", "yes", "note", "lent"}, "We don&#39;t: Miso (lent),"},
 		{"notes", "text", url.Values{"text": {"One\nTwo"}}, url.Values{"text": {"Three"}},

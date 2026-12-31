@@ -45,12 +45,13 @@ ORDER BY a.id DESC LIMIT 20;
 | `cooking_ratings` | what each person thought of a cook, from 1 to 10: half stars, so 7 is ★3.5 |
 | `cooking_recipe_notes` | comments on a recipe that aren't about one cook |
 | `cooking_photos` | photos of a recipe, or of one cook of it (`cook_id`). `file` is its name in the data folder's `photos/`, where a small square copy ends in `-t.jpg` |
-| `cooking_tastes` | what someone, or the whole household (`user_id` NULL), never eats, avoids unless they ask for it, or loves |
+| `cooking_guests` | who visits, by name, for their tastes |
+| `cooking_tastes` | what someone, a guest (`guest_id`) or, with neither, the whole household never eats, avoids unless they ask for it, or loves |
 | `cooking_stock` | what the kitchen has always, usually or sometimes; `out` is 1 when there's none right now; `bought` is the tick on a list (its item and action) that had it there again, if nothing has said otherwise since |
 | `cooking_equipment` | tools the kitchen has, or that it's worth knowing it doesn't |
 | `cooking_house_notes` | how things are done here, by topic |
 
-Tastes, stock, equipment and house notes are found by name. `folded` is
+Tastes, guests, stock, equipment and house notes are found by name. `folded` is
 the name without accents, capitals or punctuation, and unique (a taste's,
 for its person).
 

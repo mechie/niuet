@@ -456,7 +456,32 @@ How this house does things
 	a.refuses("update_kitchen", `{"stock": [{"name": "white miso", "out": true}]}`, `"white miso" isn't on the list. Did they mean Miso?`)
 	a.refuses("update_kitchen", `{"stock": [{"name": "tea", "out": true}]}`, `"tea" isn't on the list. To add it, say its tier or strength`)
 	a.refuses("update_kitchen", `{"stock": [{"name": "tea", "tier": "never"}]}`, "tier error.choice")
+	a.refuses("update_kitchen", `{"tastes": [{"person": "me", "guest": "Kim", "subject": "tea", "strength": "loves"}]}`, "give one of the two")
 	a.refuses("update_kitchen", `{"tastes": [{"person": "Kim", "subject": "tea", "strength": "loves"}]}`, "nobody here")
+}
+
+func TestGuestTools(t *testing.T) {
+	a := newAssistant(t)
+	has := func(args, want string) {
+		t.Helper()
+		if out := a.call("update_kitchen", args); !strings.HasPrefix(out, want+" For Alex. Action ") {
+			t.Errorf("%s: %s", args, out)
+		}
+	}
+	has(`{"tastes": [{"guest": "Kim", "subject": "Nuts", "strength": "never", "note": "all of them"}, {"guest": "kim", "subject": "Figs", "strength": "loves"}], "guests": [{"name": "Jo"}]}`,
+		"Nuts (Kim, a new guest): added, never; Figs (Kim, a guest): added, loves; Jo: added.")
+	a.says("kitchen_context", `{}`, `Guests. Leave them out of it unless they're coming; then their never is a hard limit too
+- Jo: nothing written down
+- Kim: never Nuts (all of them); loves Figs
+`)
+	if out := a.call("search_recipes", `{}`); strings.Contains(out, "Nuts") {
+		t.Errorf("a guest's limits when nobody visits: %s", out)
+	}
+	has(`{"guests": [{"name": "kim", "rename": "Kim Vila"}, {"name": "jo", "remove": true}]}`, `Kim Vila: changed, once "Kim"; Jo: removed.`)
+	has(`{"tastes": [{"guest": "Kim Vila", "subject": "figs", "remove": true}, {"guest": "Kim", "subject": "Tea", "strength": "avoid"}]}`,
+		"Figs (Kim Vila, a guest): removed; Tea (Kim, a new guest; there's also Kim Vila): added, avoid.")
+	a.refuses("update_kitchen", `{"tastes": [{"guest": "Robin", "subject": "Tea", "remove": true}]}`, `"Robin" isn't on the list`)
+	a.refuses("update_kitchen", `{"tastes": [{"guest": "Sam", "subject": "Tea", "strength": "avoid"}]}`, "lives_here")
 }
 
 func TestParseYield(t *testing.T) {

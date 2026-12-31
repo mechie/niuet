@@ -272,10 +272,10 @@ func TestTastes(t *testing.T) {
 		SetTaste{User: 1, Subject: "coriander", Strength: "avoid"},
 		SetTaste{Subject: "Garlic", Strength: "loves"})
 	if got, want := kitchen(t, s).Tastes, []Taste{
-		{0, "", "loves", "Garlic", ""},
-		{1, "Alex", "avoid", "coriander", ""},
-		{2, "Sam", "never", "Blue cheese", "allergic"},
-		{2, "Sam", "loves", "Coriander", ""},
+		{0, "", "", "loves", "Garlic", ""},
+		{1, "", "Alex", "avoid", "coriander", ""},
+		{2, "", "Sam", "never", "Blue cheese", "allergic"},
+		{2, "", "Sam", "loves", "Coriander", ""},
 	}; !slices.Equal(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
@@ -296,11 +296,75 @@ func TestTastes(t *testing.T) {
 	}
 	did, _ = update(t, s, RemoveTaste{User: 2, Subject: "coriander"})
 	if did[0].Kind != "taste.remove" || !slices.Equal(kitchen(t, s).Tastes, []Taste{
-		{0, "", "loves", "Garlic", ""},
-		{1, "Alex", "never", "Fresh coriander", "cooked is fine"},
-		{2, "Sam", "never", "Blue cheese", "allergic"},
+		{0, "", "", "loves", "Garlic", ""},
+		{1, "", "Alex", "never", "Fresh coriander", "cooked is fine"},
+		{2, "", "Sam", "never", "Blue cheese", "allergic"},
 	}) {
 		t.Errorf("%+v", kitchen(t, s).Tastes)
+	}
+}
+
+func TestGuests(t *testing.T) {
+	s := newStore(t)
+	did, _ := update(t, s,
+		SetTaste{Guest: "Kim", Subject: "Nuts", Strength: "never", Note: new("all")},
+		SetTaste{Guest: "kim", Subject: "Figs", Strength: "loves"},
+		SetTaste{User: 1, Subject: "Nuts", Strength: "loves"},
+		SetGuest{Name: "Jo"})
+	if !reflect.DeepEqual(did[1], Changed{Kind: "taste.add", Name: "Figs", Who: "Kim, a guest", To: "loves"}) || did[3].Kind != "guest.add" {
+		t.Errorf("%+v", did)
+	}
+	want := []Guest{{Name: "Jo"}, {"Kim", []Taste{{0, "Kim", "Kim", "never", "Nuts", "all"}, {0, "Kim", "Kim", "loves", "Figs", ""}}}}
+	k := kitchen(t, s)
+	if !reflect.DeepEqual(k.Guests, want) || !slices.Equal(k.Tastes, []Taste{{1, "", "Alex", "loves", "Nuts", ""}}) {
+		t.Errorf("%+v", k)
+	}
+	if never, err := s.Never(t.Context()); err != nil || len(never) != 0 {
+		t.Errorf("a guest's limits are nobody's here: %+v, %v", never, err)
+	}
+
+	if _, action := update(t, s, SetGuest{Name: "jo"}); action != 0 {
+		t.Error("the same again made an action")
+	}
+	update(t, s, SetGuest{Name: "jo", Rename: "Joan"})
+	if kind(t, s) != "guest.edit Joan" {
+		t.Error(kind(t, s))
+	}
+	fails := func(c KitchenChange, msg string) {
+		t.Helper()
+		_, _, err := s.UpdateKitchen(t.Context(), alex, c)
+		refused(t, err, "name", msg)
+	}
+	fails(SetGuest{Name: "joan", Rename: "kim"}, "cooking.error.taken")
+	fails(SetGuest{Name: "Joan", Only: OnlyNew}, "cooking.error.taken")
+	fails(SetGuest{Name: "Joan", Rename: "ALEX"}, "cooking.error.lives_here")
+	fails(SetGuest{Name: "sam"}, "cooking.error.lives_here")
+	fails(SetTaste{Guest: "Sam", Subject: "Nuts", Strength: "never"}, "cooking.error.lives_here")
+	for _, c := range []KitchenChange{
+		SetGuest{Name: "Robin", Rename: "Rob"}, SetGuest{Name: "Robin", Only: OnlyOld}, RemoveGuest{"Robin"}, RemoveTaste{Guest: "Robin", Subject: "Nuts"},
+		SetTaste{Guest: "Robin", Subject: "Nuts"}, SetTaste{Guest: "Robin", Subject: "Nuts", Strength: "never", Rename: "Figs"},
+		SetTaste{Guest: "Robin", Subject: "Nuts", Strength: "never", Only: OnlyOld},
+	} {
+		var u *UnknownError
+		if _, _, err := s.UpdateKitchen(t.Context(), alex, c); !errors.As(err, &u) || u.Name != "Robin" {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+
+	// They go with their tastes, and an undo brings both back.
+	_, action := update(t, s, RemoveGuest{"KIM"})
+	if k := kitchen(t, s); len(k.Guests) != 1 || len(k.Tastes) != 1 || kind(t, s) != "guest.remove Kim" {
+		t.Errorf("%+v", k)
+	}
+	if _, err := s.House.Undo(t.Context(), alex, action); err != nil {
+		t.Fatal(err)
+	}
+	if k := kitchen(t, s); !reflect.DeepEqual(k.Guests[1], want[1]) {
+		t.Errorf("%+v", k.Guests)
+	}
+	update(t, s, RemoveTaste{Guest: "kim", Subject: "nuts"})
+	if k := kitchen(t, s); len(k.Guests[1].Tastes) != 1 || len(k.Tastes) != 1 {
+		t.Errorf("%+v", k)
 	}
 }
 

@@ -460,6 +460,9 @@ func (im *importer) kitchen(ctx context.Context, raw json.RawMessage) (did []Cha
 	for i, c := range in.Tastes {
 		one("tastes", i, c.Subject, kitchenArgs{Tastes: in.Tastes[i : i+1]})
 	}
+	for i, c := range in.Guests {
+		one("guests", i, c.Name, kitchenArgs{Guests: in.Guests[i : i+1]})
+	}
 	for i, c := range in.Equipment {
 		one("equipment", i, c.Name, kitchenArgs{Equipment: in.Equipment[i : i+1]})
 	}

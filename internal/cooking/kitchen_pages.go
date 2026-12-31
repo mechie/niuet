@@ -22,6 +22,9 @@ const kitchenTab = "/cooking/kitchen"
 // kitchenTab too.
 var kitchenParts = []string{"stock", "tastes", "equipment", "notes"}
 
+// guestsPart is where guests' own forms go. They're shown with the tastes.
+const guestsPart = "guests"
+
 func (s *pages) kitchenRoutes(mux web.Router) {
 	mux.HandleFunc("GET /cooking/kitchen", s.kitchen)
 	mux.HandleFunc("GET /cooking/kitchen/{part}", s.kitchen)
@@ -36,15 +39,19 @@ func kitchenPart(r *http.Request) string {
 	if part == "" {
 		return kitchenParts[0]
 	}
-	if !slices.Contains(kitchenParts, part) {
+	if !slices.Contains(kitchenParts, part) && part != guestsPart {
 		return ""
 	}
 	return part
 }
 
+// kitchenURL is the page that shows a part.
 func kitchenURL(part string) string {
-	if part == kitchenParts[0] {
+	switch part {
+	case kitchenParts[0]:
 		return kitchenTab
+	case guestsPart:
+		part = "tastes"
 	}
 	return kitchenTab + "/" + part
 }
@@ -57,8 +64,30 @@ type kitchenPage struct {
 
 type kitchenGroup struct {
 	Name string
-	who  int64 // whose tastes: two people can go by one name
+	who  whose // two people can go by one name
 	Rows []kitchenRow
+	More web.Link // to add another
+}
+
+// whose says in a form or an address who a taste is of: a person's ID, "g:"
+// and a guest's name, or "0" or "" for everyone here.
+type whose string
+
+const guestMark = "g:"
+
+func guestWhose(name string) whose { return whose(guestMark + name) }
+
+// guest is the guest's name, if it's one's.
+func (w whose) guest() (name string, is bool) {
+	if name, is = strings.CutPrefix(string(w), guestMark); !is {
+		return "", false
+	}
+	return name, true
+}
+
+func (w whose) user() int64 {
+	id, _ := strconv.ParseInt(string(w), 10, 64)
+	return id
 }
 
 // A kitchenRow is one thing: what it says, and what tapping it offers.
@@ -67,8 +96,10 @@ type kitchenRow struct {
 	Text       string // of a house note
 	Mark       string // beside the name
 	Out        bool
-	Who        int64  // whose taste
-	URL        string // where its forms go
+	Who        whose
+	Guest      web.Link // on a guest, to add a taste of theirs
+	Theirs     bool     // it's of the guest above
+	URL        string   // where its forms go
 	Edit       string
 	Field      string // what Choices are of; "": there are none
 	Choices    []choice
@@ -108,6 +139,10 @@ func yesNo(yes bool) string {
 
 func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 	p, part := s.Printer(r), kitchenPart(r)
+	if part == guestsPart {
+		web.Redirect(w, r, kitchenURL(part))
+		return
+	}
 	if part == "" {
 		s.NotFound(w, r)
 		return
@@ -157,8 +192,27 @@ func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 			if t.User == 0 {
 				who = p.T("cooking.household")
 			}
-			add(who, t.Strength, kitchenRow{Name: t.Subject, Note: t.Note, Who: t.User, Mark: p.T("cooking.strength." + t.Strength)})
+			var of whose
+			if t.User != 0 {
+				of = whose(strconv.FormatInt(t.User, 10))
+			}
+			add(who, t.Strength, kitchenRow{Name: t.Subject, Note: t.Note, Who: of, Mark: p.T("cooking.strength." + t.Strength)})
 		}
+		if len(d.Groups)+len(k.Guests) == 0 {
+			break // there's nothing, and one place to add it is enough
+		}
+		visit := kitchenGroup{Name: p.T("cooking.guests"), More: web.Link{URL: itemURL(part, "", guestWhose("")), Label: p.T("cooking.guests.add")}}
+		for _, g := range k.Guests {
+			visit.Rows = append(visit.Rows, kitchenRow{Name: g.Name, URL: kitchenTab + "/" + guestsPart, Edit: itemURL(guestsPart, g.Name, ""),
+				Guest: web.Link{URL: itemURL(part, "", guestWhose(g.Name)), Label: p.T("cooking.item.add.tastes")}})
+			for _, t := range g.Tastes {
+				of := guestWhose(g.Name)
+				row := kitchenRow{Name: t.Subject, Note: t.Note, Who: of, Theirs: true, Mark: p.T("cooking.strength." + t.Strength), URL: kitchenTab + "/" + part, Edit: itemURL(part, t.Subject, of)}
+				row.Field, row.Choices = choices(p, part, t.Strength)
+				visit.Rows = append(visit.Rows, row)
+			}
+		}
+		d.Groups = append(d.Groups, visit)
 	case "equipment":
 		for _, e := range k.Equipment {
 			add(p.T("cooking.have."+yesNo(e.Have)), yesNo(e.Have), kitchenRow{Name: e.Name, Note: e.Note})
@@ -171,10 +225,13 @@ func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 	s.Render(w, r, http.StatusOK, "cooking/kitchen", &web.Page{Title: p.T("cooking.kitchen"), Tab: kitchenTab, Data: d})
 }
 
-func itemURL(part, name string, who int64) string {
-	u := url.Values{"name": {name}}
-	if who != 0 {
-		u.Set("who", strconv.FormatInt(who, 10))
+func itemURL(part, name string, who whose) string {
+	u := url.Values{}
+	if name != "" {
+		u.Set("name", name)
+	}
+	if who != "" {
+		u.Set("who", string(who))
 	}
 	return kitchenTab + "/" + part + "/item?" + u.Encode()
 }
@@ -186,12 +243,13 @@ type itemPage struct {
 	// Was is what it's called, "" for a new one: its place in the kitchen,
 	// along with Who.
 	Was                        string
-	Who                        int64
+	Who                        whose
+	NewGuest                   string // who visits, typed
 	Name, Category, Note, Text string
 	Field                      string
 	Choices                    []choice
 	Categories                 []string // there already
-	People                     []house.User
+	People                     []choice // whose a new taste can be
 	// Shown is what it said when the form was opened, by field: a field
 	// still saying it isn't a change. Empty for a new one.
 	Shown map[string]string
@@ -213,15 +271,32 @@ func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now
 		}
 	}
 	slices.Sort(d.Categories)
-	if d.People, err = s.House.Users(r.Context()); err != nil {
+	people, err := s.House.Users(r.Context())
+	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
+	d.People = []choice{{Value: "0", Label: p.T("cooking.household")}}
+	for _, u := range people {
+		d.People = append(d.People, choice{Value: strconv.FormatInt(u.ID, 10), Label: u.Name})
+	}
+	for _, g := range k.Guests {
+		d.People = append(d.People, choice{Value: string(guestWhose(g.Name)), Label: p.T("cooking.guests.named", g.Name)})
+	}
+	d.People = append(d.People, choice{Value: guestMark, Label: p.T("cooking.guests.new")})
+	on := slices.IndexFunc(d.People, func(c choice) bool { return c.Value == string(d.Who) })
+	if name, guest := d.Who.guest(); guest && on == -1 { // removed since: their taste mustn't pass to everyone
+		on, d.NewGuest = len(d.People)-1, name
+	}
+	d.People[max(on, 0)].On = true
 	d.URL, d.Key = kitchenTab+"/"+d.Part, rand.Text()
 	d.Field, d.Choices = choices(p, d.Part, now)
 	title := d.Was
 	if title == "" {
 		title = p.T("cooking.item.add." + d.Part)
+		if d.Who == guestMark {
+			title = p.T("cooking.guests.add")
+		}
 	}
 	page := &web.Page{Title: title, Tab: kitchenTab, Data: d, Back: &web.Link{URL: kitchenURL(d.Part), Label: p.T("cooking.kitchen")}}
 	if refused != nil {
@@ -233,17 +308,13 @@ func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now
 
 // kitchenItem is the form for a new thing, or with ?name= the one there is.
 func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
-	d := itemPage{Part: kitchenPart(r), Was: r.URL.Query().Get("name")}
-	var err error
-	if who := r.URL.Query().Get("who"); who != "" { // else everyone's
-		d.Who, err = strconv.ParseInt(who, 10, 64)
-	}
+	d := itemPage{Part: kitchenPart(r), Was: r.URL.Query().Get("name"), Who: whose(r.URL.Query().Get("who"))}
 	d.Name = d.Was
-	if d.Part == "" || err != nil {
+	if d.Part == "" {
 		s.NotFound(w, r)
 		return
 	}
-	if err = s.knows(r, r.URL.Query().Get("who")); err != nil {
+	if err := s.knows(r, d.Who); err != nil {
 		s.Fail(w, r, err)
 		return
 	}
@@ -279,10 +350,23 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "tastes":
-		for _, t := range k.Tastes {
-			if t.User == d.Who && is(t.Subject) {
+		all := k.Tastes
+		if name, visits := d.Who.guest(); visits {
+			all = nil
+			for _, g := range k.Guests {
+				if words.Key(g.Name) == words.Key(name) {
+					all, d.Who = g.Tastes, guestWhose(g.Name)
+				}
+			}
+		}
+		for _, t := range all {
+			if t.User == d.Who.user() && is(t.Subject) {
 				now, found, d.Note = t.Strength, true, t.Note
 			}
+		}
+	case guestsPart:
+		for _, g := range k.Guests {
+			found = found || is(g.Name)
 		}
 	case "equipment":
 		for _, e := range k.Equipment {
@@ -307,6 +391,8 @@ func (s *pages) kitchenItem(w http.ResponseWriter, r *http.Request) {
 		d.Shown[field], d.Shown["category"] = now, d.Category
 	case "notes":
 		d.Shown = map[string]string{"text": d.Text}
+	case guestsPart:
+		d.Shown = nil
 	default:
 		d.Shown[field] = now
 	}
@@ -324,7 +410,7 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 			f.Del(k)
 		}
 	}
-	who, _ := strconv.ParseInt(f.Get("who"), 10, 64)
+	who := whose(f.Get("who"))
 	name, rename := f.Get("was"), f.Get("name")
 	isNew, only := name == "", OnlyOld
 	switch {
@@ -357,7 +443,15 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 	case "stock":
 		return SetStock{Name: name, Rename: rename, Tier: f.Get("tier"), Category: field("category"), Note: field("note"), Out: yes("out"), Only: only}, nil
 	case "tastes":
-		return SetTaste{User: who, Subject: name, Rename: rename, Strength: f.Get("strength"), Note: field("note"), Only: only}, nil
+		guest, is := who.guest()
+		if is && guest == "" {
+			if guest = line(f.Get("guest")); guest == "" {
+				return nil, invalid("guest", "cooking.error.guest")
+			}
+		}
+		return SetTaste{User: who.user(), Guest: guest, Subject: name, Rename: rename, Strength: f.Get("strength"), Note: field("note"), Only: only}, nil
+	case guestsPart:
+		return SetGuest{Name: name, Rename: rename, Only: only}, nil
 	case "equipment":
 		return SetEquipment{Name: name, Rename: rename, Have: yes("have"), Note: field("note"), Only: only}, nil
 	}
@@ -368,13 +462,13 @@ func kitchenSent(part string, f url.Values) (KitchenChange, error) {
 }
 
 // knows is nil if who is one of the house's people, or the whole
-// household.
-func (s *pages) knows(r *http.Request, who string) error {
-	if who == "" || who == "0" {
+// household. Guests are the store's to find.
+func (s *pages) knows(r *http.Request, who whose) error {
+	if _, guest := who.guest(); guest || who == "" || who == "0" {
 		return nil
 	}
 	people, err := s.House.Users(r.Context())
-	if err == nil && !slices.ContainsFunc(people, func(u house.User) bool { return strconv.FormatInt(u.ID, 10) == who }) {
+	if err == nil && !slices.ContainsFunc(people, func(u house.User) bool { return strconv.FormatInt(u.ID, 10) == string(who) }) {
 		err = house.ErrNotFound
 	}
 	return err
@@ -386,7 +480,8 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		s.NotFound(w, r)
 		return
 	}
-	if err := s.knows(r, r.PostForm.Get("who")); err != nil {
+	who := whose(f.Get("who"))
+	if err := s.knows(r, who); err != nil {
 		s.Fail(w, r, err)
 		return
 	}
@@ -415,8 +510,7 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 		shown["text"], err = other.Now, invalid("text", "cooking.error.rewritten", other.Now)
 	}
 	if v := (*house.ValidationError)(nil); errors.As(err, &v) && f.Has("name") {
-		d := itemPage{Part: part, Was: was, Shown: shown, Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text")}
-		d.Who, _ = strconv.ParseInt(f.Get("who"), 10, 64)
+		d := itemPage{Part: part, Was: was, Shown: shown, Name: f.Get("name"), Category: f.Get("category"), Note: f.Get("note"), Text: f.Get("text"), Who: who, NewGuest: f.Get("guest")}
 		field, _ := choices(s.Printer(r), part, "")
 		s.itemForm(w, r, d, f.Get(field), err)
 		return
@@ -426,15 +520,16 @@ func (s *pages) kitchenSave(w http.ResponseWriter, r *http.Request) {
 
 func (s *pages) kitchenRemove(w http.ResponseWriter, r *http.Request) {
 	part, name := kitchenPart(r), r.PostForm.Get("was")
-	who, _ := strconv.ParseInt(r.PostForm.Get("who"), 10, 64)
+	who := whose(r.PostForm.Get("who"))
+	guest, _ := who.guest()
 	c := map[string]KitchenChange{
-		"stock": RemoveStock{name}, "tastes": RemoveTaste{who, name}, "equipment": RemoveEquipment{name}, "notes": RemoveHouseNote{name},
+		"stock": RemoveStock{name}, "tastes": RemoveTaste{User: who.user(), Guest: guest, Subject: name}, guestsPart: RemoveGuest{name}, "equipment": RemoveEquipment{name}, "notes": RemoveHouseNote{name},
 	}[part]
 	if c == nil {
 		s.NotFound(w, r)
 		return
 	}
-	if err := s.knows(r, r.PostForm.Get("who")); err != nil {
+	if err := s.knows(r, who); err != nil {
 		s.Fail(w, r, err)
 		return
 	}
