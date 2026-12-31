@@ -187,6 +187,9 @@ self.addEventListener("message", (e) => {
   if (e.origin !== location.origin) return;
   if (e.data === "claim") e.waitUntil(self.clients.claim());
   if (e.data === "take over") e.waitUntil(self.skipWaiting());
+  // The app waits for its worker to let go of the pages it read ahead that
+  // a form changed (outdate in app.js). This one reads none.
+  if (e.data?.changed) e.ports[0]?.postMessage("gone");
 });
 self.addEventListener("fetch", (e) => {
   // Chrome forgets that a worker asked to take over if the one it waits for

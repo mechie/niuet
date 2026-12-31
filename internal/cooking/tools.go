@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -617,11 +618,12 @@ func starText(s Score) string { return fmt.Sprintf("★%g", s.Stars()) }
 func (t *tools) link(id int64, title string) string { return t.c.URL + Path(id, title) }
 
 // Path is a recipe's address in the app. Only the number matters, so an
-// old title in one still works.
+// old title in one still works. It's escaped as browsers do, so that it
+// can be compared with a request's ("½" is a word).
 func Path(id int64, title string) string {
 	p := fmt.Sprintf("/cooking/r/%d", id)
 	if slug := strings.Join(words.Of(title), "-"); slug != "" {
-		p += "-" + slug
+		p += "-" + url.PathEscape(slug)
 	}
 	return p
 }

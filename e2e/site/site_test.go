@@ -247,6 +247,15 @@ func TestSite(t *testing.T) {
 
 	open(t, ctx, base+"/lists/1")
 	add(t, ctx)
+	// The app waits up to a second for an answer after each form.
+	if !eval[bool](t, ctx, `new Promise((done) => {
+		const told = new MessageChannel();
+		told.port1.onmessage = () => done(true);
+		setTimeout(done, 5000, false);
+		navigator.serviceWorker.controller.postMessage({changed: ["/lists/1"]}, [told.port2]);
+	})`) {
+		t.Error("the worker doesn't say that a change is seen to")
+	}
 	// The toast travels in a cookie the worker keeps for the page.
 	run(t, ctx, "the list's menu", chromedp.Click(chromedp.CSS("[data-hook=list-menu] summary")))
 	run(t, ctx, "clear what's ticked", chromedp.Click(chromedp.CSS(`form[action$="/clear"] button`)))

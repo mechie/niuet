@@ -54,7 +54,9 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 // network fails, or hasn't answered in a few seconds. A page that keeps
 // itself up to date asks for itself with the header Niuet-Open, which
 // makes it the one its section's tab opens; the answer's Niuet-Page says
-// which page that is, so that it goes when the page is gone.
+// which page that is, so that it goes when the page is gone. A page may also
+// name others to read ahead (data-ahead in app.js), which are kept for hours:
+// a swap to one shows its copy, and opening one without signal does.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

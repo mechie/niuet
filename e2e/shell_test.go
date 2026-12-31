@@ -58,6 +58,29 @@ func TestSettingsTwoAtOnce(t *testing.T) {
 	s.eventually("both saved", s.shows(`html[lang=ca][data-theme=dark]`))
 }
 
+// Of two choices, the first is saved and the second isn't: what was read
+// ahead is from before the first.
+func TestSettingsSecondFails(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/settings")
+	step(s, "a page read ahead, and signal for one choice", chromedp.Evaluate[bool](`(async function () {
+		await navigator.serviceWorker.ready;
+		await (await caches.open("niuet-ahead")).put("/cooking/r/2", new Response("before"));
+		var real = window.fetch;
+		window.fetch = function () {
+			window.fetch = function () { return Promise.reject(new TypeError("no signal")); };
+			return real.apply(window, arguments);
+		};
+		document.querySelector("input[value=ca]").click();
+		document.querySelector("input[value=dark]").click();
+		return true;
+	})()`, chromedp.EvalAwaitPromise))
+	s.eventually("the save button to show", s.shows(`[data-save]:not([hidden]) button`))
+	if n := step(s, "what's read ahead", chromedp.Evaluate[int](`caches.open("niuet-ahead").then((c) => c.keys()).then((k) => k.length)`, chromedp.EvalAwaitPromise)); n != 0 {
+		t.Error("the page from before the change is still there")
+	}
+}
+
 // Whoever goes through the choices with the keyboard stays where they were
 // as each is saved, and a tap leaves nothing marked.
 func TestSettingsKeyboard(t *testing.T) {
