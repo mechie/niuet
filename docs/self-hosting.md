@@ -152,9 +152,9 @@ added since the snapshot are deleted after that.
 Niuet never removes the `replaced-*` folders; delete them once you're
 happy with the restore. If a restore is killed between moving the database
 into one and putting the snapshot in its place, the app doesn't start, and
-says where the database is. Either delete the copy it was getting ready,
-`/data/niuet.db.restore.tmp`, and run the restore again, or move that
-folder's files back.
+says where the database is. Make sure no restore is still running. Then
+either delete the copy it was getting ready, `/data/niuet.db.restore.tmp`,
+and run the restore again, or move that folder's files back.
 
 ## Taking everything out
 
