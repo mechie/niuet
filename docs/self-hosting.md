@@ -150,7 +150,10 @@ If you want the replaced database back, change over within a day: photos
 added since the snapshot are deleted after that.
 
 Niuet never removes the `replaced-*` folders; delete them once you're
-happy with the restore.
+happy with the restore. If a restore is killed between moving the database
+into one and putting the snapshot in its place, the app doesn't start, and
+says where the database is: run the restore again, or move that folder's
+files back.
 
 ## Taking everything out
 

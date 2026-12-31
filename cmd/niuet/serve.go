@@ -34,6 +34,9 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 			return err
 		}
 	}
+	if err := db.MovedAside(cfg.dbPath()); err != nil {
+		return err
+	}
 	d, err := db.Open(ctx, cfg.dbPath())
 	if err != nil {
 		return err

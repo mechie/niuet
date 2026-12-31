@@ -302,6 +302,26 @@ func TestRestoreCmd(t *testing.T) {
 	}
 }
 
+// Nothing starts an empty house where a restore was cut short.
+func TestRestoreCutShort(t *testing.T) {
+	dataDir, _ := testEnv(t)
+	if code, _, errOut := runCmd(t, "migrate"); code != 0 {
+		t.Fatal(errOut)
+	}
+	path, aside := filepath.Join(dataDir, "niuet.db"), filepath.Join(dataDir, "replaced-20261024-120000Z")
+	if err := errors.Join(os.Mkdir(aside, 0o700), os.Rename(path, filepath.Join(aside, "niuet.db"))); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"migrate", "serve"} {
+		if code, _, errOut := runCmd(t, cmd); code != 1 || !strings.Contains(errOut, aside) {
+			t.Errorf("%s: exit %d, %q", cmd, code, errOut)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Fatalf("%s made a new database", cmd)
+		}
+	}
+}
+
 // A restored database that names photos no folder has says so.
 func TestRestoreLacksPhotos(t *testing.T) {
 	restoreLacking(t, func(_, _ string) {}, "neither in ")
