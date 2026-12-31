@@ -227,6 +227,7 @@ var forms = [][2]string{
 	{"/lists/1/delete", ""},
 	{"/lists/1/clear", ""},
 	{"/lists/1/items", "text=Oat+milk"},
+	{"/lists/1/put", "text=Berries&back=/cooking/kitchen/stock"},
 	{"/lists/1/items/1", "text=Tomatoes&list=2"},
 	{"/lists/1/items/1/tick", "on=yes"},
 	{"/lists/1/items/1/remove", ""},

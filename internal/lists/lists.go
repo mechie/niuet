@@ -230,13 +230,36 @@ func about(text, list string) string { return text + " (" + list + ")" }
 // AddItem puts something on a list. One that's there already isn't added
 // again: ticked, it's put back.
 func (s *Store) AddItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
-	return s.House.Do(ctx, by, "item.add", "", func(a *house.Act) error {
+	return s.add(ctx, by, "item.add", id, text)
+}
+
+// PutItem is AddItem for what the house ran out of: Shopping goes by
+// where it went. Nothing's done if it's on another list since it was
+// offered.
+func (s *Store) PutItem(ctx context.Context, by house.By, id int64, text string) (int64, error) {
+	return s.add(ctx, by, "item.put", id, text)
+}
+
+func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, text string) (int64, error) {
+	return s.House.Do(ctx, by, kind, "", func(a *house.Act) error {
 		l, err := list(ctx, a, id)
 		if err != nil {
 			return err
 		}
-		i, _, err := addItem(ctx, a, l.ID, text)
+		if kind == "item.put" {
+			if l.Archived { // since it was offered: nobody would find it there
+				return house.ErrNotFound
+			}
+			open, err := items(ctx, a, `JOIN lists_lists l ON l.id = i.list_id WHERE i.ticked_at IS NULL AND NOT l.archived`)
+			if err != nil || pick(open, itemText, text).ID != 0 {
+				return err
+			}
+		}
+		i, isNew, err := addItem(ctx, a, l.ID, text)
 		a.Subject = about(i.Text, l.Name)
+		if err == nil && kind == "item.put" && (isNew || i.Ticked) {
+			_, err = a.ExecContext(ctx, `UPDATE lists_items SET put = ? WHERE id = ?`, a.ID, i.ID)
+		}
 		return err
 	})
 }
@@ -276,8 +299,9 @@ func (s *Store) Tick(ctx context.Context, by house.By, id, it int64, on bool) (i
 // LateTick is Tick for one made that long ago, on a phone without signal.
 // If something has been done with the item since, that stands, also by the
 // same person on another device: what was ticked is no longer what's there.
-// One moved to another list before that is ticked there, whichever the phone
-// still showed it on: that one may even be gone.
+// Not so when all that changed is the action that put it there. One moved to
+// another list before that is ticked there, whichever the phone still showed
+// it on: that one may even be gone.
 func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool, ago time.Duration) (int64, error) {
 	kind := "item.tick"
 	if !on {
@@ -295,7 +319,8 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 		a.Subject = about(i.Text, l.Name)
 		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
-			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?)`,
+			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND a.at > ?
+				AND json_remove(c.before, '$.put') IS NOT json_remove(c.after, '$.put'))`,
 			it, db.Time(a.At.Add(-max(ago, 0)))).Scan(&since); err != nil || since {
 			return err
 		}

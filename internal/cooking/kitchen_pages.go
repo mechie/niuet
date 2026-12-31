@@ -72,7 +72,8 @@ type kitchenRow struct {
 	Edit       string
 	Field      string // what Choices are of; "": there are none
 	Choices    []choice
-	Stock      bool // it can run out
+	Stock      bool     // it can run out
+	Put, On    web.Link // the list it can go on, or is on, once it has; "": none
 }
 
 type choice struct {
@@ -132,12 +133,23 @@ func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 	}
 	switch part {
 	case "stock":
+		shopping, err := s.Shopping(r.Context())
+		if err != nil {
+			s.Fail(w, r, err)
+			return
+		}
 		for _, i := range k.Stock {
 			note := i.Category
 			if note != "" && i.Note != "" {
 				note += " · "
 			}
-			add(p.T("cooking.tier."+i.Tier), i.Tier, kitchenRow{Name: i.Name, Note: note + i.Note, Out: i.Out, Stock: true})
+			row := kitchenRow{Name: i.Name, Note: note + i.Note, Out: i.Out, Stock: true}
+			if i.Out {
+				if row.On = shopping.On(i.Name); row.On.URL == "" {
+					row.Put = shopping.To
+				}
+			}
+			add(p.T("cooking.tier."+i.Tier), i.Tier, row)
 		}
 	case "tastes":
 		for _, t := range k.Tastes {

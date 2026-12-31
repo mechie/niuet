@@ -152,7 +152,7 @@
       timer = setTimeout(function () {
         t.classList.add("gone");
         setTimeout(function () { t.remove(); }, 300);
-      }, 4500);
+      }, t.classList.contains("offers") ? 9000 : 4500); // more to read and decide
     };
     t.classList.add("float");
     t.addEventListener("pointerenter", function () { over = true; later(); });
@@ -757,7 +757,7 @@
       var s = document.createElement("span");
       s.textContent = document.body.dataset[err instanceof Response ? "failed" : "offline"];
       t.append(s);
-      document.querySelector("main").prepend(t);
+      document.querySelector("main").append(t); // over a toast that's there
       float(t);
     });
   }

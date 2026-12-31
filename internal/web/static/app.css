@@ -336,10 +336,11 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .shelf .mark { color: var(--muted); }
 .shelf span.out { display: flex; align-items: center; gap: 6px; color: var(--out); }
 .shelf .out svg.icon { width: 18px; height: 18px; }
-.shelf .does { display: grid; gap: 12px; padding: 2px 0 14px; }
+.shelf .does { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 0 14px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 10px; }
 .pair > :nth-child(3) { grid-column: 1 / -1; }
 .pair :is(button, .button) { width: 100%; padding: 0 6px; }
+.shelf .wide { width: 100%; overflow-wrap: anywhere; }
 .pair .out { color: var(--out); }
 .pair .gone-for-good { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
 
@@ -440,6 +441,11 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .toast { display: flex; align-items: center; gap: 12px; margin-bottom: var(--s-4); padding: 4px 6px 4px 16px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 0.9375rem; font-weight: 600; }
 .toast > span { flex: 1; min-width: 0; padding: 8px 0; }
 .toast button { padding: 0 12px; border: 0; color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+/* What ran out can go on a list: said above its two buttons. */
+.toast.offers { flex-wrap: wrap; justify-content: flex-end; gap: 0 4px; }
+.toast.offers > span { flex: 1 0 100%; padding-right: 10px; }
+.toast.offers form { min-width: 0; }
+.toast.offers button { max-width: 100%; }
 .toast.float { position: fixed; z-index: 5; left: var(--s-4); right: var(--s-4); bottom: calc(var(--bar) + var(--s-3)); max-width: 36rem; margin: 0 auto; box-shadow: var(--shadow-2); animation: rise 180ms ease-out; }
 .toast.gone { opacity: 0; transition: opacity 250ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }

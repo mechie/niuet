@@ -66,7 +66,9 @@ type App struct {
 	mux      *http.ServeMux // every page, once it's known who asks
 	quiet    []string
 	share    string
-	kept     [][2]string // each a tab's path and its section's Kept
+	runsOut  []string
+	shopping func(context.Context, *house.House) (Shopping, error) // nil: no section has one
+	kept     [][2]string                                           // each a tab's path and its section's Kept
 	grants   *oauth.Grants
 	handler  http.Handler
 }
@@ -91,7 +93,14 @@ func New(cfg Config) (*App, error) {
 			}
 			a.share = s.Share
 		}
+		if s.Shopping != nil {
+			if a.shopping != nil {
+				return nil, fmt.Errorf("web: %s isn't the only one with a place for the shopping", s.Name)
+			}
+			a.shopping = s.Shopping
+		}
 		a.quiet = append(a.quiet, s.Quiet...)
+		a.runsOut = append(a.runsOut, s.RunsOut...)
 		for _, k := range s.Kinds {
 			a.kinds[k] = true
 		}
@@ -133,6 +142,14 @@ func New(cfg Config) (*App, error) {
 		http.NewCrossOriginProtection().Handler(compress(a.withUser(mux)))))
 	a.handler = logRequests(cfg.Log, securityHeaders(root))
 	return a, nil
+}
+
+// Shopping is where what the house has run out of can go.
+func (a *App) Shopping(ctx context.Context) (Shopping, error) {
+	if a.shopping == nil {
+		return Shopping{On: func(string) Link { return Link{} }}, nil
+	}
+	return a.shopping(ctx, a.House)
 }
 
 // English writes in the default locale.
