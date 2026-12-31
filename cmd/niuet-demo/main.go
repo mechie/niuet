@@ -6,6 +6,8 @@
 //	                                   signed in as L, until Ctrl-C (from the
 //	                                   repo's root: it builds the app)
 //
+// With -long, every name, title and text in the house is a long one.
+//
 // It is for local use only: in production Tailscale Serve says who a
 // request is from, and here whoever reaches ADDR is L.
 package main
@@ -36,15 +38,16 @@ func main() {
 	dbPath := flag.String("db", "", "database to fill (created if missing)")
 	serve := flag.String("serve", "", "address to run the app at, e.g. 127.0.0.1:8080")
 	login := flag.String("login", "alex@example.com", "who lives in the house, and is signed in")
+	long := flag.Bool("long", false, "make every name, title and text long")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
 	switch {
 	case *dbPath != "" && *serve == "":
-		err = seed(ctx, *dbPath, *login)
+		err = seed(ctx, *dbPath, *login, *long)
 	case *serve != "" && *dbPath == "":
-		err = serveDemo(ctx, *serve, *login)
+		err = serveDemo(ctx, *serve, *login, *long)
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -55,7 +58,7 @@ func main() {
 	}
 }
 
-func seed(ctx context.Context, path, login string) error {
+func seed(ctx context.Context, path, login string, long bool) error {
 	d, err := db.Open(ctx, path)
 	if err != nil {
 		return err
@@ -64,18 +67,21 @@ func seed(ctx context.Context, path, login string) error {
 	if _, err := db.Migrate(ctx, d, db.Migrations); err != nil {
 		return err
 	}
-	return demo.Seed(ctx, &house.House{DB: d}, &photos.Files{Dir: filepath.Join(filepath.Dir(path), "photos")}, login, time.Now())
+	if err := demo.Seed(ctx, &house.House{DB: d}, &photos.Files{Dir: filepath.Join(filepath.Dir(path), "photos")}, login, time.Now()); err != nil || !long {
+		return err
+	}
+	return demo.Lengthen(ctx, d)
 }
 
 // serveDemo builds the app and runs it on a house of its own in a scratch
 // folder, on a socket, behind a proxy at addr that signs login in.
-func serveDemo(ctx context.Context, addr, login string) error {
+func serveDemo(ctx context.Context, addr, login string, long bool) error {
 	dir, err := os.MkdirTemp("", "niuet-demo-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if err := seed(ctx, filepath.Join(dir, "niuet.db"), login); err != nil {
+	if err := seed(ctx, filepath.Join(dir, "niuet.db"), login, long); err != nil {
 		return err
 	}
 	bin, sock := filepath.Join(dir, "niuet"), filepath.Join(dir, "app.sock")
@@ -100,7 +106,11 @@ func serveDemo(ctx context.Context, addr, login string) error {
 	if err := app.Start(); err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: proxy(sock, login)}
+	name := "Alex"
+	if long {
+		name = demo.LongName(name)
+	}
+	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: proxy(sock, login, name)}
 	failed := make(chan error, 2)
 	go func() { failed <- app.Wait() }()
 	go func() { failed <- srv.ListenAndServe() }()
@@ -125,7 +135,7 @@ func serveDemo(ctx context.Context, addr, login string) error {
 }
 
 // proxy forwards to the app's socket with the headers Tailscale Serve adds.
-func proxy(sock, login string) http.Handler {
+func proxy(sock, login, name string) http.Handler {
 	return &httputil.ReverseProxy{
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return new(net.Dialer).DialContext(ctx, "unix", sock)
@@ -134,7 +144,7 @@ func proxy(sock, login string) http.Handler {
 			r.SetURL(&url.URL{Scheme: "http", Host: "app"})
 			r.Out.Host = r.In.Host
 			r.Out.Header.Set("Tailscale-User-Login", login)
-			r.Out.Header.Set("Tailscale-User-Name", "Alex")
+			r.Out.Header.Set("Tailscale-User-Name", name)
 		},
 	}
 }

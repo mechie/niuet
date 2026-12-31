@@ -68,12 +68,16 @@ body {
   margin: 0 auto; max-width: 40rem; min-height: 100dvh;
   padding: env(safe-area-inset-top, 0px) var(--s-4) calc(var(--bar) + var(--s-6));
   font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.42;
-  overflow-wrap: break-word; color: var(--fg); background: var(--bg);
+  /* What people write can hold a word wider than its box: with anywhere,
+     a box beside another can be narrower than the word. */
+  overflow-wrap: anywhere; color: var(--fg); background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
 body:not(:has(nav.tabs)) { --bar: env(safe-area-inset-bottom, 0px); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
+/* Our own short words, which squeezing would break in the middle. */
+button, .button, .icon-button, nav, h2, summary { overflow-wrap: break-word; }
 a { color: var(--accent); text-underline-offset: 3px; }
 h1 { margin: 6px 4px var(--s-5); font-size: 1.875rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
@@ -133,6 +137,8 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 .setting legend + * { clear: both; }
 .setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
 .setting-row > :first-child { flex: 1; min-width: 0; }
+.setting-row.wraps { flex-wrap: wrap; }
+.setting-row.wraps > :first-child { flex-basis: auto; }
 .setting-row > svg { width: 18px; height: 18px; color: var(--muted); }
 .setting-row .meta { display: block; font-weight: 500; }
 .setting-row.copy label { min-width: 0; }
@@ -187,7 +193,8 @@ button.remove { min-width: var(--tap); padding: 0 var(--s-1); border: 0; color: 
 .search input { flex: 1; min-width: 0; min-height: 50px; padding: 0; border: 0; outline: none; background: none; font-size: 1.0625rem; font-weight: 500; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
 .chips { display: flex; gap: var(--s-2); margin: 0 calc(-1 * var(--s-4)) 18px; padding: 2px var(--s-4); overflow-x: auto; scrollbar-width: none; }
-.chips.wrap { flex-wrap: wrap; margin-bottom: 0; }
+.chips.wrap { flex-wrap: wrap; margin-bottom: 0; overflow-x: visible; }
+.chips.wrap .chip { max-width: 100%; padding-block: 8px; }
 .chip { flex: none; display: flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 15px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--fg); font-size: 0.9375rem; font-weight: 600; text-decoration: none; }
 .chip[aria-current] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
 .chip svg.icon { width: 16px; height: 16px; }
@@ -386,7 +393,7 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .field textarea { resize: vertical; field-sizing: content; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: var(--s-3); }
 .fields > :first-child:nth-last-child(3) { grid-column: 1 / -1; }
-.chip input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .field .meta { font-weight: 500; }
 .field textarea.long { min-height: 12rem; }
 .notes > details { margin-top: var(--s-3); }
