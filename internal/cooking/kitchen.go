@@ -426,7 +426,7 @@ func (c SetStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
 		kind = "stock.back"
 	}
 	return d, d.change(ctx, a, kind, now == was,
-		`UPDATE cooking_stock SET name = ?, folded = ?, category = ?, tier = ?, note = ?, bought = iif(out = ?6, bought, NULL), out = ?6 WHERE id = ?`, now.Name, words.Key(now.Name), now.Category, now.Tier, now.Note, now.Out, id)
+		`UPDATE cooking_stock SET name = ?, folded = ?, category = ?, tier = ?, note = ?, bought = CASE WHEN out = ?6 THEN bought END, out = ?6 WHERE id = ?`, now.Name, words.Key(now.Name), now.Category, now.Tier, now.Note, now.Out, id)
 }
 
 func (c RemoveStock) apply(ctx context.Context, a *house.Act) (Changed, error) {
