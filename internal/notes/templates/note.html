@@ -1,0 +1,17 @@
+{{define "actions"}}{{$d := .Data}}{{$n := .Data.Note}}{{if not $d.Old}}<span class="side"><a class="icon-button" href="{{$d.URL}}/edit" aria-label="{{t "notes.edit"}}">{{icon "edit"}}</a>
+  <details class="menu" data-hook="note-menu">
+    <summary class="icon-button" aria-label="{{t "notes.more"}}">{{icon "more"}}</summary>
+    <div class="card">
+      <form method="post" action="{{$d.URL}}"><button name="pinned" value="{{if $n.Pinned}}no{{else}}yes{{end}}">{{icon "pin"}}{{if $n.Pinned}}{{t "notes.unpin"}}{{else}}{{t "notes.pin"}}{{end}}</button></form>
+      {{if gt $n.Current 1}}<a href="{{$d.URL}}/versions">{{icon "history"}}{{t "notes.versions"}}</a>{{end}}
+      <form method="post" action="{{$d.URL}}"><button name="archived" value="{{if $n.Archived}}no{{else}}yes{{end}}">{{icon "archive"}}{{if $n.Archived}}{{t "notes.unarchive"}}{{else}}{{t "notes.archive"}}{{end}}</button></form>
+      <form method="post" action="{{$d.URL}}/delete"><button class="remove">{{icon "trash"}}{{t "notes.delete"}}</button></form>
+    </div>
+  </details></span>{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$n := .Data.Note}}
+{{if $d.Old}}<a class="card link" href="{{$d.URL}}">{{icon "history"}}<span><strong>{{t "notes.version" $n.Number}}</strong><span class="meta">{{t "notes.newest_is" $n.Current}}</span></span>{{icon "chevron"}}</a>
+{{else if $n.Archived}}<p class="card padded">{{t "notes.is_archived"}}</p>{{end}}
+{{with $n.Text}}<div class="paper reading{{with $n.Colour}} {{.}}{{end}}">{{markdown .}}</div>{{end}}
+<p class="meta written">{{if $n.Pinned}}{{t "notes.pinned"}} · {{end}}{{with $n.By}}{{.}} · {{end}}{{$d.On}}</p>
+{{end}}

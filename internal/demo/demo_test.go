@@ -66,11 +66,17 @@ var features = map[string]string{
 
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
 
-	"list half done":       `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) BETWEEN 1 AND count(*) - 1)`,
-	"list all done":        `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) = count(*))`,
-	"list with nothing on": `SELECT count(*) > 0 FROM lists_lists WHERE id NOT IN (SELECT list_id FROM lists_items)`,
-	"archived list":        `SELECT count(*) > 0 FROM lists_lists WHERE archived`,
-	"items added by both":  `SELECT count(DISTINCT added_by) = 2 FROM lists_items`,
+	"list half done":                      `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) BETWEEN 1 AND count(*) - 1)`,
+	"list all done":                       `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) = count(*))`,
+	"list with nothing on":                `SELECT count(*) > 0 FROM lists_lists WHERE id NOT IN (SELECT list_id FROM lists_items)`,
+	"archived list":                       `SELECT count(*) > 0 FROM lists_lists WHERE archived`,
+	"note on each paper":                  `SELECT count(DISTINCT colour) = 3 FROM notes_notes`,
+	"pinned note":                         `SELECT count(*) > 0 FROM notes_notes WHERE pinned`,
+	"archived note":                       `SELECT count(*) > 0 FROM notes_notes WHERE archived`,
+	"note that changed":                   `SELECT count(*) > 0 FROM notes_versions WHERE number > 1`,
+	"note that's only a title":            `SELECT count(*) > 0 FROM notes_versions v WHERE text = '' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
+	"note with lists, a quote and a link": `SELECT count(*) > 0 FROM notes_versions v WHERE char(10) || text LIKE '%' || char(10) || '- _%' AND char(10) || text LIKE '%' || char(10) || '1. _%' AND char(10) || text LIKE '%' || char(10) || '> _%' AND text LIKE '%[_%](https://_%)%' AND number = (SELECT max(number) FROM notes_versions w WHERE w.note_id = v.note_id)`,
+	"items added by both":                 `SELECT count(DISTINCT added_by) = 2 FROM lists_items`,
 }
 
 func TestSeed(t *testing.T) {
