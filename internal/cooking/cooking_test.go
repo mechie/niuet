@@ -256,6 +256,9 @@ func TestEdit(t *testing.T) {
 			t.Errorf("from %d: %+v, %v", base, out, err)
 		}
 	}
+	if out, err := s.Edit(ctx, alex, id, 1, "", func(d *Details, _ *Content) { d.Source = "Mine" }); err != house.ErrChanged || out != (Saved{}) {
+		t.Errorf("where it's from, from 1: %+v, %v", out, err)
+	}
 	// Details alone make no version, and need no base.
 	saved, err = s.Edit(ctx, alex, id, 0, "", func(d *Details, _ *Content) {
 		d.Status = Keeper
@@ -495,16 +498,16 @@ func TestNotes(t *testing.T) {
 	if _, err := s.AddNote(ctx, sam, 9, "x"); err != house.ErrNotFound {
 		t.Error(err)
 	}
-	if a, err := s.EditNote(ctx, alex, 1, "With bread "); err != nil || a == 0 || kind(t, s) != "recipe.note.edit Lentil stew" {
+	if a, err := s.EditNote(ctx, alex, 1, "Try it\nwith rice", "With bread "); err != nil || a == 0 || kind(t, s) != "recipe.note.edit Lentil stew" {
 		t.Errorf("%d, %v", a, err)
 	}
-	if a, err := s.EditNote(ctx, alex, 2, ""); err != nil || a == 0 || kind(t, s) != "recipe.note.delete Lentil stew" {
+	if a, err := s.EditNote(ctx, alex, 2, "From before", ""); err != nil || a == 0 || kind(t, s) != "recipe.note.delete Lentil stew" {
 		t.Errorf("%d, %v", a, err)
 	}
 	if r := recipe(t, s, id, 0); len(r.Notes) != 1 || r.Notes[0].Text != "With bread" || r.Notes[0].Who != "Sam" {
 		t.Errorf("%+v", r.Notes)
 	}
-	if _, err := s.EditNote(ctx, alex, 2, "x"); err != house.ErrNotFound {
+	if _, err := s.EditNote(ctx, alex, 2, "", "x"); err != house.ErrNotFound {
 		t.Error(err)
 	}
 }
@@ -844,5 +847,54 @@ func TestTitlesWithoutWords(t *testing.T) {
 	}
 	if r := recipe(t, s, lemon, 0); len(r.Cooks) != 1 || r.Cooks[0].On != "2024" {
 		t.Errorf("%+v", r.Cooks)
+	}
+}
+
+// A save sent again changes nothing, not even the kind that someone has
+// given its tag since.
+func TestEditSentAgain(t *testing.T) {
+	s := newStore(t)
+	id := add(t, s, Details{Title: "Pie", Status: Queued}, Content{})
+	save := func() (Saved, error) {
+		return s.Edit(t.Context(), alex, id, 1, "", func(d *Details, c *Content) {
+			d.Tags, d.Dish, c.Tips = []Tag{{"meal", "Dinner"}}, Dish{Vessel: "plate", Food: "soup", Colour: "red"}, "Hot."
+		})
+	}
+	if out, err := save(); err != nil || out.Version != 2 {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	if out, err := save(); err != nil || out.Action != 0 || out.Version != 2 {
+		t.Errorf("sent again: %+v, %v", out, err)
+	}
+	if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Tags[0].Kind = "other" }); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := save(); err != nil || out.Action != 0 {
+		t.Errorf("sent once more: %+v, %v", out, err)
+	}
+	if r, err := s.Recipe(t.Context(), id, 0); err != nil || r.Tags[0].Kind != "other" {
+		t.Errorf("the tag is %+v, %v", r.Tags, err)
+	}
+	for _, dish := range []Dish{{"plate", "soup", "red", []string{"egg"}}, {"bowl", "soup", "red", nil}, {"plate", "rice", "red", nil}, {"plate", "soup", "green", nil}} {
+		if _, err := s.Edit(t.Context(), sam, id, 0, "", func(d *Details, _ *Content) { d.Dish = dish }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := save(); err != house.ErrChanged {
+			t.Errorf("drawn as %+v: %v", dish, err)
+		}
+	}
+}
+
+// Only those that are known to be there can have a twin.
+func TestAddKnown(t *testing.T) {
+	s := newStore(t)
+	pie := Details{Title: "Pie", Status: Queued}
+	first := add(t, s, pie, Content{})
+	known := func(n Named) bool { return n.ID == first }
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); !errors.As(err, new(*DuplicateError)) {
+		t.Errorf("with one more there: %v", err)
 	}
 }

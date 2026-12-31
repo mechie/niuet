@@ -2,6 +2,16 @@
 <header class="hero{{with .Data.Dish.Colour}} tint-{{.}}{{end}}">
   <div class="top">
     {{with .Back}}<a class="back" href="{{.URL}}">{{icon "back"}}<span class="clip">{{.Label}}</span></a>{{end}}
+    {{if not .Data.Old}}{{$at := .Data.URL}}<details class="menu" data-hook="recipe-menu">
+      <summary class="icon-button" aria-label="{{t "cooking.more_to_do"}}">{{icon "more"}}</summary>
+      <div class="card">
+        <a href="{{$at}}/edit">{{icon "edit"}}{{t "cooking.edit"}}</a>
+        <a href="{{$at}}/dish">{{icon "recipes"}}{{t "cooking.change_dish"}}</a>
+        <form method="post" action="{{$at}}/status">{{if eq .Data.Status "archived"}}<button name="status" value="">{{icon "archive"}}{{t "cooking.unarchive"}}</button>
+          {{- else}}<button name="status" value="archived">{{icon "archive"}}{{t "cooking.archive"}}</button>{{end}}</form>
+        <form method="post" action="{{$at}}/delete"><button class="remove">{{icon "trash"}}{{t "cooking.delete"}}</button></form>
+      </div>
+    </details>{{end}}
   </div>
   <div class="what">
     {{dish .Data.Dish "dish"}}
@@ -84,15 +94,22 @@
 </section>
 {{end}}
 
-{{with $d.Notes}}
-<section class="part">
-  <h2>{{t "cooking.notes"}}</h2>
+<section class="part notes">
+  {{with $d.Notes}}<h2>{{t "cooking.notes"}}</h2>
   <ul class="plain">
-    {{range .}}<li class="card padded cook"><p class="prose">{{.Text}}</p>{{with .Who}}<p class="meta">{{.}}</p>{{end}}</li>
+    {{range .}}<li class="card padded cook"><p class="prose">{{.Text}}</p>
+      <p class="foot"><span class="meta">{{.Who}}</span><a href="{{noteURL .ID}}">{{t "cooking.edit"}}</a></p></li>
     {{end}}
-  </ul>
+  </ul>{{end}}
+  <details data-hook="add-note">
+    <summary class="button">{{icon "plus"}}{{t "cooking.add_note"}}</summary>
+    <form method="post" action="{{$d.URL}}/notes" class="stack">
+      <input type="hidden" name="key" value="{{$d.Key}}">
+      <label class="field">{{t "cooking.note_text"}}<textarea name="text" rows="3" required></textarea></label>
+      <button class="primary">{{t "action.save"}}</button>
+    </form>
+  </details>
 </section>
-{{end}}
 
 {{if or $d.Source $d.Tags}}
 <section class="part">

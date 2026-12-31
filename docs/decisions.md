@@ -191,3 +191,11 @@ food, its colour, up to three toppings), as SVG written into the page by
 `internal/cooking/draw.go`. Every recipe has one from the moment it's
 saved, an assistant can pick it, and it follows the design in light and
 dark. Left out: artwork from an assistant, and drawings picked at random.
+
+### A recipe is written as text (2026-12-22)
+The form has one box for the ingredients, a line each, and one for the
+steps, rather than a row of fields for every ingredient: it's quicker on a
+phone, takes a pasted recipe, and needs no JavaScript. A line that still
+reads as the form wrote it is the ingredient it was, whole, so saving
+without touching anything changes nothing, and what a line can't tell is
+only read again on the lines someone changed.

@@ -68,6 +68,14 @@ func load(ctx context.Context, q querier, id int64, version int) (Recipe, error)
 	return r, nil
 }
 
+// Note is the comment with an ID, and the recipe it's on.
+func (s *Store) Note(ctx context.Context, id int64) (n Note, on Named, err error) {
+	n.ID = id
+	err = one(s.House.DB.QueryRowContext(ctx, `SELECT n.text, r.id, r.title FROM cooking_recipe_notes n JOIN cooking_recipes r ON r.id = n.recipe_id WHERE n.id = ?`, id),
+		&n.Text, &on.ID, &on.Title)
+	return n, on, err
+}
+
 func tags(ctx context.Context, q querier, recipe int64) ([]Tag, error) {
 	return collect(ctx, q, func(r *sql.Rows, t *Tag) error { return r.Scan(&t.Kind, &t.Name) },
 		`SELECT kind, name FROM cooking_tags WHERE recipe_id = ? ORDER BY id`, recipe)

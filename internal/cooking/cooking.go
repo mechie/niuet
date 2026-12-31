@@ -218,6 +218,9 @@ func (d Details) clean() (Details, error) {
 	var tags []Tag
 	for _, t := range d.Tags {
 		t.Name = line(t.Name)
+		if strings.Contains(t.Name, ",") { // the form has commas between them
+			return d, invalid("tags", "cooking.error.tag")
+		}
 		if t.Name == "" || slices.ContainsFunc(tags, func(u Tag) bool { return words.Key(u.Name) == words.Key(t.Name) }) {
 			continue
 		}
@@ -231,6 +234,30 @@ func (d Details) clean() (Details, error) {
 	}
 	d.Tags = tags
 	return d, nil
+}
+
+// same reports whether two recipes have the same details, but for how
+// their tags are written, sorted and kept, and their kinds.
+func (d Details) same(as Details) bool {
+	return d.Title == as.Title && d.Status == as.Status && d.Source == as.Source && d.Dish.same(as.Dish) &&
+		slices.Equal(tagKeys(d.Tags), tagKeys(as.Tags))
+}
+
+// tagKeys is which tags those are, however they're written and sorted.
+func tagKeys(tags []Tag) []string {
+	var out []string
+	for _, t := range tags {
+		if key := words.Key(t.Name); key != "" {
+			out = append(out, key)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// same is for toppings that are none, or no list at all.
+func (d Dish) same(as Dish) bool {
+	return d.Vessel == as.Vessel && d.Food == as.Food && d.Colour == as.Colour && slices.Equal(d.Toppings, as.Toppings)
 }
 
 func (d Dish) check() error {

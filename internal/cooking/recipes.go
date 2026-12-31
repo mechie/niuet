@@ -36,12 +36,13 @@ func (e *DuplicateError) Error() string { return fmt.Sprintf("like %v", e.Like) 
 // Add saves a new recipe. One with the title or the link of another is
 // refused with a DuplicateError, unless again says it's meant.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content, again bool) (Saved, error) {
-	out, _, err := s.add(ctx, by, d, c, again)
+	out, _, err := s.add(ctx, by, d, c, func(Named) bool { return again })
 	return out, err
 }
 
-// add is Add, and the recipe as it was saved.
-func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, again bool) (out Saved, now Recipe, err error) {
+// add is Add, and the recipe as it was saved. known says of each recipe it
+// looks like whether that's all right.
+func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, known func(Named) bool) (out Saved, now Recipe, err error) {
 	if d, err = d.clean(); err != nil {
 		return Saved{}, now, err
 	}
@@ -50,14 +51,12 @@ func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, agai
 	}
 	out.Version = 1
 	out.Action, err = s.House.Do(ctx, by, "recipe.add", d.Title, func(a *house.Act) error {
-		if !again {
-			like, err := like(ctx, a, d)
-			if err != nil {
-				return err
-			}
-			if len(like) > 0 {
-				return &DuplicateError{Like: like}
-			}
+		like, err := like(ctx, a, d)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(like, func(n Named) bool { return !known(n) }) {
+			return &DuplicateError{Like: like}
 		}
 		res, err := a.ExecContext(ctx, `INSERT INTO cooking_recipes (title, status) VALUES (?, ?)`, d.Title, d.Status)
 		if err != nil {
@@ -123,18 +122,22 @@ func link(source string) string {
 }
 
 // Edit changes a recipe: change alters the current details and content in
-// place. A change to the content makes a new version, saved with reason;
+// place. A status it empties is what the recipe is out of the archive. A change to the content makes a new version, saved with reason;
 // base is the version it started from, and if someone has saved another
-// since, Edit is refused with house.ErrChanged. Changing only details
+// since, Edit is refused with house.ErrChanged, unless it says the same as
+// that one, details too: a save sent twice is one. Changing only details
 // takes no base (0).
 func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (Saved, error) {
-	out, _, _, err := s.edit(ctx, by, recipe, base, reason, change)
+	out, _, _, err := s.edit(ctx, by, recipe, base, reason, func(d *Details, c *Content) error {
+		change(d, c)
+		return nil
+	})
 	return out, err
 }
 
 // edit is Edit, and the recipe just before and after: read later, it could
-// have someone else's change too.
-func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content)) (out Saved, was, now Recipe, err error) {
+// have someone else's change too. A change that fails saves nothing.
+func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content) error) (out Saved, was, now Recipe, err error) {
 	out.Recipe = recipe
 	out.Action, err = s.House.Do(ctx, by, "recipe.details", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
@@ -142,18 +145,30 @@ func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, r
 			return err
 		}
 		was, out.Version = r, r.Current
-		if base != 0 && base != r.Current {
-			return house.ErrChanged
-		}
 		d, c := r.Details, r.Version.Content
 		d.Tags, d.Dish.Toppings = slices.Clone(d.Tags), slices.Clone(d.Dish.Toppings)
 		c.Ingredients, c.Steps = slices.Clone(c.Ingredients), slices.Clone(c.Steps)
-		change(&d, &c)
+		if err := change(&d, &c); err != nil {
+			return err
+		}
+		if d.Status == "" {
+			if d.Status = r.Status; r.Status == Archived {
+				if d.Status, err = unarchived(ctx, a, recipe); err != nil {
+					return err
+				}
+			}
+		}
 		if d, err = d.clean(); err != nil {
 			return err
 		}
 		if c, err = c.clean(); err != nil {
 			return err
+		}
+		if base != 0 && base != r.Current {
+			if !reflect.DeepEqual(c, r.Version.Content) || !d.same(r.Details) {
+				return house.ErrChanged
+			}
+			d = r.Details // the kinds of its tags too, which may be from since
 		}
 		a.Subject = d.Title
 		switch {
@@ -272,13 +287,18 @@ func (s *Store) AddNote(ctx context.Context, by house.By, recipe int64, note str
 	})
 }
 
-// EditNote changes a comment's text; "" removes it.
-func (s *Store) EditNote(ctx context.Context, by house.By, note int64, to string) (action int64, err error) {
+// EditNote changes a comment's text from was; "" removes it. If someone has
+// changed it since, it's refused with house.ErrChanged.
+func (s *Store) EditNote(ctx context.Context, by house.By, note int64, was, to string) (action int64, err error) {
 	return s.House.Do(ctx, by, "recipe.note.edit", "", func(a *house.Act) error {
-		if err := one(a.QueryRowContext(ctx, `SELECT r.title FROM cooking_recipe_notes n JOIN cooking_recipes r ON r.id = n.recipe_id WHERE n.id = ?`, note), &a.Subject); err != nil {
+		var now string
+		if err := one(a.QueryRowContext(ctx, `SELECT r.title, n.text FROM cooking_recipe_notes n JOIN cooking_recipes r ON r.id = n.recipe_id WHERE n.id = ?`, note), &a.Subject, &now); err != nil {
 			return err
 		}
-		if to = text(to); to == "" {
+		if to = text(to); now != was && now != to {
+			return house.ErrChanged
+		}
+		if to == "" {
 			a.Kind = "recipe.note.delete"
 			_, err := a.ExecContext(ctx, `DELETE FROM cooking_recipe_notes WHERE id = ?`, note)
 			return err
