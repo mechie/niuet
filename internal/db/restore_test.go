@@ -295,14 +295,27 @@ func TestMovedAside(t *testing.T) {
 	moved := func(what, aside string) {
 		t.Helper()
 		err := MovedAside(path)
-		if (err != nil) != (aside != "") || err != nil && !strings.Contains(err.Error(), "into "+aside+":") {
+		if (err != nil) != (aside != "") || err != nil && !strings.Contains(err.Error(), "into "+aside+":") || err != nil && !strings.Contains(err.Error(), "delete "+path+".restore.tmp and") {
 			t.Errorf("%s: %v, want it to name %q", what, err, aside)
 		}
 	}
 	moved("a new house", "")
 	put("replaced-20261024-130000Z", "niuet.db-wal")
 	put("backups", "niuet.db")
+	put("replaced-notes")
 	moved("no database in any", "")
+	blind := put("replaced-20261021-120000Z", "niuet.db")
+	if err := os.Chmod(blind, 0); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 { // who can look anywhere
+		if err := MovedAside(path); !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("a folder that can't be looked into: %v", err)
+		}
+	}
+	if err := os.Chmod(blind, 0o700); err != nil { // #nosec G302 -- a folder
+		t.Fatal(err)
+	}
 	moved("one replaced", put("replaced-20261022-120000Z", "niuet.db"))
 	moved("two replaced", put("replaced-20261023-120000Z", "niuet.db"))
 	put("niuet.db")
