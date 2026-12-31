@@ -27,16 +27,17 @@
 <p class="card padded" role="status" data-unkept hidden>{{t "lists.not_kept"}}</p>
 <div data-poll="{{$d.URL}}" data-swap="name menu lists away items adding" hidden></div>
 <div id="items" class="todo">
-  {{if $d.Open}}<ul class="card" aria-label="{{t "lists.open"}}">{{range $d.Open}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
-  {{else if $d.Ticked}}{{template "empty" dict "Art" "all-done" "Text" (t "lists.all_done") "Head" false "URL" "" "Action" ""}}
+  <ul class="card" id="open" aria-label="{{t "lists.open"}}"{{if not $d.Open}} hidden{{end}}>{{range $d.Open}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
+  {{if $d.Open}}{{else if $d.Ticked}}{{template "empty" dict "Art" "all-done" "Text" (t "lists.all_done") "Head" false "URL" "" "Action" ""}}
   {{else}}{{template "empty" dict "Art" "nest" "Text" (t "lists.empty") "Head" false "URL" "" "Action" ""}}{{end}}
   {{if $d.Ticked}}<ul class="card ticked" aria-label="{{t "lists.ticked"}}">{{range $d.Ticked}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
   <form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>{{end}}
 </div>
-<div id="adding">{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-stay="#items ul:not(.ticked) li:last-child">
+<div id="adding">{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-adds="open" data-lost="{{t "lists.not_added"}}">
   <label class="search">{{icon "plus"}}<span class="unseen">{{t "lists.add_to" $d.List.Name}}</span>
     <input name="text" placeholder="{{t "lists.add_to" $d.List.Name}}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" data-key="add" required></label>
   <button class="unseen">{{t "lists.add"}}</button>
+  <template><li><span class="wait" role="img" aria-label="{{t "lists.waiting"}}"></span><span data-text></span><button type="button" class="icon-button" aria-label="{{t "lists.dont_add"}}">{{icon "close"}}</button></li></template>
 </form>{{end}}</div>
 {{end}}
 {{end}}

@@ -122,16 +122,16 @@ func TestUpdateLists(t *testing.T) {
 	}
 
 	a.says("update_lists", `{"create": ["Market"], "add": [{"list": "Market", "items": ["Eggs"]}]}`, "Nothing changed. Market: there already; Eggs already so.")
-	a.says("update_lists", `{"create": ["Street market"]}`, "Street market: a new list (there's also Market). For Alex. Action 8: undo_action takes it back.")
+	a.says("update_lists", `{"create": ["Street market"]}`, "Street market: a new list (there's also Market). For Alex. Action 9: undo_action takes it back.")
 	a.says("update_lists", `{"tick": [{"list": "Market", "items": ["Eggs", "Bread"]}], "untick": [{"list": "Market", "items": ["Milk"]}]}`,
-		"Market: ticked Eggs, Bread; back on the list Milk. For Alex. Action 9: undo_action takes it back.")
+		"Market: ticked Eggs, Bread; back on the list Milk. For Alex. Action 10: undo_action takes it back.")
 	a.says("update_lists", `{"tick": [{"list": "Market", "items": ["Eggs"]}], "untick": [{"list": "Market", "items": ["Milk"]}]}`,
 		"Nothing changed. Market: Eggs already so; Milk already so.")
 	a.says("update_lists", `{"move": [{"from": "Market", "to": "Street market", "items": ["Milk", "Eggs"]}, {"from": "Market", "to": "market", "items": ["Bread"]}]}`,
-		"Street market: moved from Market Milk, Eggs. Market: Bread already so. For Alex. Action 10: undo_action takes it back.")
+		"Street market: moved from Market Milk, Eggs. Market: Bread already so. For Alex. Action 12: undo_action takes it back.")
 	a.s.want(t, market, "| Bread Alex")
-	a.says("update_lists", `{"remove": [{"list": "Market", "items": ["Bread"]}]}`, "Market: removed Bread. For Alex. Action 11: undo_action takes it back.")
-	if act, _ := a.s.House.Action(t.Context(), 11); act.Kind != "item.remove" || act.Subject != "Bread (Market)" {
+	a.says("update_lists", `{"remove": [{"list": "Market", "items": ["Bread"]}]}`, "Market: removed Bread. For Alex. Action 13: undo_action takes it back.")
+	if act, _ := a.s.House.Action(t.Context(), 13); act.Kind != "item.remove" || act.Subject != "Bread (Market)" {
 		t.Errorf("%s %s", act.Kind, act.Subject)
 	}
 }

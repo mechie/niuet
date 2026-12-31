@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -326,7 +327,7 @@ type session struct {
 	away     bool
 	dropped  map[string]time.Time // when each URL was last asked for while away
 	problems []string             // console errors, exceptions, CSP violations, error pages
-	errorAt  string               // the URL that is meant to answer with an error
+	errorAt  []string             // the URLs that are meant to answer with an error
 }
 
 type config struct {
@@ -488,18 +489,18 @@ func (s *session) watch() error {
 	})
 }
 
-// expectError says that url answers with an error status, which is then no
+// expectError says that urls answer with an error status, which is then no
 // problem; any other error there still is.
-func (s *session) expectError(url string) {
+func (s *session) expectError(urls ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.errorAt = url
+	s.errorAt = urls
 }
 
 func (s *session) mayFail(url string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return url == s.errorAt
+	return slices.Contains(s.errorAt, url)
 }
 
 // offline runs do with the app out of reach, as on a phone without

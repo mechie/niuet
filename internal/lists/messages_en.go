@@ -16,10 +16,11 @@ var en = map[string]string{
 	"act.item.remove":    "Removed %s",
 	"act.lists.update":   "Updated the lists: %s",
 
-	"lists.error.name":  "Give it a name.",
-	"lists.error.taken": "There's already a list called %s.",
-	"lists.error.item":  "Say what it is.",
-	"lists.error.there": "%s is on %s already.",
+	"lists.error.name":     "Give it a name.",
+	"lists.error.taken":    "There's already a list called %s.",
+	"lists.error.item":     "Say what it is.",
+	"lists.error.there":    "%s is on %s already.",
+	"lists.error.archived": "%s is archived: take it out of the archive first.",
 
 	"lists.title":       "Lists",
 	"lists.which":       "Which list",
@@ -46,7 +47,10 @@ var en = map[string]string{
 	"lists.item":        "What",
 	"lists.on":          "On",
 	"lists.remove":      "Remove",
-	"lists.no_signal":   "No signal. What you tick is sent once there is.",
-	"lists.not_kept":    "This phone won't keep what you tick: leave this open until there's signal.",
+	"lists.no_signal":   "No signal. What you tick or add is sent once there is.",
+	"lists.not_added":   "It couldn't be added. That list may have been archived or deleted.",
+	"lists.dont_add":    "Don't add it",
+	"lists.waiting":     "Not sent yet",
+	"lists.not_kept":    "This phone won't keep what you tick or add: leave this open until there's signal.",
 	"lists.is_archived": "This list is archived.",
 }

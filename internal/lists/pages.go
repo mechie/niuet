@@ -245,7 +245,7 @@ func (s *pages) act(do func(*Store, context.Context, house.By, int64) (int64, er
 // add puts something on a list. That it's there is all there is to say.
 func (s *pages) add(w http.ResponseWriter, r *http.Request) {
 	id, _ := ids(r)
-	if _, err := s.AddItem(r.Context(), s.By(r), id, r.PostForm.Get("text")); err != nil {
+	if _, err := s.LateAdd(r.Context(), s.By(r), id, r.PostForm.Get("key"), r.PostForm.Get("text"), ago(r)); err != nil {
 		s.open(w, r, id, err)
 		return
 	}
@@ -265,12 +265,16 @@ func (s *pages) put(w http.ResponseWriter, r *http.Request) {
 	web.Redirect(w, r, listURL(id))
 }
 
-// tick ticks an item off or puts it back; a phone that waited for signal
-// says how many seconds ago that was.
+// ago is how long a phone waited for signal before it could send a form.
+func ago(r *http.Request) time.Duration {
+	s, _ := strconv.ParseInt(r.PostForm.Get("ago"), 10, 32)
+	return time.Duration(s) * time.Second
+}
+
+// tick ticks an item off or puts it back.
 func (s *pages) tick(w http.ResponseWriter, r *http.Request) {
 	id, it := ids(r)
-	ago, _ := strconv.ParseInt(r.PostForm.Get("ago"), 10, 32)
-	if _, err := s.LateTick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes", time.Duration(ago)*time.Second); err != nil {
+	if _, err := s.LateTick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes", ago(r)); err != nil {
 		s.Fail(w, r, err)
 		return
 	}

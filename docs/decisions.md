@@ -117,11 +117,17 @@ In a shop the signal is poor and the other person may be adding things.
 So an open list asks for itself every few seconds, and the service worker
 keeps the lists' pages, the only ones it does (every other page must be
 fresh): each as it was last seen, shown when the server can't be reached
-or takes too long. What's ticked shows at once and waits on the phone
-until it can be sent, from whatever page is open then. It says how long
-ago it was: if the item has changed since, from any other device, that
-stands, since what was ticked may have been put back to buy again. Only ticks
-wait: anything else says there's no signal and keeps what was typed. A
+or takes too long. What's ticked or added shows at once and waits on the
+phone until it can be sent, from whatever page is open then. It says how
+long ago it was: if the item has changed since, from any other device,
+that stands, since what was ticked may have been put back to buy again, and
+what was added may have been bought, and cleared. An addition carries a key
+the app keeps (`lists_received`), so one sent again because its answer was
+lost isn't added twice, days or a restart later. Since means when each was
+done (`made_at`), not when it arrived: two phones can be without signal at
+once. What can't be added after all, to a list that's gone or archived, is
+said, by whatever page is open next. Only these wait: anything else says there's no
+signal and keeps what was typed. A
 kept page stays on a phone until its
 browser's data is cleared, also on one that's no longer let in.
 

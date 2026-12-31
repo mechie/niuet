@@ -84,6 +84,49 @@ func TestListPages(t *testing.T) {
 	}
 }
 
+// A phone that had no signal says how many seconds ago something was done:
+// what another did since stands.
+func TestLatePages(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	b.Post("/lists/new", url.Values{"name": {"Market"}})
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}})
+	b.As(webtest.Sam).Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}})
+	want := func(want string) {
+		t.Helper()
+		if got := rows(b.Get("/lists/1")); got != want {
+			t.Errorf("the list reads %q, want %q", got, want)
+		}
+	}
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"no"}, "ago": {"5"}})
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}, "ago": {"5"}}).To("/lists/1#add")
+	want("x Eggs alex")
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"no"}, "ago": {"0"}})
+	want("Eggs alex")
+}
+
+// One sent again because its answer was lost doesn't bring back what was
+// done with it since.
+func TestAddSentTwice(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	b.Post("/lists/new", url.Values{"name": {"Market"}}).To("/lists/1")
+	send := func(key, ago string) {
+		t.Helper()
+		b.Post("/lists/1/items", url.Values{"text": {"Egs"}, "key": {key}, "ago": {ago}}).To("/lists/1#add")
+	}
+	send("a", "0")
+	b.Post("/lists/1/items/1", url.Values{"text": {"Eggs"}, "list": {"1"}}).To("/lists/1")
+	send("a", "60")
+	if got := rows(b.Get("/lists/1").OK(200)); got != "Eggs alex" {
+		t.Errorf("sent twice: %q", got)
+	}
+	send("b", "0")
+	if got := rows(b.Get("/lists/1").OK(200)); got != "Eggs alex, Egs alex" {
+		t.Errorf("then another: %q", got)
+	}
+}
+
 func TestManageLists(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())
