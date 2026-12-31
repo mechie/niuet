@@ -79,7 +79,7 @@ func TestListsBoughtOnce(t *testing.T) {
 	})()`))
 	s.tap(`#items [aria-label="Tick White miso"]`)
 	s.eventually("it's said", s.shows(`[data-hook=toast]`))
-	s.tap(`#open li:first-child button[aria-label^="Tick"]`)
+	s.tap(`#items [aria-label="Tick Carrots"]`)
 	s.eventually("it's answered again", s.shows(`[data-again]`))
 	s.settle()
 	if s.count(`[data-times="1"]`) != 1 { // it may have faded by now
