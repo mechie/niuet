@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -16,7 +17,7 @@ import (
 func Of(texts ...string) []string {
 	var out []string
 	for _, s := range texts {
-		s = strings.ReplaceAll(norm.NFD.String(strings.ToLower(s)), "·", "")
+		s = strings.ReplaceAll(norm.NFD.String(lower(s)), "·", "")
 		s = strings.Map(func(r rune) rune {
 			if unicode.IsMark(r) {
 				return -1
@@ -30,6 +31,10 @@ func Of(texts ...string) []string {
 	return out
 }
 
+// lower is s in the one form all its capitalizations have, which isn't
+// always lower case: a Greek word's last σ is another letter there.
+func lower(s string) string { return cases.Fold().String(s) }
+
 // Fold is s as its words, for telling whether two texts are the same but
 // for accents, capitals and punctuation.
 func Fold(s string) string { return strings.Join(Of(s), " ") }
@@ -40,7 +45,7 @@ func Key(name string) string {
 	if k := Fold(name); k != "" {
 		return k
 	}
-	return strings.Join(strings.Fields(strings.ToLower(name)), " ")
+	return strings.Join(strings.Fields(lower(name)), " ")
 }
 
 // Typed reports whether every word of query names one of in or starts it,

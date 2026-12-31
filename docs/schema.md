@@ -43,6 +43,14 @@ ORDER BY a.id DESC LIMIT 20;
 | `cooking_cook_people` | who cooked it |
 | `cooking_ratings` | what each person thought of a cook, from 1 to 10: half stars, so 7 is ★3.5 |
 | `cooking_recipe_notes` | comments on a recipe that aren't about one cook |
+| `cooking_tastes` | what someone, or the whole household (`user_id` NULL), never eats, avoids unless they ask for it, or loves |
+| `cooking_stock` | what the kitchen has always, usually or sometimes; `out` is 1 when there's none right now |
+| `cooking_equipment` | tools the kitchen has, or that it's worth knowing it doesn't |
+| `cooking_house_notes` | how things are done here, by topic |
+
+Tastes, stock, equipment and house notes are found by name. `folded` is
+the name without accents, capitals or punctuation, and unique (a taste's,
+for its person).
 
 A version is never edited: a change adds one, whose `previous_id` is the
 one before, and going back to an old one adds a copy of it, whose
