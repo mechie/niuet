@@ -7,7 +7,8 @@ a little nest.
 
 It isn't usable yet: the first version is being built.
 
-See [development](docs/development.md) to build it and
+See [self-hosting](docs/self-hosting.md) to run it,
+[development](docs/development.md) to build it and
 [decisions](docs/decisions.md) for why it is the way it is. To report a
 vulnerability, see [SECURITY.md](SECURITY.md).
 

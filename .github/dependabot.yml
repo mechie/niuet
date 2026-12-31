@@ -26,3 +26,16 @@ updates:
       actions:
         update-types: [minor, patch]
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+  # The Tailscale sidecar pinned in compose.example.yml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
