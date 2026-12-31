@@ -1,40 +1,107 @@
-// Command niuet is the household app.
+// Command niuet is the household app: recipes, the kitchen, and shared
+// notes and lists.
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	_ "time/tzdata" // TZ works in images without zoneinfo
 )
 
-// version is set by the image's build (-ldflags).
+// version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = `usage: niuet <command>
-
-commands:
-  version   print the version
-  help      print this
-`
-
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // run runs the command args name and returns the exit status.
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	switch args[0] {
+	cmd, rest := args[0], args[1:]
+	switch cmd {
 	case "version":
 		return write(stdout, stderr, version+"\n")
-	case "help":
+	case "help", "-h", "-help", "--help":
 		return write(stdout, stderr, usage)
 	}
-	fmt.Fprintf(stderr, "niuet: unknown command %q\n\n%s", args[0], usage)
-	return 2
+	cfg, err := loadConfig(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "niuet:", err)
+		return 2
+	}
+	log := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+
+	out := &output{Writer: stdout}
+	stdout = out
+	switch cmd {
+	case "migrate":
+		if err = noArgs("migrate", rest, stderr); err == nil {
+			err = migrate(ctx, cfg, log, stdout)
+		}
+	case "snapshot":
+		if err = noArgs("snapshot", rest, stderr); err == nil {
+			err = snapshot(ctx, cfg, stdout)
+		}
+	case "sql":
+		err = sqlCmd(ctx, cfg, rest, stdout, stderr)
+	case "restore":
+		err = restore(ctx, cfg, rest, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "niuet: unknown command %q\n\n%s", cmd, usage)
+		return 2
+	}
+	if out.err != nil && !errors.Is(err, out.err) {
+		err = errors.Join(err, fmt.Errorf("what it did couldn't be written: %w", out.err))
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "niuet:", err)
+		return 1
+	}
+	return 0
+}
+
+// output stops at the first of a command's writes that fails, and keeps its
+// error for run to report: what the command did stays done.
+type output struct {
+	io.Writer
+	err error
+}
+
+func (o *output) Write(b []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	n, err := o.Writer.Write(b)
+	o.err = err
+	return n, err
+}
+
+// noArgs refuses anything after a command that takes nothing, so that
+// asking for its help doesn't run it.
+func noArgs(name string, args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprintf(stderr, "usage: niuet %s\n\n%s", name, usage) }
+	if err := fs.Parse(args); err != nil {
+		return flag.ErrHelp
+	}
+	if fs.NArg() > 0 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	return nil
 }
 
 // write writes text to stdout and returns the exit status, so that a

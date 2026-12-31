@@ -13,4 +13,7 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Dependencies
 
-None yet beyond Go's standard library.
+Beyond Go's standard library:
+
+- [`ncruces/go-sqlite3`](https://github.com/ncruces/go-sqlite3): SQLite
+  without cgo, so the binary is static and cross-compiles.

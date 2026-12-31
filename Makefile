@@ -28,7 +28,12 @@ GOSEC = $(TOOL) gosec -quiet \
 	-exclude=G104,G304 \
 	-nosec-require-rules -nosec-require-justification
 
-.PHONY: check lint test vuln secrets cover
+# The driver's SQLite is C translated to Go (go-sqlite3-wasm): -race would
+# instrument every memory access inside SQLite and make the tests far
+# slower. Our code and the driver's Go wrapper stay instrumented.
+RACE = -race -gcflags='github.com/ncruces/go-sqlite3-wasm/...=-race=false'
+
+.PHONY: check lint test vuln secrets cover mutate mutate-targets
 
 check: lint test vuln
 
@@ -48,7 +53,7 @@ lint:
 	$(ACTIONLINT)
 
 test:
-	$(GOTEST) -race ./...
+	$(GOTEST) $(RACE) ./...
 
 vuln:
 	$(GOVULNCHECK) ./...
@@ -60,6 +65,24 @@ vuln:
 secrets:
 	$(if $(SINCE),git rev-parse --verify "$(SINCE)^{commit}" >/dev/null)
 	$(GITLEAKS) git --redact --no-banner --verbose --log-opts="-m $(if $(SINCE),$(SINCE)..HEAD,--full-history --all)"
+
+# Mutation testing (gremlins): small changes (mutants) to the code of
+# the packages MUTATE lists, each run against their tests. One the tests
+# still pass with is a change no test notices: LIVED, with its line. Weekly,
+# .github/workflows/mutation.yml runs each in its own job and only
+# reports. MUTATE_MEMORY ends a mutant that loops forever before it fills
+# the machine, and MUTATE_WORKERS is how many run at once.
+MUTATE_MEMORY ?= 1G
+MUTATE_WORKERS ?= 2
+MUTATE ?= internal/backup internal/db internal/health internal/house
+mutate-targets:
+	@for pkg in $(MUTATE); do echo $$pkg; done
+
+mutate:
+	@for pkg in $(MUTATE); do \
+		echo "$$pkg"; \
+		$(TOOL) gremlins unleash --workers $(MUTATE_WORKERS) --test-memory-limit $(MUTATE_MEMORY) --output-statuses le ./$$pkg || exit 1; \
+	done
 
 # Coverage of the tests: writes COVER/index.html (open it) and
 # COVER/profile.txt. A map of what nothing runs, not a target to chase.

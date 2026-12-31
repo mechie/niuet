@@ -10,6 +10,7 @@ gotestsum, gremlins, gitleaks) are pinned in `tools/` and built by
 make check   # no tracked file over 1 MB, gofmt, go mod tidy, vet, staticcheck, gosec, golangci-lint, actionlint, tests with -race, govulncheck
 make cover   # coverage of the tests, into coverage/; CI sends it to Codecov
 make secrets # secrets in the git history, or in the commits after SINCE=<commit>
+make mutate  # mutation testing: the changes to each MUTATE package's code its tests don't notice
 ```
 
 Once a change to Go code passes its tests, mutation-test what it changed
@@ -29,9 +30,29 @@ history for secrets and runs govulncheck). Also the Markdown files'
 links when one changes (`links.yml`, and weekly), and CodeQL and zizmor
 (`codeql.yml`, `zizmor.yml`), which report to the Security tab with
 OpenSSF Scorecard (`scorecard.yml`). A workflow's checkout keeps no
-credentials. Dependabot proposes updates a week after each release.
+credentials. `make mutate` runs weekly and only reports (`mutation.yml`).
+Dependabot proposes updates a week after each release.
 
 Codecov's numbers are informational: read them to find what no test runs.
+
+## Migrations
+
+Migrations are `internal/db/migrations/NNNN_name.sql`, numbered from
+`0001` with no gaps and embedded in the binary; [`schema.md`](schema.md)
+describes what they define. Each runs in its own transaction along with
+its `schema_migrations` row. A binary refuses to start on a database
+migrated by a newer version. A new table goes in `audited` or `unaudited`
+in `internal/db/audit.go` (a test checks).
+
+## Packages
+
+| Package | Holds |
+| --- | --- |
+| `cmd/niuet` | the subcommands (`niuet help` lists them) |
+| `internal/db` | open, read-only hardening, migrations, change-log triggers, snapshots, restore |
+| `internal/house` | what sections share: people, actions, history, undo |
+| `internal/backup` | the nightly snapshot |
+| `internal/health` | what `/healthz` checks beyond the database: backups' age, free disk |
 
 ## Contributing
 

@@ -1,0 +1,109 @@
+// Package house holds what every section of the app shares: the people of
+// the household, and the actions they take, with the history and the undo
+// that come from recording them.
+package house
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/mechie/niuet/internal/db"
+)
+
+var (
+	// ErrNotFound is returned for anything that isn't there.
+	ErrNotFound = errors.New("not found")
+	// ErrChanged is returned when what a change starts from has changed
+	// since: an edit of an older version, or an undo of something someone
+	// has built on.
+	ErrChanged = errors.New("changed since")
+	// ErrUndone is returned when undoing an action that is already undone.
+	ErrUndone = errors.New("already undone")
+)
+
+// A ValidationError refuses what someone entered. Msg is a message ID.
+type ValidationError struct {
+	Field string // the form field it's about; may be empty
+	Msg   string
+	Args  []any // the message's
+}
+
+func (e *ValidationError) Error() string { return fmt.Sprintf("%s: %s", e.Field, e.Msg) }
+
+// A House is the household's data.
+type House struct {
+	DB  *sql.DB
+	Now func() time.Time // nil: time.Now
+}
+
+func (h *House) now() time.Time {
+	if h.Now != nil {
+		return h.Now()
+	}
+	return time.Now()
+}
+
+// By is who does something, and through what.
+type By struct {
+	User  int64 // 0: the app itself, for an import
+	Grant int64 // the assistant's connection; 0: in the app
+}
+
+// An Act is the action under way: the transaction its changes go in.
+type Act struct {
+	*sql.Tx
+	ID  int64
+	At  time.Time
+	By  By
+	sub string
+}
+
+// Subject names what the action is about, for the history, when it's only
+// known once the work is under way.
+func (a *Act) Subject(s string) { a.sub = s }
+
+// Do runs do as one action: everything it writes is saved together,
+// recorded under kind and subject, and undone together. It returns the
+// action's ID, or 0 if do changed nothing, which leaves no trace. Audited
+// tables can only be written here.
+func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Act) error) (int64, error) {
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	a := &Act{Tx: tx, At: h.now().UTC(), By: by, sub: subject}
+	res, err := tx.ExecContext(ctx, `INSERT INTO actions (user_id, grant_id, kind, subject, at) VALUES (nullif(?, 0), nullif(?, 0), ?, ?, ?)`,
+		by.User, by.Grant, kind, subject, db.Time(a.At))
+	if err != nil {
+		return 0, err
+	}
+	if a.ID, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO current_action (id) VALUES (?)`, a.ID); err != nil {
+		return 0, err
+	}
+	if err := do(a); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM current_action`); err != nil {
+		return 0, err
+	}
+	var changed bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log WHERE action_id = ?)`, a.ID).Scan(&changed); err != nil {
+		return 0, err
+	}
+	if !changed {
+		return 0, nil
+	}
+	if a.sub != subject {
+		if _, err := tx.ExecContext(ctx, `UPDATE actions SET subject = ? WHERE id = ?`, a.sub, a.ID); err != nil {
+			return 0, err
+		}
+	}
+	return a.ID, tx.Commit()
+}

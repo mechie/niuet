@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mechie/niuet/internal/db"
+)
+
+// migrateWithSnapshot applies pending migrations, first taking a snapshot
+// unless the database is new. If the snapshot fails, nothing is migrated. If
+// no migration applies, its snapshot goes: the database is as it was, and a
+// container that starts again and again would leave one each time.
+func migrateWithSnapshot(ctx context.Context, cfg config, d *sql.DB, log *slog.Logger) ([]db.Migration, error) {
+	pending, err := db.Pending(ctx, d, db.Migrations)
+	if err != nil || len(pending) == 0 {
+		return nil, err
+	}
+	current, err := db.SchemaVersion(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	var before string
+	if current > 0 {
+		before, err = db.SnapshotBeforeUpdate(ctx, d, cfg.BackupDir, time.Now())
+		if err != nil {
+			return nil, fmt.Errorf("snapshot before migrating: %w", err)
+		}
+		log.Info("snapshot before migrating", "path", before)
+	}
+	applied, err := db.Migrate(ctx, d, db.Migrations)
+	for _, m := range applied {
+		log.Info("migration applied", "name", m.Name)
+	}
+	if len(applied) == 0 && before != "" { // it failed, or another did it first
+		if rmErr := os.Remove(before); rmErr != nil {
+			log.Warn("snapshot of a migration that did nothing", "err", rmErr)
+		}
+	}
+	return applied, err
+}
+
+func migrate(ctx context.Context, cfg config, log *slog.Logger, stdout io.Writer) error {
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return err
+	}
+	d, err := db.Open(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	applied, err := migrateWithSnapshot(ctx, cfg, d, log)
+	for _, m := range applied {
+		fmt.Fprintln(stdout, "applied", m.Name)
+	}
+	if err == nil && len(applied) == 0 {
+		fmt.Fprintln(stdout, "up to date")
+	}
+	return err
+}
+
+func snapshot(ctx context.Context, cfg config, stdout io.Writer) error {
+	// A snapshot of nothing is a mistake (wrong NIUET_DATA_DIR), not a
+	// backup.
+	d, err := openExisting(ctx, cfg.dbPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	now := time.Now()
+	path, err := db.Snapshot(ctx, d, cfg.BackupDir, now)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, path)
+	removed, err := db.Prune(cfg.BackupDir, db.DefaultRetention, now)
+	for _, p := range removed {
+		fmt.Fprintln(stdout, "pruned", p)
+	}
+	return err
+}
+
+// openExisting opens the database at path, which db.Open would create if
+// it were missing.
+func openExisting(ctx context.Context, path string) (*sql.DB, error) {
+	if _, err := os.Stat(path); err != nil { // #nosec G703 -- the operator's own flag or config
+		return nil, err
+	}
+	return db.Open(ctx, path)
+}
+
+func restore(ctx context.Context, cfg config, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), `usage: niuet restore [-force] SNAPSHOT
+
+Verifies SNAPSHOT (a path, or a file name in the backup folder) and makes it
+the live database. The current database and its -wal/-shm files are moved
+into a replaced-<time> folder in the data folder, not deleted. Remote MCP
+sign-in codes in SNAPSHOT expire at once. Stop the app first; -force skips
+the check that nothing has the database open, for one too broken to ask.
+`)
+	}
+	force := fs.Bool("force", false, "restore even if the database looks in use, or is too broken to tell")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	snap := fs.Arg(0)
+	if !strings.ContainsRune(snap, filepath.Separator) {
+		snap = filepath.Join(cfg.BackupDir, snap)
+	}
+	aside, err := db.Restore(ctx, snap, cfg.dbPath(), *force, time.Now())
+	if aside != "" {
+		fmt.Fprintln(stdout, "previous database moved to", aside)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "restored", snap, "to", cfg.dbPath())
+	return nil
+}
