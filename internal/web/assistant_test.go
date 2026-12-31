@@ -47,6 +47,7 @@ func TestAssistant(t *testing.T) {
 			{Name: "gone", Call: fails(house.ErrNotFound)},
 			{Name: "changed", Call: fails(house.ErrChanged)},
 			{Name: "undone", Call: fails(house.ErrUndone)},
+			{Name: "forgotten", Call: fails(house.ErrForgotten)},
 			{Name: "other", Call: fails(errors.New("say more"))},
 			{Name: "broken", Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
 				_, err := h.DB.ExecContext(ctx, `DELETE FROM secrets`)
@@ -84,6 +85,7 @@ func TestAssistant(t *testing.T) {
 		{"gone", `{}`, "error: there's no such thing: it may have been deleted"},
 		{"changed", `{}`, "error: refused: it has changed since. Read it again first"},
 		{"undone", `{}`, "error: that was already undone"},
+		{"forgotten", `{}`, "error: that was too long ago to undo: the details that takes are no longer kept"},
 		{"other", `{}`, "error: say more"},
 		{"broken", `{}`, "error: something broke in Niuet, and nothing was changed. Its log says what"},
 		{"add_shelf", `{}`, "done"},

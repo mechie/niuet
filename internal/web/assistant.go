@@ -87,6 +87,8 @@ func (a *App) Explain(err error) error {
 		return errors.New("refused: it has changed since. Read it again first")
 	case errors.Is(err, house.ErrUndone):
 		return errors.New("that was already undone")
+	case errors.Is(err, house.ErrForgotten):
+		return errors.New("that was too long ago to undo: the details that takes are no longer kept")
 	}
 	return err
 }
@@ -107,7 +109,7 @@ func (a *App) undoTool(c Caller) mcp.Tool {
 	return mcp.Tool{
 		Name: "undo_action", Title: "Undo a change",
 		Description: "Undo one change made through this connection, by the action number its answer gave. " +
-			"It's undone whole, or refused if something it touched has changed since. Undoing the undo brings the change back.",
+			"It's undone whole, or refused if something it touched has changed since, or if it was too long ago. Undoing the undo brings the change back.",
 		InputSchema: mcp.Schema(map[string]any{"action": map[string]any{"type": "integer"}}, "action"),
 		Annotations: mcp.Writes(true, false, false),
 		Call: func(ctx context.Context, raw json.RawMessage) (string, error) {

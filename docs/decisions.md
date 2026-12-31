@@ -159,7 +159,8 @@ thing says which it's on already. It's an offer: the kitchen and the lists stay
 separate, so ticking "Rice" off a list says nothing about the kitchen.
 - **Which list**: the one the last such thing is on now. Moving one to the
   right list teaches it, without a setting or a question on every tap. At
-  first it's the oldest list.
+  first it's the oldest list, and again once the log has forgotten where the
+  last such thing was put and moved to since.
 - The kitchen and the lists still don't know each other: a section can say
   which of its actions mean that something ran out, another where the
   shopping goes (`web.Shopping`), and the shell connects them.
@@ -193,6 +194,11 @@ can forget to take part: a write to its tables outside an action fails.
   anyone's.
 - **Rows are really deleted**, and the log brings them back. Rejected:
   Butaca's `deleted_at` on every table, which every query must remember.
+- **Undo ends after 180 days** (`NIUET_UNDO_DAYS`; 0: never), so that what
+  was thrown away doesn't pile up: the log forgets which rows older actions
+  wrote. They're counted back from the last action, so in a house where
+  nobody does anything it all stays. The history still says what was done,
+  without the button.
 - **Foreign keys never cascade between audited tables**: undoing "added a
   recipe" must fail, not delete the notes others left on it.
 - Personal settings aren't actions: nobody wants them in the shared
@@ -308,9 +314,10 @@ drawing.
 - **Files beside the database**, not in it: every nightly snapshot would
   hold them all again. A file never changes, so a backup only copies the
   new ones, and browsers keep them.
-- **A photo something had is never deleted.** Removing one can be undone at
-  any time, like everything else, and it takes less than a megabyte. Files
-  no change ever named (shared to the app and left there) go after a day.
+- **A photo goes when no undo can bring it back**: when neither a row nor
+  the log names it. Files no change ever named (shared to the app and left
+  there) go after a day. The backup folder's copy goes with the last
+  snapshot that names it: each is asked, since a file's age doesn't say.
 - **Shared from the gallery, the app asks what it's of**, the latest cooks
   first. Only Android offers an installed web app for that; on an iPhone the
   way is the button on the recipe.

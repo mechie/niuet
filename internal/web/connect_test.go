@@ -21,7 +21,7 @@ const (
 
 // newConnecting is an app that assistants can connect to, one of which,
 // c1, has introduced itself, and a clock the test moves.
-func newConnecting(t *testing.T) (*webtest.Client, *time.Time) {
+func newConnecting(t *testing.T, set ...func(*web.Config)) (*webtest.Client, *time.Time) {
 	t.Helper()
 	now := webtest.Now
 	c := webtest.NewWith(t, func(c *web.Config) {
@@ -34,6 +34,9 @@ func newConnecting(t *testing.T) (*webtest.Client, *time.Time) {
 			t.Fatal(err)
 		}
 		c.OAuth = auth
+		for _, f := range set {
+			f(c)
+		}
 	})
 	c.Exec(`INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('c1', 'Claude', '["` + callback + `"]', '2026-01-01T00:00:00Z')`)
 	return c, &now
@@ -72,6 +75,18 @@ func with(v url.Values, set ...string) url.Values {
 		out.Set(set[i], set[i+1])
 	}
 	return out
+}
+
+// Whoever lets an assistant write is told how far what it does can be undone.
+func TestConsentUndo(t *testing.T) {
+	t.Parallel()
+	for days, want := range map[int]string{0: "Every change can be undone from the history.", 180: "What&#39;s done can be undone for 180 days."} {
+		c, _ := newConnecting(t, func(c *web.Config) { c.UndoDays = days })
+		page := c.Get("/oauth/authorize?" + open(t, c, "a").Encode()).OK(200).Has(want)
+		if days > 0 {
+			page.Lacks("Every change")
+		}
+	}
 }
 
 func TestConsent(t *testing.T) {

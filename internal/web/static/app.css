@@ -91,6 +91,7 @@ legend { padding: 0; }
 .muted, .meta { color: var(--muted); }
 .meta { margin: 0; font-size: 0.9375rem; line-height: 1.4; }
 .lead { font-size: 1.25rem; font-weight: 600; margin: var(--s-6) 4px; }
+.under { margin: calc(-1 * var(--s-3)) 4px var(--s-5); }
 .error { padding: 10px 14px; border-radius: var(--r-md); background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 /* Only for screen readers. */
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -57,7 +57,7 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := (config{DataDir: "/data", BackupDir: "/backups", Addr: "127.0.0.1:8080", SnapshotHour: 3, SnapshotMin: 30, LogLevel: slog.LevelInfo,
-		HealthBackupAge: 36 * time.Hour, HealthMinFree: 256 << 20}); !reflect.DeepEqual(c, want) {
+		UndoDays: 180, HealthBackupAge: 36 * time.Hour, HealthMinFree: 256 << 20}); !reflect.DeepEqual(c, want) {
 		t.Errorf("defaults: %+v", c)
 	}
 	env["NIUET_LOG_LEVEL"] = " debug "
@@ -70,6 +70,7 @@ func TestLoadConfig(t *testing.T) {
 	}
 	for key, values := range map[string]map[string]bool{
 		"NIUET_SNAPSHOT_TIME":       {"04:15": true, "4am": false},
+		"NIUET_UNDO_DAYS":           {"0": true, "1": true, "36500": true, "36501": false, "-1": false, "x": false},
 		"NIUET_HEALTH_BACKUP_HOURS": {"0": true, "8760": true, "-1": false, "x": false},
 		"NIUET_HEALTH_MIN_FREE_MB":  {"0": true, "1024": true, "-1": false, "x": false},
 		"NIUET_ADDR":                {"[::1]:80": true, "8080": false, "[::1]:0": false, "[::1]:": false, "[::1]:00": false, "[::1]:http": true, "[::1]:65535": true, "[::1]:65536": false, "[::1]:9223372036854775808": false, "[::1]:-1": false},
@@ -848,6 +849,212 @@ func TestServeChores(t *testing.T) {
 	stop()
 	if code := <-done; code != 0 || left != "new" {
 		t.Errorf("stopped with %d, left %q", code, left)
+	}
+}
+
+// The chores forget what can no longer be undone, unless it's for ever.
+func TestChoresForget(t *testing.T) {
+	for days, want := range map[int]int{0: 3, 180: 2} {
+		d := dbtest.Migrated(t)
+		h := &house.House{DB: d}
+		if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, ago := range []int{181, 179, 0} {
+			h.Now = func() time.Time { return time.Now().AddDate(0, 0, -ago) }
+			if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+				_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, ago)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		app, err := web.New(web.Config{House: h, Photos: &photos.Files{Dir: t.TempDir()}, Sections: sections.All(), UndoDays: days, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// It does them once and then waits for a day, or for this to end.
+		logs := &bytes.Buffer{}
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+		stop()
+		var left int
+		if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != want || strings.Contains(logs.String(), "actions=1") != (days > 0) {
+			t.Errorf("%d days: %d left (%v), want %d: %s", days, left, err, want, logs)
+		}
+	}
+}
+
+// A picture that nothing ever had goes though nobody has done anything
+// since it came.
+func TestChoresPhotos(t *testing.T) {
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d, Now: func() time.Time { return time.Now().AddDate(0, 0, -9) }}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+		_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	left := filepath.Join(files.Dir, "abcdefghijklmnopqrstuvwxyz.jpg")
+	if err := os.WriteFile(left, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	came := time.Now().AddDate(0, 0, -2)
+	if err := os.Chtimes(left, came, came); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &bytes.Buffer{}
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+	if _, err := os.Stat(left); err == nil || !strings.Contains(logs.String(), "files=1") {
+		t.Errorf("it's still there: %v, %s", err, logs)
+	}
+
+	// What goes wrong is said, unless it's that the app is stopping.
+	app.UndoDays = 180
+	d.Close()
+	for _, stopping := range []bool{false, true} {
+		logs.Reset()
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		if stopping {
+			stop()
+		}
+		chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+		stop()
+		for _, what := range []string{"no longer be undone", "photos nothing has"} {
+			if strings.Contains(logs.String(), what) == stopping {
+				t.Errorf("stopping: %v, about %q: %s", stopping, what, logs)
+			}
+		}
+	}
+}
+
+// A server that starts with its clock ahead lets go of nothing.
+func TestChoresClockAhead(t *testing.T) {
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	add := func() error {
+		_, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+			_, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+			return err
+		})
+		return err
+	}
+	if err := add(); err != nil {
+		t.Fatal(err)
+	}
+	h.Now = func() time.Time { return time.Now().AddDate(1, 0, 0) }
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), UndoDays: 180, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	logs := &bytes.Buffer{}
+	chores(ctx, d, app, slog.New(slog.NewTextHandler(logs, nil)))
+	var left int
+	if err := d.QueryRow(`SELECT count(*) FROM change_log`).Scan(&left); err != nil || left != 1 || logs.Len() > 0 {
+		t.Errorf("%d left, %v: %s", left, err, logs)
+	}
+}
+
+// A photo that can no longer be brought back stays a day, for a backup that
+// names it to copy it, however often the app starts meanwhile.
+func TestChoresPhotosDayLater(t *testing.T) {
+	d := dbtest.Migrated(t)
+	then := time.Now().AddDate(-1, 0, 0)
+	h := &house.House{DB: d, Now: func() time.Time { return then }}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	do := func(q string, args ...any) {
+		t.Helper()
+		if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+			_, err := a.Exec(q, args...)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := strings.Repeat("a", 26) + ".jpg"
+	do(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name)
+	do(`DELETE FROM lists_lists`)
+	h.Now = time.Now
+	do(`INSERT INTO lists_lists (name, folded) VALUES ('Market', 'market')`)
+	files := &photos.Files{Dir: t.TempDir()}
+	file := filepath.Join(files.Dir, name)
+	if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.New(web.Config{House: h, Photos: files, Sections: sections.All(), UndoDays: 180, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, stays := range []bool{true, true, false} {
+		if day := time.Now().Add(-25 * time.Hour); i == 2 {
+			if err := os.Chtimes(file, day, day); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, stop := context.WithTimeout(t.Context(), time.Second)
+		chores(ctx, d, app, slog.New(slog.DiscardHandler))
+		stop()
+		if _, err := os.Stat(file); (err == nil) != stays {
+			t.Errorf("start %d: it's there: %v, want %v", i, err == nil, stays)
+		}
+	}
+}
+
+// It has that day before it's forgotten, so being stopped then costs it
+// nothing.
+func TestPhotosRenewUndoable(t *testing.T) {
+	t.Parallel()
+	d := dbtest.Migrated(t)
+	h := &house.House{DB: d}
+	if _, err := h.EnsureUser(t.Context(), "alex@example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	files := &photos.Files{Dir: t.TempDir()}
+	then := time.Now().AddDate(-1, 0, 0)
+	kept, removed, lost, never := strings.Repeat("a", 26)+".jpg", strings.Repeat("b", 26)+".jpg", strings.Repeat("c", 26)+".jpg", strings.Repeat("d", 26)+".jpg"
+	if _, err := h.Do(t.Context(), house.By{User: 1}, "list.add", "", func(a *house.Act) error {
+		for _, name := range []string{kept, removed, lost} {
+			if _, err := a.Exec(`INSERT INTO lists_lists (name, folded) VALUES (?1, ?1)`, name); err != nil {
+				return err
+			}
+		}
+		_, err := a.Exec(`DELETE FROM lists_lists WHERE name <> ?`, kept)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{kept, removed, never} { // lost has no file
+		file := filepath.Join(files.Dir, name)
+		if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, then, then)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.RenewUndoable(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+	for name, renewed := range map[string]bool{kept: false, removed: true, never: false} {
+		if fi, err := os.Stat(filepath.Join(files.Dir, name)); err != nil || fi.ModTime().After(then.Add(time.Hour)) != renewed {
+			t.Errorf("%s: %v, %v; renewed: want %v", name, fi, err, renewed)
+		}
 	}
 }
 
