@@ -263,8 +263,9 @@ var demoHouse = sync.OnceValues(func() (string, error) {
 })
 
 // proxy returns the URL of a proxy in front of the app that signs
-// requests in as login.
-func (a *app) proxy(t *testing.T, login string) string {
+// requests in as login, and drops them while away, which returns true for
+// each that's to be dropped.
+func (a *app) proxy(t *testing.T, login string, away func(path string) bool) string {
 	t.Helper()
 	target := &url.URL{Scheme: "http", Host: "app"}
 	rp := &httputil.ReverseProxy{Transport: a.transport, Rewrite: func(r *httputil.ProxyRequest) {
@@ -275,7 +276,12 @@ func (a *app) proxy(t *testing.T, login string) string {
 		// The tests read English text, whatever the machine's locale.
 		r.Out.Header.Set("Accept-Language", "en")
 	}}
-	proxy := httptest.NewServer(rp)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if away(r.URL.RequestURI()) {
+			panic(http.ErrAbortHandler)
+		}
+		rp.ServeHTTP(w, r)
+	}))
 	t.Cleanup(proxy.Close)
 	return proxy.URL
 }
@@ -308,8 +314,10 @@ type session struct {
 	taps  int // taps and clicks so far
 
 	mu       sync.Mutex
-	problems []string // console errors, exceptions, CSP violations, error pages
-	errorAt  string   // the URL that is meant to answer with an error
+	away     bool
+	dropped  map[string]time.Time // when each URL was last asked for while away
+	problems []string             // console errors, exceptions, CSP violations, error pages
+	errorAt  string               // the URL that is meant to answer with an error
 }
 
 type config struct {
@@ -361,7 +369,8 @@ func newSession(t *testing.T, a *app, c config, login string) *session {
 	t.Helper()
 	ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithNewBrowserContext())
 	t.Cleanup(cancel)
-	s := &session{t: t, ctx: ctx, app: a, c: c, login: login, base: a.proxy(t, login)}
+	s := &session{t: t, ctx: ctx, app: a, c: c, login: login}
+	s.base = a.proxy(t, login, s.drop)
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 		if _, err := cdp.Call(ctx, tg, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
 			Width: c.width, Height: c.height, DeviceScaleFactor: 2.625, Mobile: true,
@@ -448,7 +457,9 @@ func (s *session) watch() error {
 		case *cdplog.EventEntryAdded:
 			// CSP violations arrive here as errors from the "security"
 			// source; failed loads as errors from "network".
-			if e := ev.Entry; e.Level == cdplog.EntryLevelError && (e.Source != cdplog.EntrySourceNetwork || !s.mayFail(e.URL)) {
+			if e := ev.Entry; e.Level == cdplog.EntryLevelError && s.wasDropped(e) {
+				return
+			} else if e.Level == cdplog.EntryLevelError && (e.Source != cdplog.EntrySourceNetwork || !s.mayFail(e.URL)) {
 				s.problem("log (%s): %s %s", e.Source, e.Text, e.URL)
 			}
 		case *network.EventResponseReceived:
@@ -473,10 +484,46 @@ func (s *session) mayFail(url string) bool {
 	return url == s.errorAt
 }
 
-func (s *session) problem(format string, args ...any) {
+// offline runs do with the app out of reach, as on a phone without
+// signal.
+func (s *session) offline(do func()) {
+	s.t.Helper()
+	set := func(away bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.away = away
+	}
+	set(true)
+	do()
+	set(false)
+}
+
+func (s *session) drop(path string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.problems = append(s.problems, fmt.Sprintf(format, args...))
+	if s.away {
+		if s.dropped == nil {
+			s.dropped = map[string]time.Time{}
+		}
+		s.dropped[s.base+path] = time.Now()
+	}
+	return s.away
+}
+
+// wasDropped is whether e is what the browser says of a request that was
+// dropped. It may be told later, but it failed then.
+func (s *session) wasDropped(e *cdplog.Entry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.dropped[e.URL]
+	return ok && strings.Contains(e.Text, "net::ERR_") && time.UnixMilli(int64(e.Timestamp)).Before(at.Add(time.Second))
+}
+
+func (s *session) problem(format string, args ...any) {
+	p := fmt.Sprintf(format, args...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.problems = append(s.problems, p)
 }
 
 // takeProblems returns and forgets what watch recorded.

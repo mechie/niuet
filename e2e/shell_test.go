@@ -78,6 +78,46 @@ func TestSettingsKeyboard(t *testing.T) {
 	}
 }
 
+// Without signal a choice isn't lost: Save shows, to try again. The page
+// for no signal looks as the settings say.
+func TestSettingsOffline(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/settings")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.offline(func() {
+		s.tap(darkTheme)
+		s.eventually("the save button to show", s.shows(`[data-save]:not([hidden]) button`))
+	})
+	s.tapToLoad(`[data-save] button`)
+	s.eventually("it's saved", s.shows(`html[data-theme=dark]`))
+	s.tapToLoad(catalan)
+	s.eventually("the page for no signal to be in Catalan", func(ctx context.Context) bool {
+		text, err := chromedp.Run(ctx, chromedp.Evaluate[string](`caches.match("/offline").then(r => r.text())`, chromedp.EvalAwaitPromise))
+		return err == nil && strings.Contains(text, `lang="ca" data-theme="dark"`)
+	})
+}
+
+// Without signal, trying again asks for the page that was wanted.
+func TestOfflineTryAgain(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.offline(func() {
+		s.open("/history")
+		s.eventually("the offline page", s.shows(`[data-hook=empty] a.button`))
+	})
+	s.tapToLoad(`[data-hook=empty] a.button`)
+	if at := s.path(); at != "/history" || s.count("[data-hook=empty]") != 0 {
+		t.Errorf("it went to %s", at)
+	}
+}
+
 // Saving a form where it is leaves nothing to go back through.
 func TestSettingsLeaveNoHistory(t *testing.T) {
 	s := start(t, seeded)

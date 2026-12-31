@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -32,4 +33,222 @@ func TestShoppingList(t *testing.T) {
 			s.wantText(`#items .ticked li a`, "Oat milk")
 		})
 	}
+}
+
+// What one person does shows on the other's open list.
+func TestListsShared(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	before := step(s, "history", chromedp.Evaluate[int](`history.length`))
+	other.tap(`#items [aria-label="Tick Carrots"]`)
+	other.eventually("it's ticked", other.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	s.eventually("it's ticked here too", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	if after := step(s, "history", chromedp.Evaluate[int](`history.length`)); after != before {
+		t.Errorf("the history went from %d to %d pages", before, after)
+	}
+	// The field stays ready for the next.
+	for _, text := range []string{"Oat milk", "Figs"} {
+		step(s, "add "+text, chromedp.SendKeys(chromedp.CSS(`#add input`), text+kb.Enter))
+		s.eventually(text+" is on it", s.shows(`#items [aria-label="Tick `+text+`"]`))
+	}
+	other.eventually("they're there too", other.shows(`#items [aria-label="Tick Figs"]`))
+}
+
+// holdAnswer has the page ask for what's new, and keeps the answer from it
+// until releaseAnswer.
+func (s *session) holdAnswer() {
+	s.t.Helper()
+	step(s, "hold the next answer back", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST") return real(url, how);
+			window.fetch = real;
+			const answer = await real(url, how);
+			window.held = true;
+			return (await new Promise((go) => { window.release = go; })) || answer;
+		};
+		window.dispatchEvent(new Event("online"));
+		return true;
+	})()`))
+	s.eventually("the answer is held", func(ctx context.Context) bool {
+		held, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.held === true`))
+		return err == nil && held
+	})
+}
+
+// releaseAnswer gives the page its answer, or the one that as makes, once
+// a tap just made is over: till then the page wouldn't use it.
+func (s *session) releaseAnswer(as string) {
+	s.t.Helper()
+	step(s, "the late answer", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.release(`+as+`); setTimeout(r, 300, true); }, 100))`, chromedp.EvalAwaitPromise))
+}
+
+// What the page asked for before a tick was sent, and comes after, doesn't
+// undo the tick on the screen.
+func TestListsLateAnswer(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.holdAnswer()
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
+	s.eventually("it's ticked", s.shows(ticked))
+	s.releaseAnswer("")
+	if s.count(ticked) != 1 {
+		t.Error("the late answer took the tick back")
+	}
+}
+
+// One from while the list was deleted doesn't draw the page again once a
+// newer one has shown that it's back.
+func TestListsLateGone(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "type", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat mi"))
+	s.holdAnswer()
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	other.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("a newer answer", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+	step(s, "mark the page", chromedp.Evaluate[bool](`window.same = true`))
+	s.releaseAnswer(`new Response("", { status: 404 })`)
+	if !step(s, "look for the mark", chromedp.Evaluate[bool](`window.same === true && document.querySelector("#add input").value === "Oat mi"`)) {
+		t.Error("the late answer drew the page again")
+	}
+}
+
+// What's typed while an item is being added stays, for the next.
+func TestListsTypeOn(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "hold what's sent", chromedp.Evaluate[bool](`(() => {
+		const real = fetch, go = new Promise((r) => { window.release = r; });
+		window.fetch = async (u, o) => { if (o && o.method === "POST") await go; return real(u, o); };
+		return true;
+	})()`))
+	step(s, "add", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk\r"))
+	step(s, "type the next", chromedp.SetValue(chromedp.CSS(`#add input`), "Fi"))
+	s.releaseAnswer("")
+	s.eventually("the first is added", s.shows(`#items [aria-label="Tick Oat milk"]`))
+	if v := step(s, "the field", chromedp.Value(chromedp.CSS(`#add input`))); v != "Fi" {
+		t.Errorf("the next has %q", v)
+	}
+	step(s, "add it", chromedp.SendKeys(chromedp.CSS(`#add input`), "gs\r"))
+	s.eventually("the next is added", s.shows(`#items [aria-label="Tick Figs"]`))
+	s.eventually("the field is empty", func(context.Context) bool {
+		return step(s, "the field", chromedp.Value(chromedp.CSS(`#add input`))) == ""
+	})
+}
+
+// An answer from when there was signal doesn't hide that there's none and a
+// tick is waiting.
+func TestListsUnsentStays(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.holdAnswer()
+	s.offline(func() {
+		s.tap(`#items [aria-label="Tick Carrots"]`)
+		s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+		s.releaseAnswer("")
+		if s.count(`[data-unsent]:not([hidden])`) != 1 {
+			t.Error("the late answer hid that there's no signal")
+		}
+	})
+	s.eventually("it's sent after", s.shows(`#items .ticked [aria-label="Untick Carrots"]`))
+}
+
+// What's added shows, also while a tick from before can't be sent.
+func TestListsAddWithTickWaiting(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "ticks don't arrive", chromedp.Evaluate[bool](`(() => {
+		const real = fetch;
+		window.fetch = (u, o) => (String(u).endsWith("/tick") ? Promise.reject(new TypeError("no signal")) : real(u, o));
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it says there's no signal", s.shows(`[data-unsent]:not([hidden])`))
+	step(s, "add", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk\r"))
+	s.eventually("it's there", s.shows(`#items [aria-label="Tick Oat milk"]`))
+	if s.count(`#items [aria-label="Untick Carrots"]`) != 1 || s.count(`[data-unsent]:not([hidden])`) != 1 {
+		t.Error("what waits doesn't show any more")
+	}
+}
+
+// In the shop, without signal: the lists open, and what's ticked is sent
+// when there's signal again, even if the app was closed meanwhile.
+func TestListsOffline(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	s.eventually("the service worker to be there", func(ctx context.Context) bool {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`navigator.serviceWorker.controller !== null`))
+		return err == nil && ok
+	})
+	s.open("/lists/1")
+	s.eventually("the other lists to be kept", func(ctx context.Context) bool {
+		n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`caches.open("niuet-pages").then(c => c.keys()).then(k => k.length)`, chromedp.EvalAwaitPromise))
+		return err == nil && n == 4
+	})
+	s.offline(func() {
+		s.tap(`#items [aria-label="Tick Carrots"]`)
+		s.eventually("it's ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.eventually("it says there's no signal", s.shows(`[data-unsent]`))
+		s.open("/lists")
+		s.wantText("h1", "Market")
+		s.eventually("still ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.tap(`#items [aria-label="Tick Tomatoes"]`)
+		s.tap(`#items [aria-label="Untick Tomatoes"]`) // no, not that one
+		s.open("/lists/2")
+		s.wantText("h1", "Hardware store")
+		s.open("/cooking")
+		s.wantText("h1", "Can't reach home")
+	})
+	// From any page.
+	s.open("/cooking")
+	other := s.as(otherLogin)
+	other.open("/lists/1")
+	const ticked = `#items .ticked [aria-label="Untick Carrots"]`
+	other.eventually("it's ticked for the other too", other.shows(ticked))
+	// Sent isn't seen: the signal can go again before the list is.
+	s.offline(func() {
+		s.open("/lists/1")
+		s.eventually("it's ticked still", s.shows(`#items [aria-label="Untick Carrots"]`))
+		s.eventually("it says the list may be old", s.shows(`[data-unsent]:not([hidden])`))
+	})
+	s.open("/lists/1")
+	s.eventually("there's signal again", s.shows(`[data-unsent][hidden]`))
+	s.wantText(`#items [value=yes][aria-label="Tick Tomatoes"]`, "")
+	if s.count(ticked) != 1 {
+		t.Error("the tick wasn't sent")
+	}
+}
+
+// What the other does with the list itself shows too, and what's being
+// typed stays.
+func TestListsKeepUp(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "type", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat mi"))
+	other := s.as(otherLogin)
+	other.open("/lists/1/name")
+	step(other, "rename it", chromedp.SetValue(chromedp.CSS(`[name=name]`), "Greengrocer"))
+	other.tapToLoad(`button.primary`)
+	s.eventually("its new name", s.shows(`#adding input[placeholder*="Greengrocer"]:focus`))
+	s.wantText("h1", "Greengrocer")
+	step(s, "type on", chromedp.SendKeys(chromedp.CSS(`#add input`), "lk"+kb.Enter))
+	s.eventually("the new item", s.shows(`#items [aria-label="Tick Oat milk"]`))
+
+	other.tap(`[data-hook=list-menu] summary`)
+	other.tapToLoad(`form[action$="/archive"] button`)
+	s.eventually("it's archived", s.shows(`#away form`))
+	if s.count(`[data-hook=list-menu] form[action$="/archive"]`) != 0 {
+		t.Error("its menu still offers to archive it")
+	}
+	if s.count(`#add`) != 0 {
+		t.Error("an archived list still takes things")
+	}
+	other.open("/lists/1")
+	other.tapToLoad(`#away button`)
+	s.eventually("it's back", s.shows(`#add`))
 }

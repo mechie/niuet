@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web"
@@ -26,6 +27,7 @@ func Section() web.Section {
 		},
 		Routes:   routes,
 		Tabs:     []web.Tab{{Path: home, Label: "lists.title", Icon: "lists"}},
+		Kept:     `^/lists(/[0-9]+)?$`,
 		Messages: Messages,
 		Kinds: []string{
 			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear",
@@ -132,8 +134,12 @@ func (s *pages) open(w http.ResponseWriter, r *http.Request, id int64, refused e
 		s.Fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: listCookie, Value: strconv.FormatInt(id, 10), Path: home,
-		MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	w.Header().Set("Niuet-Page", listURL(id))
+	// Not when a script asks for it, to have it at hand.
+	if m := r.Header.Get("Sec-Fetch-Mode"); m == "" || m == "navigate" {
+		http.SetCookie(w, &http.Cookie{Name: listCookie, Value: strconv.FormatInt(id, 10), Path: home,
+			MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	}
 	s.show(w, r, d, refused)
 }
 
@@ -243,9 +249,12 @@ func (s *pages) add(w http.ResponseWriter, r *http.Request) {
 	web.SeeOther(w, r, listURL(id)+"#add")
 }
 
+// tick ticks an item off or puts it back; a phone that waited for signal
+// says how many seconds ago that was.
 func (s *pages) tick(w http.ResponseWriter, r *http.Request) {
 	id, it := ids(r)
-	if _, err := s.Tick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes"); err != nil {
+	ago, _ := strconv.ParseInt(r.PostForm.Get("ago"), 10, 32)
+	if _, err := s.LateTick(r.Context(), s.By(r), id, it, r.PostForm.Get("on") == "yes", time.Duration(ago)*time.Second); err != nil {
 		s.Fail(w, r, err)
 		return
 	}

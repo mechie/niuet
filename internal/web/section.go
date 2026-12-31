@@ -26,6 +26,11 @@ type Section struct {
 	Pages    map[string]reflect.Type
 	Messages i18n.Catalog
 	Tabs     []Tab
+	// Kept matches the paths of the pages a phone keeps a copy of, for
+	// without signal: a regular expression that JavaScript reads too. The
+	// first tab's page is one of them; "": none. Each says its own path in
+	// the header Niuet-Page, since the tab's shows one of the others.
+	Kept string
 	// Kinds are the kinds of action it does. Each has a message act.KIND
 	// taking the action's subject ("Added %s"), which the toast and the
 	// history show.

@@ -14,7 +14,7 @@ import (
 func TestPages(t *testing.T)    { webtest.CheckPages(t, webtest.New(t, Section()).App) }
 func TestMessages(t *testing.T) { i18ntest.Check(t, Messages) }
 
-var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*">|<a href="/lists/\d+/items/\d+">([^<]*)</a>|aria-label="Added by ([^"]*)"`)
+var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*"[^>]*>|<a href="/lists/\d+/items/\d+" data-key="item-\d+">([^<]*)</a>|aria-label="Added by ([^"]*)"`)
 
 // rows are what a list's page shows: "Eggs alex, x Milk sam", with an x
 // before what's ticked.
@@ -37,11 +37,11 @@ func TestListPages(t *testing.T) {
 	t.Parallel()
 	b := webtest.New(t, Section())
 	other := b.As(webtest.Sam)
-	b.Get("/lists").OK(200).Has("<h1>Lists</h1>", "No lists in use", `href="/lists/new"`).Lacks("[lists.", `action="/lists/0`)
-	b.Get("/lists/new").OK(200).Has(`action="/lists/new"`, "<h1>New list</h1>")
+	b.Get("/lists").OK(200).Has(`<h1 id="name">Lists</h1>`, "No lists in use", `href="/lists/new"`).Lacks("[lists.", `action="/lists/0`)
+	b.Get("/lists/new").OK(200).Has(`action="/lists/new"`, `<h1>New list</h1>`)
 	b.Post("/lists/new", url.Values{"name": {" "}}).OK(422).Has("Give it a name.", `action="/lists/new"`)
 	b.Post("/lists/new", url.Values{"name": {"Market"}}).To("/lists/1")
-	b.Get("/lists/1").OK(200).Has("<h1>Market</h1>", "Nothing on this list", "Made the list Market", `placeholder="Add to Market"`).Lacks(`class="chips"`, "/lists/1/clear")
+	b.Get("/lists/1").OK(200).Has(`<h1 id="name">Market</h1>`, "Nothing on this list", "Made the list Market", `placeholder="Add to Market"`).Lacks(`class="chips"`, "/lists/1/clear")
 
 	add := func(c *webtest.Client, text string) {
 		t.Helper()
@@ -64,6 +64,8 @@ func TestListPages(t *testing.T) {
 		t.Helper()
 		b.Post(fmt.Sprintf("/lists/1/items/%d/tick", item), url.Values{"on": {on}}).To("/lists/1")
 	}
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}, "ago": {"3600"}}).To("/lists/1") // from before it was there
+	want("Eggs alex, Milk sam, Bread &amp; butter alex")
 	tick(1, "yes")
 	want("Milk sam, Bread &amp; butter alex, x Eggs alex").Has(`aria-label="Untick Eggs"`, `action="/lists/1/clear"`).Lacks("All done!", "Undo")
 	tick(1, "no")
@@ -91,12 +93,21 @@ func TestManageLists(t *testing.T) {
 	b.Post("/lists/1/items", url.Values{"text": {"Nails"}})
 
 	// The list opened last is the one that opens.
-	b.Get("/lists").OK(200).Has("<h1>Market</h1>", `<a class="chip" href="/lists/1" aria-current="page">Market</a>`, `<a class="chip" href="/lists/2">Hardware store</a>`)
+	b.Get("/lists").OK(200).Has(`<h1 id="name">Market</h1>`, `<a class="chip" href="/lists/1" aria-current="page">Market</a>`, `<a class="chip" href="/lists/2">Hardware store</a>`)
 	b.Get("/lists/2")
-	b.Get("/lists").Has("<h1>Hardware store</h1>")
-	b.As(webtest.Sam).Get("/lists").Has("<h1>Market</h1>")
+	b.Get("/lists").Has(`<h1 id="name">Hardware store</h1>`)
+	b.As(webtest.Sam).Get("/lists").Has(`<h1 id="name">Market</h1>`)
+	// One a script asked for isn't one that was opened.
+	b.Headers["Sec-Fetch-Mode"] = "cors"
+	if got := b.Get("/lists/1").OK(200).Header().Get("Niuet-Page"); got != "/lists/1" { // the tab's copy may be this answer
+		t.Errorf("the page says it's %q", got)
+	}
+	b.Headers["Sec-Fetch-Mode"] = "navigate"
+	b.Get("/lists").Has(`<h1 id="name">Hardware store</h1>`)
+	b.Get("/lists/1")
+	b.Get("/lists").Has(`<h1 id="name">Market</h1>`)
 
-	b.Get("/lists/1/items/1").OK(200).Has("<h1>Nails</h1>", `name="text" value="Nails"`, `value="1" checked>Market`, `value="2">Hardware store`)
+	b.Get("/lists/1/items/1").OK(200).Has(`<h1>Nails</h1>`, `name="text" value="Nails"`, `value="1" checked>Market`, `value="2">Hardware store`)
 	b.Post("/lists/1/items/1", url.Values{"text": {""}, "list": {"2"}}).OK(422).Has("Say what it is.", `value="2" checked`, `value="1">Market`)
 	b.Post("/lists/1/items/1", url.Values{"text": {"Long nails"}, "list": {"2"}}).To("/lists/1")
 	b.Get("/lists/1").Has("Moved Long nails (Hardware store)").Lacks("/items/1")
@@ -114,7 +125,7 @@ func TestManageLists(t *testing.T) {
 
 	b.Get("/lists/archived").OK(200).Has("Nothing is archived")
 	b.Post("/lists/2/archive", nil).To("/lists")
-	b.Get("/lists").Has("<h1>Market</h1>", "Archived the list DIY").Lacks(`href="/lists/2"`)
+	b.Get("/lists").Has(`<h1 id="name">Market</h1>`, "Archived the list DIY").Lacks(`href="/lists/2"`)
 	b.Get("/lists/archived").Has(`href="/lists/2"`, `action="/lists/2/unarchive"`)
 	b.Get("/lists/2").OK(200).Has("This list is archived.").Lacks(`action="/lists/2/items"`, `action="/lists/2/archive"`)
 	b.Post("/lists/2/unarchive", nil).To("/lists/2")
@@ -134,4 +145,27 @@ func TestArchivedItem(t *testing.T) {
 	b.Post("/lists/2/items", url.Values{"text": {"Balloons"}})
 	b.Post("/lists/2/archive", nil)
 	b.Get("/lists/2/items/1").OK(200).Has(`value="2" checked>Party`, `value="1">Market`)
+}
+
+// A list is kept to read without signal, with what's drawn on it.
+func TestDrawingsKept(t *testing.T) {
+	t.Parallel()
+	b := webtest.New(t, Section())
+	shell := b.Get("/sw.js").OK(200)
+	b.Post("/lists/new", url.Values{"name": {"Market"}}).To("/lists/1")
+	art := regexp.MustCompile(`<img src="(/static/art/[^"]+)"`)
+	drawn := func() {
+		t.Helper()
+		all := art.FindAllStringSubmatch(b.Get("/lists/1").OK(200).Body.String(), -1)
+		if len(all) == 0 {
+			t.Error("nothing is drawn")
+		}
+		for _, m := range all {
+			shell.Has(`"` + m[1] + `"`)
+		}
+	}
+	drawn()
+	b.Post("/lists/1/items", url.Values{"text": {"Eggs"}}).To("/lists/1#add")
+	b.Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}}).To("/lists/1")
+	drawn()
 }

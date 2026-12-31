@@ -81,7 +81,10 @@ layout's other blocks (`_layout.html`), and has its data's type in
 `Pages`. Handlers answer through the `*web.App` they're given: `Render`,
 `Fail` (which knows the house's errors), `FormError` and `Toast`. They
 redirect with `web.Redirect`. What `app.js` adds is asked for with `data-`
-attributes, listed at its top.
+attributes, listed at its top. What works without signal is apart from it
+and has tests of its own, in JavaScript (`e2e/testdata/unit`): `waiting.js`
+sends later what couldn't be sent, and `sw.js` is the service worker.
+`cd e2e && go test -run TestUnits .` runs just those.
 
 To look at it, run `make demo`, or `make qa` and read the screenshots.
 The tour finds pages by following links on the demo house, and fails on a

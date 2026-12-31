@@ -128,12 +128,59 @@ func TestTick(t *testing.T) {
 	if err := s.House.DB.QueryRow(`SELECT ticked_by FROM lists_items WHERE id = ?`, milk).Scan(&by); err != nil || by != 1 {
 		t.Errorf("ticked by %d, %v", by, err)
 	}
-	if _, err := s.Tick(t.Context(), alex, id+1, eggs, true); !errors.Is(err, house.ErrNotFound) {
-		t.Errorf("another list's item: %v", err)
-	}
 	if _, err := s.Tick(t.Context(), alex, id, 99, true); !errors.Is(err, house.ErrNotFound) {
 		t.Errorf("no such item: %v", err)
 	}
+}
+
+// The clock of newStore moves on a minute with each action.
+func TestLateTick(t *testing.T) {
+	s := newStore(t)
+	id := s.with(t, "Market", "Eggs", "Milk")
+	eggs := s.find(t, id, "Eggs")
+	late := func(want bool, by house.By, on bool, ago time.Duration) {
+		t.Helper()
+		if action, err := s.LateTick(t.Context(), by, id, eggs, on, ago); err != nil || (action != 0) != want {
+			t.Errorf("action %d, %v", action, err)
+		}
+	}
+	late(false, alex, true, time.Hour) // from before it was there
+	did(t)(s.Tick(t.Context(), sam, id, eggs, true))
+	did(t)(s.AddItem(t.Context(), sam, id, "eggs")) // needed again
+	late(false, alex, true, 2*time.Minute)          // from before that
+	s.want(t, id, "Milk Alex, Eggs Sam |")
+	did(t)(s.AddItem(t.Context(), alex, id, "Bread"))
+	bread := s.find(t, id, "Bread")
+	if action, err := s.LateTick(t.Context(), alex, id, bread, true, 2*time.Minute); err != nil || action != 0 {
+		t.Errorf("after one's own, from another phone: action %d, %v", action, err)
+	}
+	late(true, alex, true, 0)
+	if _, err := s.House.DB.Exec(`INSERT INTO oauth_grants (id, user_id, name, token_tail, scope, resource, created_at, expires_at)
+		VALUES (1, 1, 'x', 'x', 's', 'r', '2026-01-01T00:00:00Z', '9999-12-31T23:59:59Z')`); err != nil {
+		t.Fatal(err)
+	}
+	did(t)(s.AddItem(t.Context(), house.By{User: 1, Grant: 1}, id, "Eggs")) // Alex's assistant
+	late(false, alex, true, 2*time.Minute)
+	late(true, alex, true, -time.Hour)
+}
+
+// The phone still showed the item where it was.
+func TestLateTickMoved(t *testing.T) {
+	s := newStore(t)
+	market, tools := s.with(t, "Market", "Tape", "Milk"), s.with(t, "Hardware store")
+	tape := s.find(t, market, "Tape")
+	did(t)(s.EditItem(t.Context(), sam, market, tape, "Tape", tools))
+	if action, err := s.LateTick(t.Context(), alex, market, tape, true, 2*time.Minute); err != nil || action != 0 {
+		t.Errorf("from before it was moved: action %d, %v", action, err)
+	}
+	ticked := did(t)(s.LateTick(t.Context(), alex, market, tape, true, 0))
+	s.want(t, tools, "| Tape Alex")
+	if act, _ := s.House.Action(t.Context(), ticked); act.Subject != "Tape (Hardware store)" {
+		t.Errorf("the history says %s", act.Subject)
+	}
+	did(t)(s.Delete(t.Context(), sam, market))
+	did(t)(s.LateTick(t.Context(), alex, market, tape, false, 0)) // the phone doesn't know yet
+	s.want(t, tools, "Tape Alex |")
 }
 
 func TestAddItem(t *testing.T) {
