@@ -7,11 +7,25 @@ comma-separated. Everyone on it shares one household and sees all of it.
 ## Deploying
 
 Niuet takes who you are from Tailscale, so it must only be reachable
-through Tailscale Serve ([security](security.md)). Build the image from
-the repo (`docker build --tag niuet:<version> --build-arg
-VERSION=<version> .`), then add both services of
-[`compose.example.yml`](../compose.example.yml) to your stack, with the
-logging, volumes and network they name:
+through Tailscale Serve ([security](security.md)). Pull the image
+(`ghcr.io/mechie/niuet`, published from version tags) or build it from the
+repo (`docker build --tag niuet:<version> --build-arg VERSION=<version> .`).
+This checks that a published image, or the archive of a
+[release](https://github.com/mechie/niuet/releases) as downloaded (not the
+binary in it), was built here from its tag:
+
+```
+gh attestation verify oci://ghcr.io/mechie/niuet:<version> --repo mechie/niuet --source-ref refs/tags/v<version>
+gh attestation verify <file>.tar.gz --repo mechie/niuet --source-ref refs/tags/v<version>
+```
+
+A tag can be moved: to run the very image that was checked, name it in the
+compose file by the digest this prints
+(`ghcr.io/mechie/niuet@sha256:<digest>`).
+
+Then add both services of [`compose.example.yml`](../compose.example.yml)
+to your stack, with that image as `niuet`'s, and the logging, volumes and
+network they name:
 
 1. In the [Tailscale admin console](https://login.tailscale.com/admin),
    turn on MagicDNS and HTTPS Certificates, add a tag such as `tag:niuet`

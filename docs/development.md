@@ -60,6 +60,36 @@ its `schema_migrations` row. A binary refuses to start on a database
 migrated by a newer version. A new table goes in `audited` or `unaudited`
 in `internal/db/audit.go` (a test checks).
 
+## Releasing
+
+The version isn't in the source: `main.version` is `dev` unless the build
+sets it, as the Dockerfile does from its `VERSION` argument.
+
+1. `make release V=<version>` (`tools/release.sh`, with `gh` signed in).
+   It refuses anything but the next version and a branch whose CI isn't
+   green, and shows its plan and asks before it does anything
+   (`DRY_RUN=1` stops there). Then it points `compose.example.yml` at the
+   new version in a pull request, merges that once its required checks
+   pass, waits for the merge's own tests and pushes the tag
+   `v<version>`. Interrupted, it goes on from there when run again. If the
+   merge's own tests fail, fix the branch and run it again: it tags the
+   branch as repaired.
+
+   A new minor or major, or a patch of the newest line, is cut from
+   `main`. The first patch of an older line creates `release/<x.y>` from
+   its last tag and stops, for the fixes to land there; run it again to
+   release. Once there's a `release/<x.y>`, that line's patches
+   are cut from it, the newest line's too. `FROM=<branch>` picks another
+   of these, such as `FROM=main`.
+2. On the tag (only `vX.Y.Z`), once the tests and the image's run pass,
+   CI publishes the image for amd64 and arm64 to `ghcr.io/<owner>/niuet`, and a GitHub
+   release with generated notes and the `make dist` binaries, all
+   attested. Only the newest version takes `latest`. Nothing is published
+   from a branch.
+
+The first image published makes the package, which is private until its
+owner makes it public in the package's settings on GitHub.
+
 ## Packages
 
 | Package | Holds |
