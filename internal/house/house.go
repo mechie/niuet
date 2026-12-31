@@ -105,3 +105,26 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 	}
 	return a.ID, tx.Commit()
 }
+
+// Next returns the number for a new version of parent, a row that table's
+// column says each version is of: the one after the highest ever given
+// out. One that was undone doesn't leave its number to another, so an edit
+// that started from it can't pass for one that started from the other.
+func (a *Act) Next(ctx context.Context, table, column string, parent int64) (int, error) {
+	var n int
+	err := a.QueryRowContext(ctx, `SELECT coalesce(max(after ->> 'number'), 0) + 1 FROM change_log WHERE table_name = ? AND after ->> ? = ?`, table, column, parent).Scan(&n)
+	return n, err
+}
+
+// Read runs read on the data as it is at one moment, for what takes more
+// than one query to read: nothing written meanwhile shows in only some of
+// them.
+func Read[T any](ctx context.Context, h *House, read func(*sql.Tx) (T, error)) (T, error) {
+	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		var none T
+		return none, err
+	}
+	defer tx.Rollback()
+	return read(tx)
+}
