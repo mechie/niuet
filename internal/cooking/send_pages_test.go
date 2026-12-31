@@ -75,7 +75,7 @@ Stir it often.
 	b.Get(at).Has(`href="`+at+`/send?version=2" id="send"`, at+"/edit")
 	b.Get(at+"/send?version=1&for=4").OK(200).
 		Has(`<strong class="much">300 g</strong> arborio rice, <strong class="much">2</strong> shallot (diced), salt, to taste<`, `<strong>On top:</strong> parmesan (optional)`, "Serves 4, 35 min",
-			`<span>2.</span>`, `src="`+at+`/dish.svg"`, `data-name="1-mushroom-risotto.png"`,
+			`<span>2.</span>`, `src="`+at+`/dish.svg"`, `data-name="mushroom-risotto.png"`,
 			`href="`+at+`/send?as=text&amp;for=4&amp;version=1"`, `class="back" href="`+at+`?for=4&amp;version=1"`).
 		Lacks("Too salty", "Aunt Kim", "Drier", "[cooking.", `class="stars"`, "<textarea")
 	b.Get(at + "/send?version=1&for=4&as=text").Has(`href="` + at + `/send?for=4&amp;version=1"`).Lacks("<article")
@@ -89,4 +89,6 @@ Stir it often.
 	if err := xml.Unmarshal(svg.Body.Bytes(), new(struct{})); err != nil {
 		t.Error(err)
 	}
+	soup := add(t, b.s, Details{Title: "🍲"}, Content{Steps: []string{"Boil it."}})
+	b.Get(Path(soup, "") + "/send").OK(200).Has(`data-name="recipe.png"`)
 }

@@ -118,7 +118,7 @@ func TestSendWithoutMenu(t *testing.T) {
 	s.eventually("the picture is ready", s.shows(`button[data-send]:not([hidden])`))
 	s.wantText(`button[data-send] span:not([hidden])`, "Save the picture")
 	s.tap(`button[data-send]`)
-	if saved := step(s, "what was saved", chromedp.Evaluate[string](`window.saved || ""`)); !strings.HasPrefix(saved, "2-") || !strings.HasSuffix(saved, ".png blob") {
+	if saved := step(s, "what was saved", chromedp.Evaluate[string](`window.saved || ""`)); saved != "smoky-black-bean-chili.png blob" {
 		t.Errorf("saved %q", saved)
 	}
 	s.tapToLoad(`.parts a:not([aria-current])`)

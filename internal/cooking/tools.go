@@ -645,11 +645,14 @@ func (t *tools) link(id int64, title string) string { return t.c.URL + Path(id, 
 // can be compared with a request's ("½" is a word).
 func Path(id int64, title string) string {
 	p := fmt.Sprintf("/cooking/r/%d", id)
-	if slug := strings.Join(words.Of(title), "-"); slug != "" {
-		p += "-" + url.PathEscape(slug)
+	if name := slug(title); name != "" {
+		p += "-" + url.PathEscape(name)
 	}
 	return p
 }
+
+// slug is a title as the end of an address, or a file's name: its words.
+func slug(title string) string { return strings.Join(words.Of(title), "-") }
 
 // recipeArgs is what add_recipe and edit_recipe can set; nil: not given.
 type recipeArgs struct {

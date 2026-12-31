@@ -1,6 +1,7 @@
 package cooking
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"net/url"
@@ -64,7 +65,7 @@ func (s *pages) send(w http.ResponseWriter, r *http.Request) {
 func sent(p *i18n.Printer, rec Recipe, how scaling) sendPage {
 	v := rec.Version
 	d := sendPage{
-		Recipe: Named{ID: rec.ID, Title: rec.Title}, File: strings.TrimPrefix(Path(rec.ID, rec.Title), "/cooking/r/") + ".png",
+		Recipe: Named{ID: rec.ID, Title: rec.Title}, File: cmp.Or(slug(rec.Title), "recipe") + ".png",
 		Image: Path(rec.ID, rec.Title) + "/dish.svg", Groups: grouped(p, v.Ingredients, how.factor), Tips: v.Tips,
 		optional: p.T("cooking.optional"),
 	}
