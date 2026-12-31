@@ -17,7 +17,7 @@ import (
 const instructions = `Lists: shared ones that either person ticks off, such as the shopping.
 - "We need eggs" or "add bleach to the market list" is update_lists, everything they mention in one call, then a one-line answer.
 - Make a list only when they ask for a new one. If they name one that isn't there, the answer has those there are: ask which they mean unless it's plain.
-- Ticking something the kitchen has as out, by the same name, puts it back in the kitchen too: the answer says so, and update_kitchen isn't needed for it. Nothing else on a list changes the kitchen.`
+- Ticking something the kitchen has as out, by the same name, puts it back in the kitchen too: the answer says so, and update_kitchen isn't needed for it. Unticking it puts it out again, unless someone has said otherwise since. Adding it to a list again doesn't, and nothing else on a list changes the kitchen.`
 
 type tools struct {
 	*Store

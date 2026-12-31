@@ -54,6 +54,35 @@ func TestListsBought(t *testing.T) {
 	}
 }
 
+// Two pages asked for at once may both have the toast: it's shown once.
+func TestListsBoughtOnce(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "answer the next with the same page", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let first;
+		window.fetch = async (url, how) => {
+			if (!(how && how.headers && how.headers["Niuet-Toast"])) return real(url, how);
+			const r = await real(url, how);
+			if (first) {
+				document.documentElement.dataset.again = "yes";
+				return first.clone();
+			}
+			if (r.ok) first = r.clone();
+			return r;
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's said", s.shows(`[data-hook=toast]`))
+	s.tap(`#open li:first-child button[aria-label^="Tick"]`)
+	s.eventually("it's answered again", s.shows(`[data-again]`))
+	s.settle()
+	if n := s.count(`[data-hook=toast]`); n != 1 {
+		t.Errorf("said %d times", n)
+	}
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)

@@ -407,17 +407,17 @@ func (s *Store) tickStock(ctx context.Context, a *house.Act, i Item, on bool, at
 		return s.Stock.Got(ctx, a, i.Text)
 	}
 	// What it said then, as it may have been corrected.
-	var got int64
+	var ticked int64
 	var text string
-	err := a.QueryRowContext(ctx, `SELECT action_id, after ->> 'text' FROM change_log WHERE table_name = 'lists_items' AND row_id = ?
-		AND before IS NOT NULL AND before ->> 'ticked_at' IS NULL AND after ->> 'ticked_at' IS NOT NULL ORDER BY id DESC LIMIT 1`, i.ID).Scan(&got, &text)
+	err := a.QueryRowContext(ctx, `SELECT id, after ->> 'text' FROM change_log WHERE table_name = 'lists_items' AND row_id = ?
+		AND before IS NOT NULL AND before ->> 'ticked_at' IS NULL AND after ->> 'ticked_at' IS NOT NULL ORDER BY id DESC LIMIT 1`, i.ID).Scan(&ticked, &text)
 	if errors.Is(err, sql.ErrNoRows) { // too long ago
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	return s.Stock.NotGot(ctx, a, text, got)
+	return s.Stock.NotGot(ctx, a, text, ticked)
 }
 
 // tickedAt writes a moment as ticked_at and lists_said have it.

@@ -608,10 +608,14 @@
     var all = Object.keys(by).map(function (lost) { return by[lost].join(", ") + ": " + lost; });
     if (all.length) say(all.join(" "));
   };
-  // toasted floats what a page has to say of what was sent.
+  // toasted floats what a page has to say of what was sent. Two pages asked
+  // for at once may say the same.
+  var told = {};
   var toasted = function (text) {
     var t = new DOMParser().parseFromString(pages.createHTML(text), "text/html").querySelector("[data-toast]");
-    if (!t) return;
+    var undo = t && t.querySelector("form").getAttribute("action");
+    if (!t || told[undo]) return;
+    told[undo] = true;
     document.querySelector("main").append(t); // over one that's there
     float(t);
   };

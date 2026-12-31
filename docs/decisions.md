@@ -175,8 +175,9 @@ other ticks out.
 - **It's one action**, so undoing it takes back both. Unticking puts it out
   again if that tick was what changed it and nobody has said otherwise
   since. Adding it to the list again doesn't: that's the next one to buy.
-- **A tick that waited for signal** changes nothing if the thing ran out
-  after it was made.
+- **A tick that waited for signal** changes nothing in the kitchen if the
+  thing ran out after it was made, or may have: the log has forgotten
+  something done since.
 - Lists tell whichever section keeps the stock through the shell
   (`web.Stock`), so they still don't know each other.
 

@@ -28,7 +28,9 @@ func Got(ctx context.Context, a *house.Act, thing string) (string, error) {
 	}
 	if !a.Made.IsZero() { // it waited on a phone, and may have run out since
 		var since bool
-		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 `+outChanges+`AND c.row_id = ? AND coalesce(x.made_at, x.at) > ?)`,
+		// What the log has forgotten may have been that.
+		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 `+outChanges+`AND c.row_id = ?1 AND coalesce(x.made_at, x.at) > ?2)
+			OR EXISTS (SELECT 1 FROM actions x WHERE coalesce(x.made_at, x.at) > ?2 AND NOT EXISTS (SELECT 1 FROM change_log WHERE action_id = x.id))`,
 			id, db.Time(a.Made)).Scan(&since); err != nil || since {
 			return "", err
 		}
@@ -37,14 +39,16 @@ func Got(ctx context.Context, a *house.Act, thing string) (string, error) {
 	return name, err
 }
 
-// NotGot takes back what the action got did to thing with Got, unless
-// someone has said since whether there's any.
-func NotGot(ctx context.Context, a *house.Act, thing string, got int64) (string, error) {
+// NotGot takes back what Got did after the change tick to the log, unless
+// someone has said since whether there's any. Got's was the next one: an
+// action may tick the same thing twice, and only the first changed it.
+func NotGot(ctx context.Context, a *house.Act, thing string, tick int64) (string, error) {
 	var name string
-	err := a.QueryRowContext(ctx, `UPDATE cooking_stock SET out = 1 WHERE NOT out AND id = (
-			SELECT c.row_id `+outChanges+`AND c.action_id = ?1 AND c.after ->> 'folded' = ?2)
-		AND ?1 = (SELECT c.action_id `+outChanges+`AND c.row_id = cooking_stock.id ORDER BY c.id DESC LIMIT 1)
-		RETURNING name`, got, words.Key(thing)).Scan(&name)
+	err := a.QueryRowContext(ctx, `WITH got AS (SELECT c.id, c.row_id `+outChanges+`AND c.after ->> 'folded' = ?2
+			AND c.id = (SELECT min(id) FROM change_log WHERE id > ?1) AND c.action_id = (SELECT action_id FROM change_log WHERE id = ?1))
+		UPDATE cooking_stock SET out = 1 WHERE NOT out AND id = (SELECT row_id FROM got)
+		AND (SELECT id FROM got) = (SELECT max(c.id) `+outChanges+`AND c.row_id = cooking_stock.id)
+		RETURNING name`, tick, words.Key(thing)).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

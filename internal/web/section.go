@@ -81,9 +81,10 @@ type Stock struct {
 	// Got has a thing that's out be there again, and returns its name; "":
 	// it wasn't out, or has run out since the action was made.
 	Got func(ctx context.Context, a *house.Act, thing string) (string, error)
-	// NotGot has it out again, as before the action got; "": that one
-	// didn't change it, or something has since.
-	NotGot func(ctx context.Context, a *house.Act, thing string, got int64) (string, error)
+	// NotGot has it out again, as before Got was called right after the
+	// change tick (its ID in the log); "": that didn't change it, or
+	// something has since.
+	NotGot func(ctx context.Context, a *house.Act, thing string, tick int64) (string, error)
 }
 
 // A Tab is one of the places in the bottom bar.
