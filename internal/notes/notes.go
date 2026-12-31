@@ -45,7 +45,8 @@ type Note struct {
 	ID int64
 	Details
 	Version
-	Current int // the number of its newest version
+	Current int     // the number of its newest version
+	Photos  []Photo // oldest first
 }
 
 const noteQuery = `SELECT n.id, n.colour, n.pinned, n.archived, v.number, v.title, v.text, coalesce(u.display_name, ''), v.created_at,
@@ -65,20 +66,53 @@ func load(ctx context.Context, q db.Querier, where string, args ...any) ([]Note,
 
 const newest = `v.number = (SELECT max(number) FROM notes_versions WHERE note_id = n.id) `
 
+// has reports whether a note has the words of text, or ones starting like
+// them; or text itself, if it has none (an emoji).
+func (n Note) has(text string) bool {
+	if text = strings.TrimSpace(text); text != "" && len(words.Of(text)) == 0 {
+		return strings.Contains(n.Title+"\n"+n.Text, text)
+	}
+	return words.Typed(text, words.Of(n.Title, n.Text))
+}
+
 // Find returns the notes with these words, or that have words starting
 // like them: the archived ones, or the others. Pinned ones come first,
 // then the last written.
 func (s *Store) Find(ctx context.Context, text string, archived bool) ([]Note, error) {
-	all, err := load(ctx, s.House.DB, `WHERE n.archived = ? AND `+newest+`ORDER BY n.pinned DESC, v.created_at DESC, v.id DESC`, archived)
-	if text = strings.TrimSpace(text); text != "" && len(words.Of(text)) == 0 { // an emoji
-		return slices.DeleteFunc(all, func(n Note) bool { return !strings.Contains(n.Title+"\n"+n.Text, text) }), err
+	all, err := s.shown(ctx, `WHERE n.archived = ? AND `+newest+`ORDER BY n.pinned DESC, v.created_at DESC, v.id DESC`, archived)
+	return slices.DeleteFunc(all, func(n Note) bool { return !n.has(text) }), err
+}
+
+// shown is load with the notes' photos.
+func (s *Store) shown(ctx context.Context, where string, args ...any) ([]Note, error) {
+	var ps []Photo
+	all, err := house.Read(ctx, s.House, func(tx *sql.Tx) (all []Note, err error) {
+		if ps, err = pictures(ctx, tx, `true`); err != nil {
+			return nil, err
+		}
+		return load(ctx, tx, where, args...)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return slices.DeleteFunc(all, func(n Note) bool { return !words.Typed(text, words.Of(n.Title, n.Text)) }), err
+	for _, p := range ps {
+		if i := slices.IndexFunc(all, func(n Note) bool { return n.ID == p.Note }); i >= 0 {
+			all[i].Photos = append(all[i].Photos, p)
+		}
+	}
+	return all, nil
 }
 
 // Note returns a note as version has it (0: the newest).
 func (s *Store) Note(ctx context.Context, id int64, version int) (Note, error) {
-	return note(ctx, s.House.DB, id, version)
+	return house.Read(ctx, s.House, func(tx *sql.Tx) (Note, error) {
+		n, err := note(ctx, tx, id, version)
+		if err != nil {
+			return Note{}, err
+		}
+		n.Photos, err = pictures(ctx, tx, `p.note_id = ?`, id)
+		return n, err
+	})
 }
 
 func note(ctx context.Context, q db.Querier, id int64, version int) (Note, error) {
@@ -313,6 +347,9 @@ func (s *Store) Delete(ctx context.Context, by house.By, id int64) (int64, error
 			return err
 		}
 		a.Subject = n.Title
+		if _, err := a.ExecContext(ctx, `DELETE FROM notes_photos WHERE note_id = ?`, id); err != nil {
+			return err
+		}
 		// Each version points at the one before.
 		for number := n.Current; number > 0; number-- {
 			if _, err := a.ExecContext(ctx, `DELETE FROM notes_versions WHERE note_id = ? AND number = ?`, id, number); err != nil {

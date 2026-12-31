@@ -27,6 +27,12 @@ var ca = map[string]string{
 	"error.photo_many": "Són massa fotos de cop: com a molt, %d.",
 	"error.photo_none": "Primer tria una foto.",
 
+	"photo.add":      "Afegeix una foto",
+	"photo.of":       "Foto: %s",
+	"photo.caption":  "Què s'hi veu",
+	"photo.added_by": "%s, %s",
+	"photo.remove":   "Treu aquesta foto",
+
 	"offline.title": "No s'arriba a casa",
 	"offline.form":  "No s'ha pogut connectar amb Niuet. No s'ha perdut res: torna-ho a provar.",
 

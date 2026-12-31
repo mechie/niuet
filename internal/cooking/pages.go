@@ -58,7 +58,7 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
 		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
 		"clock":   func(s int) string { return clock(p, s) },
-		"noteURL": noteURL, "photoURL": photoURL,
+		"noteURL": noteURL,
 		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
 		"join":    func(v []string) string { return strings.Join(v, ", ") },
 		"minutes": func(n int) string { return minutes(p, n) },
@@ -113,7 +113,7 @@ func routes(a *web.App, mux web.Router) {
 type pages struct {
 	*web.App
 	*Store
-	sent sentForms
+	sent web.SentForms
 }
 
 // recipeID reads the number a recipe's address starts with: "4-slug".
@@ -238,7 +238,7 @@ func rounded(stars float64) Score { return Score(math.Round(stars)) }
 type recipePage struct {
 	Recipe
 	URL    string
-	Key    string // tells the forms for a note and photos from others, for sentForms
+	Key    string // tells the forms for a note and photos from others, for web.SentForms
 	Old    bool   // not the newest version
 	Rating Score
 	Rated  int // the version Rating is of

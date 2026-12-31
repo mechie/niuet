@@ -31,7 +31,7 @@ type cookPage struct {
 	URL      string
 	Log      CookLog
 	Was      string   // what the form started from, for cookSave; "": a new cook
-	Key      string   // tells the form from another, for sentForms
+	Key      string   // tells the form from another, for web.SentForms
 	Newer    bool     // someone wrote something meanwhile, that saving again goes over
 	Theirs   []string // that
 	Mine     Score
@@ -201,11 +201,11 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if sent.saved {
-		s.Did(w, r, sent.action)
+	if sent.Saved {
+		s.Did(w, r, sent.Action)
 		web.Redirect(w, r, Path(rec.ID, rec.Title))
 		return
 	}
@@ -223,7 +223,7 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		s.cookRefused(w, r, rec, Cook{}, CookLog{}, l, err)
 		return
 	}
-	sent.saved, sent.action = true, action
+	sent.Saved, sent.Action = true, action
 	s.Did(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }
@@ -263,11 +263,11 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	sent := s.sent.of(r)
+	sent := s.sent.Of(r)
 	sent.Lock()
 	defer sent.Unlock()
-	if sent.saved {
-		s.Did(w, r, sent.action)
+	if sent.Saved {
+		s.Did(w, r, sent.Action)
 		web.Redirect(w, r, Path(rec.ID, rec.Title))
 		return
 	}
@@ -306,7 +306,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		s.cookRefused(w, r, rec, c, was, l, err)
 		return
 	}
-	sent.saved, sent.action = true, action
+	sent.Saved, sent.Action = true, action
 	s.Did(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }

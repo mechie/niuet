@@ -9,7 +9,7 @@ import (
 
 // Markdown is plain text written so that Markdown shows the same, with no
 // more marks in it than that takes: it's read as it is too. A line that
-// starts as an item of a list stays one.
+// starts as an item of a list stays one, and an address is a link.
 func Markdown(s string) string { return markdown(s, true) }
 
 // MarkdownLabel is the same for what's between a link's or a picture's

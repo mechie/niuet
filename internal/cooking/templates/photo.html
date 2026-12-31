@@ -2,14 +2,14 @@
 {{define "content"}}
 {{$d := .Data}}
 <a class="photo" href="{{$d.File.URL}}"><img src="{{$d.File.URL}}" alt="{{with $d.Caption}}{{.}}{{else}}{{$.Title}}{{end}}" width="{{$d.W}}" height="{{$d.H}}"></a>
-<p class="meta">{{with $d.Who}}{{t "cooking.added_by" . $d.On}}{{else}}{{$d.On}}{{end}}</p>
-<form method="post" action="{{$d.URL}}" class="stack">
+<p class="meta">{{with $d.Who}}{{t "photo.added_by" . $d.On}}{{else}}{{$d.On}}{{end}}</p>
+<form method="post" action="{{$d.Page}}" class="stack">
   <input type="hidden" name="was" value="{{$d.Caption}}">
-  <label class="field">{{t "cooking.caption"}}<input type="text" name="caption" value="{{$d.Caption}}" autocomplete="off"></label>
+  <label class="field">{{t "photo.caption"}}<input type="text" name="caption" value="{{$d.Caption}}" autocomplete="off"></label>
   <button class="primary">{{t "action.save"}}</button>
 </form>
-<form method="post" action="{{$d.URL}}" class="away stack">
+<form method="post" action="{{$d.Page}}" class="away stack">
   {{if $d.Cover}}<button name="cover" value="no">{{t "cooking.uncover"}}</button>{{else}}<button name="cover" value="yes">{{t "cooking.cover"}}</button>{{end}}
-  <button class="remove" name="remove" value="1">{{t "cooking.remove_photo"}}</button>
+  <button class="remove" name="remove" value="1">{{t "photo.remove"}}</button>
 </form>
 {{end}}

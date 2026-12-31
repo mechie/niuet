@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"html"
 	"maps"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -79,23 +77,6 @@ func TestLogCookTwice(t *testing.T) {
 	form.Set("key", other)
 	b.Post("/cooking/r/1/cook", form).To(at)
 	b.Get(at).OK(200).Has("Cooked 3 times")
-
-	var f sentForms
-	sent := func(key string) *sentForm {
-		r := httptest.NewRequest(http.MethodPost, "/", nil)
-		r.PostForm = url.Values{"key": {key}}
-		return f.of(r)
-	}
-	first, none := sent("0"), sent("")
-	if sent("0") != first || sent("") == none {
-		t.Error("a form isn't itself, or one without a key is another")
-	}
-	for i := range sentKept {
-		sent(fmt.Sprint(i + 1))
-	}
-	if len(f.saved) != sentKept || len(f.order) != sentKept || sent(fmt.Sprint(sentKept)) == first || sent("0") == first {
-		t.Errorf("%d forms remembered", len(f.saved))
-	}
 }
 
 // A version that was undone can't have been made.
