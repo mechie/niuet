@@ -36,6 +36,7 @@ var en = map[string]string{
 	"act.house_note.edit":    "Changed a house note: %s",
 	"act.house_note.remove":  "Removed a house note: %s",
 	"act.kitchen.update":     "Updated the kitchen: %s",
+	"act.cooking.import":     "Imported %s",
 
 	"cooking.recipes":         "Recipes",
 	"cooking.search":          "Search recipes",

@@ -80,19 +80,8 @@ func (s *Store) logCook(ctx context.Context, by house.By, recipe int64, l CookLo
 				return err
 			}
 		}
-		res, err := a.ExecContext(ctx, `INSERT INTO cooking_cooks (revision_id, created_at) SELECT id, ? FROM cooking_revisions WHERE recipe_id = ? AND number = ?`,
-			stamp(a), recipe, l.Version)
+		cook, err := insertCook(ctx, a, recipe, l)
 		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return cmpErr(err, house.ErrNotFound)
-		}
-		cook, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		if err := saveCook(ctx, a, recipe, cook, l); err != nil {
 			return err
 		}
 		if r.Status == Queued {
@@ -130,6 +119,22 @@ func told(ctx context.Context, a *house.Act, recipe int64, l CookLog) (Cook, err
 		}
 	}
 	return Cook{}, nil
+}
+
+// insertCook adds a cook of a recipe's version.
+func insertCook(ctx context.Context, a *house.Act, recipe int64, l CookLog) (cook int64, err error) {
+	res, err := a.ExecContext(ctx, `INSERT INTO cooking_cooks (revision_id, created_at) SELECT id, ? FROM cooking_revisions WHERE recipe_id = ? AND number = ?`,
+		stamp(a), recipe, l.Version)
+	if err != nil {
+		return 0, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return 0, cmpErr(err, house.ErrNotFound)
+	}
+	if cook, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	return cook, saveCook(ctx, a, recipe, cook, l)
 }
 
 func cmpErr(err, otherwise error) error {
