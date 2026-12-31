@@ -49,6 +49,9 @@ type Section struct {
 	// Shopping tells the others where to put what the house has run out
 	// of; nil: it has nowhere. One section can.
 	Shopping func(context.Context, *house.House) (Shopping, error)
+	// Stock is told what's bought; the zero Stock: it keeps none. One
+	// section can.
+	Stock Stock
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)
@@ -69,6 +72,19 @@ type Shopping struct {
 	// On is the list a thing is on already, still to get; the zero Link:
 	// none.
 	On func(thing string) Link
+}
+
+// Stock knows what the house has run out of. Another section tells it what
+// was bought, by its name, within the action that says so, so that they're
+// undone together.
+type Stock struct {
+	// Got has a thing that's out be there again, and returns its name; "":
+	// it wasn't out, or has run out since the action was made. No two ticks
+	// go by the same name, which undo and redo keep.
+	Got func(ctx context.Context, a *house.Act, thing, tick string) (string, error)
+	// NotGot has what Got did for a tick be out again; "": that didn't
+	// change it, or something has since.
+	NotGot func(ctx context.Context, a *house.Act, tick string) (string, error)
 }
 
 // A Tab is one of the places in the bottom bar.

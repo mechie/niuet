@@ -62,13 +62,14 @@ func clip(s string, n int) string {
 }
 
 // takeToast reads the toast left for this page and clears it. Only a
-// page load takes it: a page app.js fetches (a sheet, a redraw) leaves it.
+// page load takes it, or app.js when it asks for it, as it does after a
+// tick: any other page it fetches (a redraw, one to have at hand) leaves it.
 func (a *App) takeToast(w http.ResponseWriter, r *http.Request) *toast {
 	c, err := r.Cookie(toastCookie)
 	if err != nil {
 		return nil
 	}
-	if m := r.Header.Get("Sec-Fetch-Mode"); m == "cors" || m == "same-origin" {
+	if m := r.Header.Get("Sec-Fetch-Mode"); (m == "cors" || m == "same-origin") && r.Header.Get("Niuet-Toast") == "" {
 		return nil
 	}
 	http.SetCookie(w, &http.Cookie{Name: toastCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})

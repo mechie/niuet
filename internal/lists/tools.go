@@ -17,7 +17,7 @@ import (
 const instructions = `Lists: shared ones that either person ticks off, such as the shopping.
 - "We need eggs" or "add bleach to the market list" is update_lists, everything they mention in one call, then a one-line answer.
 - Make a list only when they ask for a new one. If they name one that isn't there, the answer has those there are: ask which they mean unless it's plain.
-- Lists and the kitchen's stock are separate: ticking or adding something changes nothing in the kitchen.`
+- Ticking something the kitchen has as out, by the same name, puts it back in the kitchen too: the answer says so, and update_kitchen isn't needed for it. Unticking it puts it out again, unless someone has said otherwise since. Adding it to a list again doesn't, and nothing else on a list changes the kitchen.`
 
 type tools struct {
 	*Store
@@ -26,7 +26,7 @@ type tools struct {
 
 // Tools are what an assistant can do with the section.
 func Tools(h *house.House, c web.Caller) []mcp.Tool {
-	t := &tools{Store: &Store{House: h}, c: c}
+	t := &tools{Store: &Store{House: h, Stock: c.Stock}, c: c}
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
 	list := func(d string, items map[string]any) map[string]any {
 		return map[string]any{"type": "array", "items": items, "description": d}
@@ -173,6 +173,17 @@ func didText(did []Done) string {
 			out[len(out)-1] += "; " + what
 		}
 		last = d.List
+	}
+	for _, k := range []struct{ kind, says string }{{"item.tick", "There again in the kitchen"}, {"item.untick", "Out again in the kitchen"}} {
+		var things []string
+		for _, d := range did {
+			if d.Kind == k.kind && d.Thing != "" {
+				things = append(things, d.Thing)
+			}
+		}
+		if len(things) > 0 {
+			out = append(out, k.says+": "+strings.Join(things, ", "))
+		}
 	}
 	return strings.Join(out, ". ")
 }

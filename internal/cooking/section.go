@@ -27,6 +27,7 @@ func Section() web.Section {
 			"cooking.import",
 		},
 		RunsOut:      []string{"stock.out"},
+		Stock:        web.Stock{Got: Got, NotGot: NotGot},
 		Export:       Export,
 		Tools:        Tools,
 		Instructions: instructions,

@@ -10,11 +10,16 @@ import (
 
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/words"
 )
 
 // A Store reads and changes the section's data.
-type Store struct{ House *house.House }
+type Store struct {
+	House *house.House
+	// Stock hears of what's ticked, as bought; the zero Stock: nobody does.
+	Stock web.Stock
+}
 
 // A List is one list, without its items.
 type List struct {
@@ -356,10 +361,10 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 			at = at.Add(-ago)
 			a.Made = at
 		}
-		var since bool // for now, nothing is, even if the clock went back
-		if ago <= 0 {
-			return tick(ctx, a, i, on, at)
+		if ago <= 0 { // nothing is since, even if the clock went back
+			return s.bought(ctx, a, i, on, at)
 		}
+		var since bool
 		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM change_log c JOIN actions a ON a.id = c.action_id
 			WHERE c.table_name = 'lists_items' AND c.row_id = ? AND coalesce(a.made_at, a.at) > ?
 				AND json_remove(c.before, '$.put') IS NOT json_remove(c.after, '$.put'))
@@ -367,8 +372,44 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 			it, db.Time(at), it, on, tickedAt(at)).Scan(&since); err != nil || since {
 			return err
 		}
-		return tick(ctx, a, i, on, at)
+		return s.bought(ctx, a, i, on, at)
 	})
+}
+
+// bought is tickStock for an action that's only this tick, which goes by
+// what it did to the stock, if anything: the history shows those.
+func (s *Store) bought(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) error {
+	thing, err := s.tickStock(ctx, a, i, on, at)
+	if thing == "" {
+		return err
+	}
+	a.Kind, a.Subject = stockKind(on), thing
+	return err
+}
+
+// stockKind is the kind of an action that's one tick and changed the stock.
+func stockKind(on bool) string {
+	if on {
+		return "item.bought"
+	}
+	return "item.unbought"
+}
+
+// tickStock is tick, and tells the stock: what's ticked is there again, and
+// what's unticked is out again if the tick had changed that. It returns the
+// name of the thing in the stock that changed; "": none.
+func (s *Store) tickStock(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) (string, error) {
+	if err := tick(ctx, a, i, on, at); err != nil || i.Ticked == on || s.Stock.Got == nil {
+		return "", err
+	}
+	var name string // which undo and redo keep
+	if err := a.QueryRowContext(ctx, `SELECT concat(id, ' ', tick) FROM lists_items WHERE id = ?`, i.ID).Scan(&name); err != nil {
+		return "", err
+	}
+	if on {
+		return s.Stock.Got(ctx, a, i.Text, name)
+	}
+	return s.Stock.NotGot(ctx, a, name)
 }
 
 // tickedAt writes a moment as ticked_at and lists_said have it.
@@ -388,7 +429,7 @@ func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) erro
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
 	}
-	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0) WHERE id = ?`, tickedAt(at), a.By.User, i.ID)
+	_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = ?, ticked_by = nullif(?, 0), tick = ? WHERE id = ?`, tickedAt(at), a.By.User, a.ID, i.ID)
 	return err
 }
 

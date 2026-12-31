@@ -11,6 +11,8 @@ var ca = map[string]string{
 	"act.item.put":       "%s: afegit",
 	"act.item.tick":      "%s: marcat",
 	"act.item.untick":    "%s: desmarcat",
+	"act.item.bought":    "Torna a haver-hi a la cuina: %s",
+	"act.item.unbought":  "Torna a faltar a la cuina: %s",
 	"act.item.edit":      "%s: canviat",
 	"act.item.move":      "%s: canviat de llista",
 	"act.item.remove":    "%s: tret",

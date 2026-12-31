@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
 )
@@ -16,8 +17,9 @@ func (sd *seeder) toDo() {
 		{List: hardware, Items: []string{"PVC pipe, 40 mm", "Light bulbs"}},
 		{List: party, Items: []string{"Balloons", "Candles"}},
 	}})
+	sd.update(sd.alex, cooking.SetStock{Name: "Butter", Out: new(true)})
+	sd.on(sd.sam, lists.Update{Tick: []lists.On{{List: market, Items: []string{"Butter"}}}}) // so there's some again
 	sd.on(sd.sam, lists.Update{Tick: []lists.On{
-		{List: market, Items: []string{"Butter"}},
 		{List: hardware, Items: []string{"PVC pipe, 40 mm", "Light bulbs"}},
 	}})
 	sd.on(sd.alex, lists.Update{Tick: []lists.On{{List: market, Items: []string{"Eggs"}}}})

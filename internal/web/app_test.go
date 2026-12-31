@@ -341,6 +341,11 @@ func TestToastOnlyOnPages(t *testing.T) {
 		c.Headers["Sec-Fetch-Mode"] = mode
 		c.Get("/shelves").Lacks(`data-hook="toast"`)
 	}
+	kept := c.Cookies["toast"]
+	c.Headers["Niuet-Toast"] = "1" // app.js asks for it
+	c.Get("/shelves").Has(`data-hook="toast"`)
+	delete(c.Headers, "Niuet-Toast")
+	c.Cookies["toast"] = kept
 	c.Headers["Sec-Fetch-Mode"] = "navigate"
 	c.Get("/shelves").Has("Added " + strings.Repeat("é", 199) + "…</span>")
 	for _, bad := range []string{"!", "YT14", "YT0xJms9bm9wZQ", "YT0lenomaz1zaGVsZi5hZGQ"} { // not base64; a=x; a=1&k=nope; a=%zz&k=shelf.add
@@ -548,6 +553,10 @@ func TestShareTarget(t *testing.T) {
 	shop := func(context.Context, *house.House) (web.Shopping, error) { return web.Shopping{}, nil }
 	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Shopping: shop}, {Name: "b", Shopping: shop}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("two sections have a place for the shopping")
+	}
+	stock := web.Stock{Got: func(context.Context, *house.Act, string, string) (string, error) { return "", nil }}
+	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Stock: stock}, {Name: "b", Stock: stock}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
+		t.Error("two sections keep the stock")
 	}
 }
 

@@ -35,6 +35,183 @@ func TestShoppingList(t *testing.T) {
 	}
 }
 
+// Ticking what the kitchen is out of says so, and its Undo takes back both.
+func TestListsBought(t *testing.T) {
+	for name, opts := range map[string][]option{"js": {seeded}, "no js": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/lists/1")
+			s.tap(`#items [aria-label="Tick White miso"]`)
+			s.eventually("it's ticked", s.shows(`#items [aria-label="Untick White miso"]`))
+			s.wantText(`[data-hook=toast] span`, "White miso is back in the kitchen")
+			s.tapToLoad(`[data-hook=toast] button`)
+			s.eventually("it's to buy again", s.shows(`#open [aria-label="Tick White miso"]`))
+			s.open("/cooking/kitchen")
+			if s.count(`form:has(input[name=was][value="White miso"]) button[name=out][value=no]`) != 1 {
+				t.Error("the kitchen still has it")
+			}
+		})
+	}
+}
+
+// Two pages asked for at once may both have the toast: it's shown once.
+func TestListsBoughtOnce(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "answer the next with the same page", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch, said = document.documentElement.dataset;
+		let first;
+		said.times = 0;
+		new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => {
+			if (n.dataset && n.dataset.hook === "toast") said.times++;
+		}))).observe(document.querySelector("main"), { childList: true });
+		window.fetch = async (url, how) => {
+			if (!(how && how.headers && how.headers["Niuet-Toast"])) return real(url, how);
+			const r = await real(url, how);
+			if (first) {
+				said.again = "yes";
+				return first.clone();
+			}
+			if (r.ok) first = r.clone();
+			return r;
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's said", s.shows(`[data-hook=toast]`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it's answered again", s.shows(`[data-again]`))
+	s.settle()
+	if s.count(`[data-times="1"]`) != 1 { // it may have faded by now
+		t.Error("it wasn't said once")
+	}
+}
+
+// What the page asks for as a form is sent leaves the form's toast for the
+// page it goes to.
+func TestListsToastOfForm(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "look as the form's answer comes", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let looked;
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				const r = await real(url, how);
+				await new Promise((go) => { looked = go; window.dispatchEvent(new Event("online")); });
+				return r;
+			}
+			if (how && how.headers && how.headers["Niuet-Open"]) {
+				if (!looked) return new Response("", { status: 503 }); // so the tick isn't seen yet
+				await (await real(url, how)).text();
+				setTimeout(looked, 100);
+				return new Response("", { status: 503 });
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it's ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tapToLoad(`form[action$="/clear"] button`)
+	s.eventually("it's said", s.shows(`[data-hook=toast]`))
+}
+
+// Nor does one that was under way before it, whose answer comes later.
+func TestListsToastOfFormOverLook(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "a slow look", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let answered, looked;
+		const form = new Promise((go) => { answered = go; });
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				const r = await real(url, how);
+				answered();
+				await looked;
+				return r;
+			}
+			if (how && how.headers && how.headers["Niuet-Toast"] && !looked) {
+				looked = form.then(() => real(url, how)).then((r) => r.text()).catch(() => {});
+				document.body.dataset.looking = "";
+				await looked;
+				throw new TypeError("too late");
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it's looking", s.shows(`body[data-looking]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tapToLoad(`form[action$="/clear"] button`)
+	s.eventually("the form's is said", s.shows(`[data-hook=toast]`))
+}
+
+// If that form can't be sent, what the tick did is still said.
+func TestListsToastAfterFailedForm(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "look as a form fails", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let looked;
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				await new Promise((go) => setTimeout(go, 200)); // the finger has left the screen
+				await new Promise((go) => { looked = go; window.dispatchEvent(new Event("online")); });
+				throw new TypeError("no signal");
+			}
+			if (how && how.headers && how.headers["Niuet-Open"]) {
+				if (!looked) return new Response("", { status: 503 }); // so the tick isn't seen yet
+				setTimeout(looked, 500);
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's ticked", s.shows(`#items [aria-label="Untick White miso"]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tap(`form[action$="/clear"] button`)
+	s.eventually("the tick is said", s.shows(`[data-hook=toast] form`))
+}
+
+// Also if the look that asked for it was still being answered.
+func TestListsToastAfterFailedFormOverLook(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "a slow answer to a look", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let failed, looked;
+		const form = new Promise((go) => { failed = go; });
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				setTimeout(failed, 200);
+				throw new TypeError("no signal");
+			}
+			const r = await real(url, how);
+			if (how && how.headers && how.headers["Niuet-Toast"] && !looked) {
+				looked = true;
+				const text = await r.text();
+				r.text = () => new Promise((go, no) => {
+					how.signal.addEventListener("abort", () => no(how.signal.reason));
+					form.then(() => go(text));
+					document.body.dataset.looking = "";
+				});
+			}
+			return r;
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's looking", s.shows(`body[data-looking]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tap(`form[action$="/clear"] button`)
+	s.eventually("the tick is said", s.shows(`[data-hook=toast] form`))
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)

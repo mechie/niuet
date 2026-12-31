@@ -590,7 +590,7 @@
     sent.forEach(function (e) {
       if (asked[e.page] || (here && here.dataset.poll === e.page)) return;
       asked[e.page] = true;
-      fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000) }).then(function (r) {
+      fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000).signal }).then(function (r) {
         return r.text().then(function () { return r.ok || r.status === 404; }); // all of it, as the copy has to be
       }).then(function (seen) {
         if (seen && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
@@ -608,27 +608,52 @@
     var all = Object.keys(by).map(function (lost) { return by[lost].join(", ") + ": " + lost; });
     if (all.length) say(all.join(" "));
   };
+  // toasted floats what a page has to say of what was sent. Two pages asked
+  // for at once may say the same.
+  var told = {};
+  var toasted = function (text) {
+    var t = new DOMParser().parseFromString(pages.createHTML(text), "text/html").querySelector("[data-toast]");
+    var undo = t && t.querySelector("form").getAttribute("action");
+    if (!t || told[undo]) return;
+    told[undo] = true;
+    document.querySelector("main").append(t); // over one that's there
+    float(t);
+  };
   // look draws again what the page keeps up to date. It waits for a finger
   // to leave the screen: a tap on what's replaced under it is lost. An
   // answer older than one that's shown, or than what was sent since, is
   // dropped: another is coming.
-  var asked = 0, shown = 0, pressed = false;
+  var asked = 0, shown = 0, pressed = false, posting = false, takers = [];
   var look = function () {
     var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
     var sent = waiting.behind(kept.dataset.poll);
     var late = function () { return was !== waiting.sent || place < shown; };
-    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: { "Niuet-Open": "1" }, signal: waiting.soon(10000) }).then(function (r) {
+    var headers = { "Niuet-Open": "1" };
+    // It may have done more than what shows. The toast of a form that's
+    // being sent is for the page it goes to; if it can't be sent, the next
+    // look asks for what's left.
+    var soon = waiting.soon(10000);
+    if (sent.length && !posting) {
+      headers["Niuet-Toast"] = "1";
+      takers.push(soon);
+    }
+    var says = function (text) {
+      if (headers["Niuet-Toast"]) toasted(text); // said once, so also if the rest is dropped
+      return text;
+    };
+    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: soon.signal }).then(function (r) {
+      takers = takers.filter(function (look) { return look !== soon; }); // it has the toast by now
       if (r.status === 404 && !late()) { // it's gone, and the page says so
         location.reload();
         return new Promise(function () {});
       }
-      return r.ok || r.status === 404 ? r.text() : Promise.reject(new Error(r.status));
+      return r.ok || r.status === 404 ? r.text().then(says) : Promise.reject(new Error(r.status));
     }).then(function (text) {
       if (pressed || late()) return;
       shown = place;
       draw(text, kept.dataset.swap);
-      sent.forEach(waiting.drop); // it says so itself now
+      if (headers["Niuet-Toast"]) sent.forEach(waiting.drop); // it says so itself now
       signal(there || !waiting.all().length); // there's signal once nothing waits, not before
     }).catch(function () {
       if (place > shown) signal(false);
@@ -805,6 +830,10 @@
   function post(form, button) {
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
+    posting = true;
+    shown = asked; // the looks under way don't count, also those stopped here:
+    takers.forEach(function (look) { look.abort(); }); // their answer would take this form's toast
+    takers = [];
     files(form, false); // others picked meanwhile would hide what became of these
     body(form, data).then(function (sent) {
       return fetch(form.getAttribute("action") || location.href, {
@@ -842,6 +871,7 @@
         document.close();
       });
     }).catch(function (err) {
+      posting = false;
       delete form.dataset.again;
       each(form.querySelectorAll("[data-save]"), function (b) {
         b.hidden = false; // to try again

@@ -109,8 +109,8 @@ twice, or by two people at once, does no harm. Each tick is an action, as
 every change is, but the history leaves out those made in the app: a
 week's shopping would bury everything else.
 
-Lists and the kitchen's stock are apart: ticking tomatoes doesn't say
-there are tomatoes.
+Lists and the kitchen's stock are apart, but for one thing: ticking what the
+kitchen has as out says it was bought ("Buying it puts it back").
 
 ### Lists work without signal (2026-12-22)
 In a shop the signal is poor and the other person may be adding things.
@@ -155,8 +155,8 @@ script to show in turns, which would be a second way to draw them.
 ### What ran out can go on a list (2026-12-22)
 Saying that something is out is when someone thinks of buying it. The
 toast and the thing itself offer a list to put it on, in one tap; the
-thing says which it's on already. It's an offer: the kitchen and the lists stay
-separate, so ticking "Rice" off a list says nothing about the kitchen.
+thing says which it's on already. It's an offer: not everything that runs
+out is bought again.
 - **Which list**: the one the last such thing is on now. Moving one to the
   right list teaches it, without a setting or a question on every tap. At
   first it's the oldest list, and again once the log has forgotten where the
@@ -164,6 +164,22 @@ separate, so ticking "Rice" off a list says nothing about the kitchen.
 - The kitchen and the lists still don't know each other: a section can say
   which of its actions mean that something ran out, another where the
   shopping goes (`web.Shopping`), and the shell connects them.
+
+### Buying it puts it back (2026-12-31)
+Ticking something the kitchen has as out, by the same name and on any list,
+has it there again, without asking: a question on every tick gets old in a
+shop. The toast says so, with Undo, and so does the history, which leaves
+other ticks out.
+- **Only what's out**: a tick adds nothing to the kitchen, and what isn't
+  the same name isn't guessed.
+- **It's one action**, so undoing it takes back both. Unticking puts it out
+  again if that tick was what changed it and nobody has said otherwise
+  since. Adding it to the list again doesn't: that's the next one to buy.
+- **A tick that waited for signal** changes nothing in the kitchen if the
+  thing ran out after it was made, or may have: the log has forgotten
+  something done since.
+- Lists tell whichever section keeps the stock through the shell
+  (`web.Stock`), so they still don't know each other.
 
 ### Notes keep every version (2026-12-22)
 As recipes do, and for the same reasons; the assistant that changes one

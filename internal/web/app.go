@@ -75,7 +75,8 @@ type App struct {
 	share    string
 	runsOut  []string
 	shopping func(context.Context, *house.House) (Shopping, error) // nil: no section has one
-	kept     [][2]string                                           // each a tab's path and its section's Kept
+	stock    Stock
+	kept     [][2]string // each a tab's path and its section's Kept
 	grants   *oauth.Grants
 	handler  http.Handler
 }
@@ -105,6 +106,12 @@ func New(cfg Config) (*App, error) {
 				return nil, fmt.Errorf("web: %s isn't the only one with a place for the shopping", s.Name)
 			}
 			a.shopping = s.Shopping
+		}
+		if s.Stock.Got != nil {
+			if a.stock.Got != nil {
+				return nil, fmt.Errorf("web: %s isn't the only one that keeps the stock", s.Name)
+			}
+			a.stock = s.Stock
 		}
 		a.quiet = append(a.quiet, s.Quiet...)
 		a.runsOut = append(a.runsOut, s.RunsOut...)
@@ -157,6 +164,10 @@ func (a *App) Shopping(ctx context.Context) (Shopping, error) {
 	}
 	return a.shopping(ctx, a.House)
 }
+
+// Stock is told what's bought. Without a section that keeps one, it's the
+// zero Stock.
+func (a *App) Stock() Stock { return a.stock }
 
 // English writes in the default locale.
 func (a *App) English() *i18n.Printer { return a.messages.For(i18n.Default) }
