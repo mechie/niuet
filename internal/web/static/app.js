@@ -643,6 +643,7 @@
       return text;
     };
     return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: soon.signal }).then(function (r) {
+      takers = takers.filter(function (look) { return look !== soon; }); // it has the toast by now
       if (r.status === 404 && !late()) { // it's gone, and the page says so
         location.reload();
         return new Promise(function () {});
@@ -831,7 +832,8 @@
     if (button && button.name) data.append(button.name, button.value);
     posting = true;
     shown = asked; // the looks under way don't count, also those stopped here:
-    takers.splice(0).forEach(function (look) { look.abort(); }); // their answer would take this form's toast
+    takers.forEach(function (look) { look.abort(); }); // their answer would take this form's toast
+    takers = [];
     files(form, false); // others picked meanwhile would hide what became of these
     body(form, data).then(function (sent) {
       return fetch(form.getAttribute("action") || location.href, {

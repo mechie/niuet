@@ -178,6 +178,40 @@ func TestListsToastAfterFailedForm(t *testing.T) {
 	s.eventually("the tick is said", s.shows(`[data-hook=toast] form`))
 }
 
+// Also if the look that asked for it was still being answered.
+func TestListsToastAfterFailedFormOverLook(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "a slow answer to a look", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let failed, looked;
+		const form = new Promise((go) => { failed = go; });
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				setTimeout(failed, 200);
+				throw new TypeError("no signal");
+			}
+			const r = await real(url, how);
+			if (how && how.headers && how.headers["Niuet-Toast"] && !looked) {
+				looked = true;
+				const text = await r.text();
+				r.text = () => new Promise((go, no) => {
+					how.signal.addEventListener("abort", () => no(how.signal.reason));
+					form.then(() => go(text));
+					document.body.dataset.looking = "";
+				});
+			}
+			return r;
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's looking", s.shows(`body[data-looking]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tap(`form[action$="/clear"] button`)
+	s.eventually("the tick is said", s.shows(`[data-hook=toast] form`))
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)
