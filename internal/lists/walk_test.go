@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
 
@@ -68,15 +69,19 @@ func TestTrips(t *testing.T) {
 		now   int
 		want  string
 	}{
-		{"b 1 60, a 1 0", 3661, "[[a] [b]]"},
-		{"b 1 60, a 1 0", 3660, ""}, // still going on
+		{"b 1 60, a 1 0", 3660, "[[a] [b]]"},
+		{"b 1 60, a 1 0", 3659, ""}, // still going on
 		{"b 1 59, a 1 0", 9999, ""}, // too short
 		{"c 1 70, b 1 65, a 1 0", 9999, "[[a] [c b]]"},
 		{"c 1 71, b 1 65, a 1 0", 9999, "[[a] [b] [c]]"},
-		{"d 1 7260, c 1 7200, b 1 3600, a 1 0", 99999, "[[a] [b] [c] [d]]"},
-		{"d 1 7261, c 1 7201, b 1 3600, a 1 0", 99999, "[[c] [d]] [[a] [b]]"},
+		{"d 1 7258, c 1 7198, b 1 3599, a 1 0", 99999, "[[a] [b] [c] [d]]"},
+		{"d 1 3720, c 1 3660, b 1 60, a 1 0", 99999, "[[c] [d]] [[a] [b]]"},
 		// Each person has their own way round.
 		{"d 2 90, c 1 80, b 2 20, a 1 0", 9999, "[[b] [d]] [[a] [c]]"},
+		// While one is at it, nobody's since the shopping started counts.
+		{"c 2 3000, b 1 60, a 1 0", 6599, ""},
+		{"c 2 3000, b 1 60, a 1 0", 6600, "[[a] [b]]"},
+		{"e 3 7200, d 2 6000, c 2 3660, b 1 60, a 1 0", 10799, "[[a] [b]]"},
 		{"a 1 0", 9999, ""},
 		{"", 0, ""},
 	} {
@@ -312,4 +317,40 @@ func TestOrderHolds(t *testing.T) {
 	s.want(t, id, "Corn Alex, Apples Alex, Beans Alex |")
 	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Corn"), true))
 	s.want(t, id, "Apples Alex, Beans Alex | Corn Alex")
+}
+
+// Nor does what someone else learned meanwhile move it.
+func TestOrderHoldsForEveryone(t *testing.T) {
+	s := newStore(t)
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	s.House.Now = func() time.Time { return now }
+	id := s.with(t, "Market", "Beans", "Apples", "Corn")
+	did(t)(s.InShopOrder(t.Context(), alex, id, true))
+	tick := func(by house.By, text string, on bool) {
+		t.Helper()
+		did(t)(s.Tick(t.Context(), by, id, s.find(t, id, text), on))
+	}
+	walk := func(first, then string) {
+		t.Helper()
+		tick(alex, first, true)
+		now = now.Add(time.Minute)
+		tick(alex, then, true)
+	}
+	walk("Apples", "Beans")
+	now = now.Add(24 * time.Hour)
+	tick(alex, "Apples", false)
+	tick(alex, "Beans", false)
+	walk("Beans", "Apples")
+	did(t)(s.Clear(t.Context(), alex, id))
+	for _, text := range []string{"Beans", "Apples"} {
+		if _, err := s.AddItem(t.Context(), alex, id, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(30 * time.Minute)
+	tick(sam, "Corn", true)
+	now = now.Add(31 * time.Minute)
+	s.want(t, id, "Apples Alex, Beans Alex | Corn Alex")
+	now = now.Add(29 * time.Minute)
+	s.want(t, id, "Beans Alex, Apples Alex | Corn Alex")
 }

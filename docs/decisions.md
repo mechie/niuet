@@ -130,7 +130,8 @@ in is the way round the shop. A list learns it, and shows it once someone
 says so in its menu: off, it goes as things are added, which is right for
 any list that isn't shopping.
 - **A trip is one person's ticks with less than an hour between them**, and
-  counts once it's over, or the list would move under whoever is in the shop.
+  counts once nobody has ticked anything for an hour, or the list would move
+  under whoever is in the shop.
   Two people who part ways in the shop each walk their own.
 - **Ticks within five seconds of each other are one stop**, whose things have
   no order among them, and a trip under a minute is none: ticking everything

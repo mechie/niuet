@@ -15,7 +15,7 @@ import (
 // ticked in on past trips, whoever went.
 
 const (
-	// tripGap without a tick ends a trip.
+	// tripGap without a tick ends a trip, and without anyone's, the shopping.
 	tripGap = time.Hour
 	// stopGap is how close ticks are that say nothing of which thing comes
 	// first: several from one shelf, or all of them once at home.
@@ -88,9 +88,12 @@ func arranged(ctx context.Context, q db.Querier, l List, all []Item, now func() 
 }
 
 // trips are the trips some steps were made on, the last ones first, as the
-// steps are. One that may still be going on isn't among them: the list
-// would change under whoever is in the shop.
+// steps are. While someone may still be shopping, none since anyone started
+// is among them: the list would change under whoever is in the shop.
 func trips(steps []step, now time.Time) []trip {
+	for last := now; len(steps) > 0 && last.Sub(steps[0].at) < tripGap; steps = steps[1:] {
+		last = steps[0].at
+	}
 	type walk struct {
 		trip
 		first, last time.Time // of its steps
@@ -99,7 +102,7 @@ func trips(steps []step, now time.Time) []trip {
 	on := map[int64]*walk{} // each person's, as far back as we are
 	for _, t := range steps {
 		w := on[t.user]
-		if w == nil || w.first.Sub(t.at) > tripGap {
+		if w == nil || w.first.Sub(t.at) >= tripGap {
 			w = &walk{last: t.at, first: t.at.Add(2 * stopGap)}
 			on[t.user], all = w, append(all, w)
 		}
@@ -111,7 +114,7 @@ func trips(steps []step, now time.Time) []trip {
 	}
 	var out []trip
 	for _, w := range all {
-		if now.Sub(w.last) > tripGap && w.last.Sub(w.first) >= tripMin {
+		if w.last.Sub(w.first) >= tripMin {
 			slices.Reverse(w.trip)
 			out = append(out, w.trip)
 		}
