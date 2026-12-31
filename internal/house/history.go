@@ -69,7 +69,7 @@ func (h *House) HistoryOf(ctx context.Context, table string, row int64) ([]Actio
 }
 
 func (h *House) actions(ctx context.Context, where string, args ...any) ([]Action, error) {
-	rows, err := h.DB.QueryContext(ctx, actionQuery+where, args...)
+	rows, err := h.DB.QueryContext(ctx, actionQuery+where, args...) // #nosec G202 -- the callers' constants
 	if err != nil {
 		return nil, err
 	}
