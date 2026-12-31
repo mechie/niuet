@@ -59,4 +59,27 @@ func TestIcons(t *testing.T) {
 	if at := step(s, "what's left out", chromedp.Evaluate[string](`location.search`)); !strings.Contains(at, "without=milk") || strings.Contains(at, "sesame") {
 		t.Errorf("the filter leads to %s", at)
 	}
+
+	// So does Vegetarian, which goes by what's ticked by then.
+	meatAndFish := []string{"fish", "crustaceans", "molluscs", "beef", "pork", "poultry", "lamb"}
+	for _, tt := range []struct {
+		at   string
+		want int
+	}{
+		{"/cooking?without=fish", 7},
+		{"/cooking?without=" + strings.Join(meatAndFish, "&without="), 7},
+		{"/cooking?without=" + strings.Join(meatAndFish[1:], "&without="), 0},
+	} {
+		s.open(tt.at)
+		step(s, "tap a box and Vegetarian", chromedp.Evaluate[any](`window.before = true;
+			document.querySelector("input[name=without][value=fish]").click();
+			document.querySelector("[data-hook=vegetarian]").click(); 0`))
+		s.eventually("Vegetarian leads on", func(ctx context.Context) bool {
+			ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`!window.before && document.readyState === "complete"`))
+			return err == nil && ok
+		})
+		if at := step(s, "what's left out", chromedp.Evaluate[string](`location.search`)); strings.Count(at, "without=") != tt.want {
+			t.Errorf("from %s, Vegetarian leads to %s; want %d left out", tt.at, at, tt.want)
+		}
+	}
 }

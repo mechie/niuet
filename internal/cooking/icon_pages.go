@@ -82,11 +82,12 @@ func iconRows(p *i18n.Printer, c Contents) []iconRow {
 // what's left out then.
 type vegetarianFilter struct {
 	filter
+	Ticks string // the codes it's about, for app.js
 	codes []string
 }
 
 func vegetarian(p *i18n.Printer, left []string) vegetarianFilter {
-	f := vegetarianFilter{filter: filter{Label: p.T("cooking.vegetarian"), On: true}}
+	f := vegetarianFilter{filter: filter{Label: p.T("cooking.vegetarian"), On: true}, Ticks: strings.Join(notVegetarian, " ")}
 	var more []string
 	for _, code := range notVegetarian { // hidden ones too
 		if !slices.Contains(left, code) {

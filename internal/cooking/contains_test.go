@@ -385,8 +385,8 @@ func TestWithoutPage(t *testing.T) {
 		t.Error(got)
 	}
 	const veg = "without=gluten&amp;without=fish&amp;without=crustaceans&amp;without=molluscs&amp;without=beef&amp;without=pork&amp;without=poultry&amp;without=lamb"
-	r.Has(`href="/cooking?status=queued&amp;` + veg + `" data-hook="vegetarian"`)
-	r = b.Get("/cooking?" + strings.ReplaceAll(veg, "&amp;", "&")).OK(200).Has(`href="/cooking?without=gluten" aria-current="true" data-hook="vegetarian"`).Lacks("Checked</h2>")
+	r.Has(`href="/cooking?status=queued&amp;` + veg + `" data-ticks="without fish crustaceans molluscs beef pork poultry lamb" data-hook="vegetarian"`)
+	r = b.Get("/cooking?" + strings.ReplaceAll(veg, "&amp;", "&")).OK(200).Has(`href="/cooking?without=gluten" aria-current="true" data-ticks=`).Lacks("Checked</h2>")
 	if got := titles(r); got != "Jam" {
 		t.Error(got)
 	}

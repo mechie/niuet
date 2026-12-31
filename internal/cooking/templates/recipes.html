@@ -19,7 +19,7 @@
     {{end}}</div>
     <div id="left-out" class="left-out" data-typed>
       <p class="meta">{{with .LeftOut}}{{.}}{{else}}{{t "cooking.nothing_out"}}{{end}}</p>
-      <a class="chip" href="{{.Vegetarian.URL}}"{{if .Vegetarian.On}} aria-current="true"{{end}} data-hook="vegetarian">{{.Vegetarian.Label}}</a>
+      <a class="chip" href="{{.Vegetarian.URL}}"{{if .Vegetarian.On}} aria-current="true"{{end}} data-ticks="without {{.Vegetarian.Ticks}}" data-hook="vegetarian">{{.Vegetarian.Label}}</a>
     </div>
     <noscript><button>{{t "cooking.search"}}</button></noscript>
   </details>
