@@ -529,15 +529,15 @@ func TestTimersApart(t *testing.T) {
 	step(s, "stop the clock", chromedp.Evaluate[bool](`(() => { const now = Date.now(); Date.now = () => now; return true; })()`))
 	s.tap(`[data-timer]`)
 	s.tap(`[data-timer]`)
-	s.tap(`.timer`)
+	s.tap(`.timer button`)
 	time.Sleep(600 * time.Millisecond) // they look twice
 	if n := s.count(`.timer`); n != 1 {
 		t.Errorf("%d timers left of two that end together", n)
 	}
-	s.tap(`.timer`)
+	s.tap(`.timer button`)
 	step(s, "have old ones", chromedp.Evaluate[bool](`(() => {
 		for (const [id, hours] of [["a", 1], ["b", 25]]) {
-			localStorage.setItem("timer " + id, JSON.stringify({ id, ends: Date.now() - hours * 3600000, step: id, stop: "Stop", done: "Done" }));
+			localStorage.setItem("timer " + id, JSON.stringify({ id, ends: Date.now() - hours * 3600000, what: id, page: "/cooking" }));
 		}
 		return true;
 	})()`))
@@ -624,6 +624,10 @@ func TestCookingMode(t *testing.T) {
 	// a tap for good.
 	step(s, "shorten", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 2`))
 	s.tap(`[data-timer]`)
+	what := s.text(`.timer a`)
+	if what == "" || strings.HasPrefix(what, "Step") {
+		t.Errorf("the timer is called %q", what)
+	}
 	// A step longer than the screen: the next is shown from its top.
 	step(s, "scroll down", chromedp.Evaluate[any](`document.querySelector(".now").style.minHeight = "2000px"`))
 	s.tap(`[data-key=next]`)
@@ -637,8 +641,8 @@ func TestCookingMode(t *testing.T) {
 	}
 	s.tapToLoad(`.steps-top a[href="/cooking/r/2-smoky-black-bean-chili?for=7"]`)
 	s.eventually("it to ring", s.shows(`.timer.done`))
-	s.wantText(`body > [role=alert].unseen`, "Time's up: Step 2 of 4")
-	s.tap(`.timer`)
+	s.wantText(`body > [role=alert].unseen`, "Time's up: "+what)
+	s.tap(`.timer.done`)
 	s.open(at)
 	if s.count(`.timer`) != 0 {
 		t.Error("the timer is still there")
@@ -653,7 +657,7 @@ func TestCookingMode(t *testing.T) {
 		t.Errorf("%d timers", n)
 	}
 	for range 2 {
-		s.tap(`.timer`)
+		s.tap(`.timer button`)
 	}
 	if s.count(`.timer`) != 0 {
 		t.Error("a timer is still there")

@@ -18,9 +18,9 @@ type stepsPage struct {
 	Step, Of   int
 	Text       []amount.Part
 	Needs      []ingredientRow // what the step uses
-	Timers     []int           // in seconds
-	Prev, Next string          // Next is where to say how it went, after the last
-	Ahead      string          // the pages to have on the phone, for no signal
+	Timers     []amount.Time
+	Prev, Next string // Next is where to say how it went, after the last
+	Ahead      string // the pages to have on the phone, for no signal
 }
 
 // Dots are the steps, each whether it's been got to.

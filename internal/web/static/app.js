@@ -25,8 +25,11 @@
 //                  unticks them if they all are
 //   data-awake     the screen stays on while this is in the page
 //   data-timer="n" hidden button shown here: a tap starts a timer of n
-//                  seconds in the data-timers element, which rings until
-//                  it's tapped (its texts are data-stop and data-done)
+//                  seconds for what data-what says, which goes on over
+//                  every page until it's stopped. Its phone also gets a
+//                  notification when it ends
+//   data-timers    where they are, each made from its template (its texts
+//                  are data-stop and data-done)
 //   data-poll="/url"  keeps the elements data-swap names as they are on
 //                  that page, while this is in the page
 //   data-tick      form of one button that says what something should be
@@ -331,6 +334,7 @@
       was.replaceWith(now);
       others(now);
       timers(now);
+      offerBells(now);
       var say = now.querySelector("[data-say]"), old = was.querySelector("[data-say]");
       var says = function (s) { return s && (s.dataset.say || s.textContent); };
       if (said && say && says(say) !== says(old)) said.textContent = says(say);
@@ -531,7 +535,7 @@
     try {
       localStorage.setItem(nameOf(t), JSON.stringify(t));
     } catch (e) {
-      unkept.push(t);
+      if (!unkept.some(same(t))) unkept.push(t);
     }
   };
   var drop = function (t) {
@@ -547,30 +551,45 @@
   up.className = "unseen";
   up.setAttribute("role", "alert");
   document.body.append(up);
+  // The server sends this phone a notification when it ends, unless it's
+  // stopped, or rings here in sight. told: it's been asked to.
+  var toServer = function (path, form) { return fetch(path, { method: "POST", credentials: "same-origin", body: new URLSearchParams(form) }); };
+  var callOff = function (t) {
+    if (!t.told) return;
+    toServer("/notifications/off", { endpoint: t.told, tag: "timer-" + t.id }).catch(function () {});
+    navigator.serviceWorker.ready.then(function (r) { return r.getNotifications({ tag: "timer-" + t.id }); })
+      .then(function (all) { each(all, function (n) { n.close(); }); }).catch(function () {});
+    t.told = "";
+  };
+  var announce = function (t) {
+    var at, left = t.ends - Date.now();
+    try {
+      at = JSON.parse(localStorage.getItem("push")).at;
+    } catch (e) {}
+    if (!at || t.told || left <= 0) return;
+    t.told = at;
+    toServer("/notifications", { endpoint: at, tag: "timer-" + t.id, title: t.what, path: t.page, in: Math.ceil(left / 1000) }).then(function (r) {
+      if (!r.ok) return;
+      if (running().some(same(t))) return keep(t);
+      t.told = at; // it was stopped meanwhile, maybe before the server knew of it
+      callOff(t);
+    }, function () { t.told = ""; }); // when there's signal
+  };
   var run = function (t) {
     var rang = 0, box = document.querySelector("[data-timers]");
-    if (!box) {
-      box = document.createElement("div");
-      box.className = "timers";
-      box.dataset.timers = "";
-      document.body.append(box);
-    }
-    var b = document.createElement("button"), left = document.createElement("span"), of = document.createElement("span");
-    b.type = "button";
-    b.className = "timer";
-    b.timer = t;
-    var stop = document.createElement("span");
-    stop.className = "unseen";
-    stop.textContent = t.stop + ":";
-    of.className = "meta";
-    of.textContent = t.step;
-    b.append(stop, " ", left, " ", of);
-    box.append(b);
+    var row = box.querySelector("template").content.firstElementChild.cloneNode(true);
+    var what = row.querySelector("a"), left = row.querySelector(".left"), stop = row.querySelector("button");
+    row.timer = t;
+    what.textContent = t.what;
+    what.href = t.page;
+    stop.setAttribute("aria-label", box.dataset.stop + ": " + t.what);
+    box.insertBefore(row, Array.from(box.querySelectorAll(".timer")).find(function (o) { return o.timer.ends > t.ends; }) || null);
+    announce(t);
     var going = setInterval(tick, 250);
     function tick() {
-      if (!b.isConnected || !running().some(same(t))) { // stopped, maybe elsewhere
+      if (!row.isConnected || !running().some(same(t))) { // stopped, maybe elsewhere
         clearInterval(going);
-        b.remove();
+        row.remove();
         return;
       }
       var s = Math.ceil((t.ends - Date.now()) / 1000);
@@ -579,18 +598,23 @@
         return;
       }
       if (!rang) {
-        b.classList.add("done");
-        left.textContent = t.done;
-        up.textContent = t.done + ": " + t.step;
+        row.classList.add("done");
+        left.textContent = box.dataset.done;
+        up.textContent = box.dataset.done + ": " + t.what;
+        if (document.visibilityState === "visible") callOff(t);
       }
       if (rang++ % 8 === 0) beep(); // every two seconds
     }
-    b.addEventListener("click", function () {
+    stop.addEventListener("click", function () {
       drop(t);
+      callOff(t);
       tick();
     });
     tick();
   };
+  window.addEventListener("online", function () {
+    each(document.querySelectorAll(".timer"), function (row) { announce(row.timer); });
+  });
   // One that ended long ago doesn't start ringing on a page opened now, but
   // goes on where it does until it's stopped there, or a day has gone by.
   var since = function (hours) { return function (t) { return t.ends > Date.now() - hours * 3600000; }; };
@@ -612,10 +636,9 @@
   timers(document);
   document.addEventListener("click", function (ev) {
     var from = ev.target.closest && ev.target.closest("button[data-timer]");
-    var box = document.querySelector("[data-timers]");
-    if (!from || !box) return;
+    if (!from) return;
     sound();
-    var t = { id: Date.now() + "-" + Math.random(), ends: Date.now() + Number(from.dataset.timer) * 1000, step: from.dataset.step, stop: box.dataset.stop, done: box.dataset.done };
+    var t = { id: Date.now() + "-" + Math.random(), ends: Date.now() + Number(from.dataset.timer) * 1000, what: from.dataset.what, page: location.pathname + location.search };
     keep(t);
     run(t);
   });
@@ -1087,13 +1110,12 @@
   // turned off from another device.
   // An iPad's browser says it's a Mac's.
   var tablet = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  var bells = document.querySelector("[data-push]");
   var tell = function (sub, was) {
     var keys = sub.toJSON().keys;
-    var form = new URLSearchParams({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, origin: location.origin });
-    if (was) form.set("was", was);
-    if (tablet) form.set("kind", "ipad");
-    return fetch("/settings/devices", { method: "POST", credentials: "same-origin", body: form }).then(function (r) {
+    var form = { endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, origin: location.origin };
+    if (was) form.was = was;
+    if (tablet) form.kind = "ipad";
+    return toServer("/settings/devices", form).then(function (r) {
       if (r.status === 404 && was) {
         localStorage.removeItem("push");
         return sub.unsubscribe().then(function () { return false; });
@@ -1105,40 +1127,49 @@
       return true;
     });
   };
+  // How it stands in this browser, once it's known, and what shows it.
+  var stands = "";
   var bell = function (says) {
-    if (!bells) return;
-    bells.hidden = !says;
-    bells.querySelector("button").hidden = says !== "button" && says !== "failed";
-    each(bells.querySelectorAll("[data-push-says]"), function (p) { p.hidden = p.dataset.pushSays !== says; });
+    stands = says;
+    each(document.querySelectorAll("[data-push]"), function (e) {
+      var shows = says && e.querySelector(says === "button" ? "button" : '[data-push-says="' + says + '"]');
+      e.hidden = !shows;
+      e.querySelector("button").hidden = says !== "button" && says !== "failed";
+      each(e.querySelectorAll("[data-push-says]"), function (p) { p.hidden = p !== shows; });
+    });
+  };
+  var offerBells = function (within) {
+    if (within.querySelector("[data-push]")) bell(stands);
   };
   if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) {
     var known = {};
     try {
       known = JSON.parse(localStorage.getItem("push")) || {};
     } catch (e) {}
-    if (known.at ? bells || known.on !== new Date().toDateString() : bells) {
+    var offered = document.querySelector("[data-push]");
+    if (offered || known.at && known.on !== new Date().toDateString()) {
       navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
         if (Notification.permission === "denied") return bell("denied");
         if (!sub || !known.at) return bell("button");
         return tell(sub, known.at).then(function (on) { bell(on ? "" : "button"); });
       }).catch(function () {}); // without signal: it's told later
     }
-    if (bells) {
-      bells.querySelector("button").addEventListener("click", function (ev) {
-        var button = ev.currentTarget;
-        busy(button, true);
-        // Asked at once: Safari only lets a tap ask.
-        Notification.requestPermission().then(function (may) {
-          if (may !== "granted") return bell(may === "denied" ? "denied" : "button");
-          return navigator.serviceWorker.ready.then(function (r) {
-            return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bells.dataset.push });
-          }).then(function (sub) { return tell(sub); }).then(function () {
-            bell("");
-            if (document.querySelector("#notifications")) location.reload(); // which lists it
-          });
-        }).catch(function () { bell("failed"); }).then(function () { busy(button, false); });
-      });
-    }
+    document.addEventListener("click", function (ev) {
+      var button = ev.target.closest && ev.target.closest("[data-push] button");
+      if (!button) return;
+      busy(button, true);
+      // Asked at once: Safari only lets a tap ask.
+      Notification.requestPermission().then(function (may) {
+        if (may !== "granted") return bell(may === "denied" ? "denied" : "button");
+        return navigator.serviceWorker.ready.then(function (r) {
+          return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: button.closest("[data-push]").dataset.push });
+        }).then(function (sub) { return tell(sub); }).then(function () {
+          bell("");
+          each(document.querySelectorAll(".timer"), function (row) { announce(row.timer); });
+          if (document.querySelector("#notifications")) location.reload(); // which lists it
+        });
+      }).catch(function () { bell("failed"); }).then(function () { busy(button, false); });
+    });
   } else if (tablet || /iPhone|iPad/.test(navigator.userAgent)) {
     bell("home");
   }

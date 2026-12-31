@@ -189,6 +189,8 @@ func (a *App) Routes(mux Router) {
 	mux.HandleFunc("GET /offline", a.offline)
 	mux.HandleFunc("GET /settings", a.settings)
 	mux.HandleFunc("POST /settings", a.settingsSave)
+	mux.HandleFunc("POST /notifications", a.notifyLater)
+	mux.HandleFunc("POST /notifications/off", a.notifyOff)
 	mux.HandleFunc("POST /settings/devices", a.deviceSave)
 	mux.HandleFunc("POST /settings/devices/{id}/off", a.deviceOff)
 	mux.HandleFunc("GET /export", a.export)

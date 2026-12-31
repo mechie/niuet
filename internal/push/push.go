@@ -261,6 +261,42 @@ func Queue(ctx context.Context, tx *sql.Tx, device int64, m Message) error {
 	return err
 }
 
+// Later has a message go to the device a user has at an address, and
+// CallOff has the one with a tag not go, if it hasn't yet. Both are
+// house.ErrNotFound if they have no device there.
+func (s *Sender) Later(ctx context.Context, user int64, endpoint string, m Message) error {
+	return s.at(ctx, user, endpoint, func(tx *sql.Tx, device int64) error { return Queue(ctx, tx, device, m) })
+}
+
+func (s *Sender) CallOff(ctx context.Context, user int64, endpoint, tag string) error {
+	return s.at(ctx, user, endpoint, func(tx *sql.Tx, device int64) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM push_messages WHERE device_id = ? AND tag = ?`, device, tag)
+		return err
+	})
+}
+
+func (s *Sender) at(ctx context.Context, user int64, endpoint string, do func(tx *sql.Tx, device int64) error) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM push_devices WHERE endpoint = ? AND user_id = ?`, endpoint, user).Scan(&id); errors.Is(err, sql.ErrNoRows) {
+		return house.ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if err := do(tx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.Wake() // Run may have to wait less now
+	return nil
+}
+
 // waking is what Wake tells Run through.
 func (s *Sender) waking() chan struct{} {
 	s.once.Do(func() { s.wake = make(chan struct{}, 1) })

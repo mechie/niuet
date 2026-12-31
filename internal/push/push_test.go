@@ -512,6 +512,55 @@ func TestDevices(t *testing.T) {
 	reads(0, "")
 }
 
+// A message can be for later, and be called off till then.
+func TestLater(t *testing.T) {
+	t.Parallel()
+	s, b, ctx := newService(t), newBrowser(t), t.Context()
+	at := s.url + "/a"
+	s.add(b.device(1, at))
+	<-s.waking() // for the device
+	later := func(tag string, in time.Duration) {
+		t.Helper()
+		if err := s.Later(ctx, 1, at, Message{Tag: tag, Title: tag, At: s.clock.Add(in), Until: s.clock.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	later("x", time.Minute)
+	later("y", 2*time.Minute)
+	if len(s.waking()) != 1 {
+		t.Error("nothing wakes Run, which may wait too long")
+	}
+	if got, next := s.send(); len(got) != 0 || next != time.Minute {
+		t.Errorf("%d sent early, the next in %v", len(got), next)
+	}
+	if err := s.CallOff(ctx, 1, at, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CallOff(ctx, 1, at, "never"); err != nil {
+		t.Errorf("one there isn't: %v", err)
+	}
+	if got, next := s.send(); len(got) != 0 || next != 2*time.Minute {
+		t.Errorf("%d sent, the next in %v", len(got), next)
+	}
+	for _, err := range []error{s.Later(ctx, 2, at, Message{Tag: "x", Title: "X"}), s.CallOff(ctx, 2, at, "y"), s.CallOff(ctx, 1, at+"b", "y")} {
+		if !errors.Is(err, house.ErrNotFound) {
+			t.Errorf("another's: %v", err)
+		}
+	}
+	s.clock = s.clock.Add(2 * time.Minute)
+	if got, _ := s.send(); len(got) != 1 || b.read(t, got[0].body).Notification.Title != "y" {
+		t.Errorf("%d sent", len(got))
+	}
+	s.DB.Exec(`DROP TABLE push_messages`)
+	if err := s.CallOff(ctx, 1, at, "y"); err == nil {
+		t.Error("it says it was called off")
+	}
+	s.DB.Exec(`DROP TABLE push_devices`)
+	if err := s.CallOff(ctx, 1, at, "y"); err == nil || errors.Is(err, house.ErrNotFound) {
+		t.Errorf("with no database: %v", err)
+	}
+}
+
 func TestKind(t *testing.T) {
 	for agent, want := range map[string]string{
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)": "iphone", "Mozilla/5.0 (iPad; CPU OS 18_7)": "ipad",

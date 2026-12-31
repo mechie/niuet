@@ -267,9 +267,8 @@ var ca = map[string]string{
 	"cooking.next":                "Pas següent",
 	"cooking.done":                "Fet",
 	"cooking.sec":                 "%d s",
+	"cooking.ring_locked":         "Avisa'm també si està blocat",
 	"cooking.timer":               "Posa un temporitzador: %s",
-	"cooking.timer_stop":          "Atura el temporitzador",
-	"cooking.timer_done":          "S'ha acabat el temps",
 
 	"cooking.error.title":      "La recepta necessita un títol.",
 	"cooking.error.tag":        "Una etiqueta no pot tenir comes.",

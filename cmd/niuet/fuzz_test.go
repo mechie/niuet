@@ -243,6 +243,8 @@ var forms = [][2]string{
 	{"/lists/1/items/1", "text=Tomatoes&day=2027-02-28&time=18%3A00&repeat=fixed&every=2&unit=month&who=1&was="},
 	{"/settings/devices", "endpoint=https%3A%2F%2Fweb.push.apple.com%2Fa&p256dh=BCVx&auth=BTBZMqHH6r4Tts7J_aSIgg&origin=https%3A%2F%2Fexample.com&was="},
 	{"/settings/devices/1/off", ""},
+	{"/notifications", "endpoint=https%3A%2F%2Fweb.push.apple.com%2Fa&tag=timer-1&title=Simmer&path=%2Fcooking&in=300"},
+	{"/notifications/off", "endpoint=https%3A%2F%2Fweb.push.apple.com%2Fa&tag=timer-1"},
 	{"/notes/new", "title=Fern&text=**Water**+it&colour=teal"},
 	{"/notes/1", "pinned=yes&archived=no"},
 	{"/notes/1/edit", "base=1&title=Paint&text=Blue&colour=straw"},

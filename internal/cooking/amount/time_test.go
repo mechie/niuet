@@ -2,6 +2,7 @@ package amount
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -62,8 +63,45 @@ func TestTimes(t *testing.T) {
 		"an hour and three quarters; 1 minute and a quarter": "[6300 75]",
 		"1 hour and a quarter of an hour":                    "[4500]",
 	} {
-		if got := fmt.Sprint(Times(text)); got != want {
+		seconds := []int{}
+		for _, at := range Times(text) {
+			seconds = append(seconds, at.Seconds)
+		}
+		if got := fmt.Sprint(seconds); got != want {
 			t.Errorf("%q: %s, want %s", text, got, want)
+		}
+	}
+}
+
+func TestWhat(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"Fry about 8 min. Add the garlic for 1 min.":                    "Fry | Add the garlic",
+		"Pour the stock over it, cover it and leave it for 5 minutes.":  "Pour the stock over it, cover it and leave it",
+		"Boil for 10 minutes, then rest for at least another 5 minutes": "Boil | Rest",
+		"Heat 1.5 l of oil. Simmer (15 to 20 min) and stir":             "Simmer",
+		"For 5 minutes, let it rest. Then eat":                          "Let it rest",
+		"Bake it\nTurn it after 20 min":                                 "Turn it",
+		"After 5 minutes, turn it over; 3 min more":                     "Turn it over | ",
+		"Mix it. Add salt! Simmer for 5 min":                            "Simmer",
+		"10 min":                                                        "",
+		"10 min 5 min":                                                  " | ",
+		"5 min per side":                                                "",
+		"Bake 1 h 30 min - 2 h, then cool 10 min":                       "Bake | Cool",
+		"Deixa-ho reposar durant uns 10 minuts":                         "Deixa-ho reposar",      // typos:ignore-line
+		"Cou-ho al cap de mitja hora":                                   "Cou-ho",                // typos:ignore-line
+		"Hornea durante 40 minutos y deja enfriar otros 10 min":         "Hornea | Deja enfriar", // typos:ignore-line
+		"èpica, 10 min":                                                 "Èpica",                 // typos:ignore-line
+		"Bake at 180 °C for 40 min":                                     "Bake at 180 °C",
+		"Mix. (For 3 min.) Rest":                                        "",
+		"Marinate the   ribs, 2 h":                                      "Marinate the ribs",
+	} {
+		var whats []string
+		for _, at := range Times(text) {
+			whats = append(whats, at.What)
+		}
+		if got := strings.Join(whats, " | "); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
 }

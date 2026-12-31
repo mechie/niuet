@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/push"
+	"github.com/mechie/niuet/internal/words"
 )
 
 // tellFor is how long a notice that can't be sent is worth sending late.
@@ -96,6 +98,11 @@ func (a *App) deviceSave(w http.ResponseWriter, r *http.Request) {
 	} else {
 		err = a.welcome(r.Context(), p, d)
 	}
+	a.answer(w, err)
+}
+
+// answer is app.js's, to what it sent about notifications.
+func (a *App) answer(w http.ResponseWriter, err error) {
 	var v *house.ValidationError
 	switch {
 	case errors.Is(err, house.ErrNotFound):
@@ -103,11 +110,58 @@ func (a *App) deviceSave(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &v):
 		http.Error(w, v.Field, http.StatusUnprocessableEntity)
 	case err != nil:
-		a.Log.Error("turning notifications on", "err", err)
+		a.Log.Error("notifications", "err", err)
 		http.Error(w, "", http.StatusInternalServerError)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+const (
+	// longestTimer is more than any time in a step.
+	longestTimer = 24 * time.Hour
+	// A timer that ends in sight rings there, and calls its notification
+	// off within grace.
+	grace = 3 * time.Second
+	// timerFor is how late one is still worth knowing.
+	timerFor = 30 * time.Minute
+)
+
+// notifyLater has a notification go to the device that asks, for when a
+// timer of its own ends and nobody is looking.
+func (a *App) notifyLater(w http.ResponseWriter, r *http.Request) {
+	if a.Push == nil {
+		a.NotFound(w, r)
+		return
+	}
+	f := r.PostForm
+	in, err := strconv.Atoi(f.Get("in"))
+	left, title, tag, path := time.Duration(in)*time.Second, words.Line(f.Get("title")), f.Get("tag"), f.Get("path")
+	switch {
+	case err != nil || in <= 0 || in > int(longestTimer/time.Second):
+		err = house.Invalid("in", "error.choice")
+	case title == "":
+		err = house.Invalid("title", "error.choice")
+	case !strings.HasPrefix(tag, "timer-") || len(tag) > 100:
+		err = house.Invalid("tag", "error.choice")
+	case !localPath(path):
+		err = house.Invalid("path", "error.choice")
+	default:
+		at := a.now().Add(left + grace)
+		err = a.Push.Later(r.Context(), a.User(r).ID, f.Get("endpoint"), push.Message{
+			Tag: tag, Title: title, Body: a.Printer(r).T("timer.done"), Path: path, At: at, Until: at.Add(timerFor),
+		})
+	}
+	a.answer(w, err)
+}
+
+// notifyOff has it not go after all.
+func (a *App) notifyOff(w http.ResponseWriter, r *http.Request) {
+	if a.Push == nil {
+		a.NotFound(w, r)
+		return
+	}
+	a.answer(w, a.Push.CallOff(r.Context(), a.User(r).ID, r.PostForm.Get("endpoint"), r.PostForm.Get("tag")))
 }
 
 // welcome adds a device, and sends it the first one, which shows that they
