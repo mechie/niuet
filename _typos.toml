@@ -9,4 +9,5 @@ extend-ignore-re = [
 extend-exclude = [
   "messages_ca.go", # the Catalan catalogs
   "*.svg",
+  "e2e/testdata/axe/", # vendored
 ]
