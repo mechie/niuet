@@ -27,6 +27,9 @@ func TestRead(t *testing.T) {
 		"vegan sausage": "", "vegetarian sausage with egg": "egg", "milk (vegan)": "",
 		"butter (or vegan butter)": "milk", "mantega o mantega vegana": "milk", "butter / vegan butter": "milk", "beef or vegan mince": "beef",
 		"flour (gluten-free if needed)": "gluten", "farina (sense gluten si cal)": "gluten", "flour, not gluten-free": "gluten", "milk, butter or cream": "milk",
+		"milk and vegan cream": "milk", "vegan cream and milk": "milk", "milk chocolate with dairy-free cream": "milk", "llet i nata vegana": "milk",
+		"beef, vegan mince": "beef", "butter, vegan": "", "gluten-free flour, or rice flour": "", "xocolata amb llet": "milk", "vegan sausage + bacon": "pork",
+		"cream (dairy free)": "", "bread (vegan butter)": "gluten",
 		"milk free": "", "free milk": "milk", "without": "", "no": "", "tuna steak": "fish",
 	} {
 		if got := strings.Join(read(name), " "); got != want {
@@ -182,6 +185,28 @@ func TestContents(t *testing.T) {
 	}
 }
 
+// The same words can say something else.
+func TestCheckedReading(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	id := add(t, s, Details{Title: "Toast"}, Content{Ingredients: ingredients("butter / vegan butter")})
+	if _, err := s.Check(t.Context(), alex, id, 0, []string{"milk"}, []string{"milk"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ name, want string }{
+		{"Butter  / vegan butter", "checked milk!(butter / vegan butter)"},
+		{"butter (vegan butter)", "checked milk!(butter / vegan butter)"},
+		{"butter vegan butter", "milk(butter / vegan butter)"},
+	} {
+		if _, err := s.Edit(t.Context(), alex, id, i+1, "", func(_ *Details, c *Content) { c.Ingredients = []Ingredient{{Name: tc.name}} }); err != nil {
+			t.Fatal(err)
+		}
+		if got := in(t, s, id, 0); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestIconsRefuse(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
@@ -195,6 +220,9 @@ func TestIconsRefuse(t *testing.T) {
 	refused(t, try(Icon{Name: " ", Drawing: "spice"}), "name", "cooking.error.name")
 	refused(t, try(Icon{Name: "Clove", Drawing: "milk"}), "drawing", "error.choice")
 	refused(t, try(Icon{Name: "cinnamón", Drawing: "leaf"}), "name", "cooking.error.taken")
+	// An assistant calls the ones every house has by these.
+	refused(t, try(Icon{Name: "Milk", Drawing: "bottle", Words: []string{"casein"}}), "name", "cooking.error.taken")
+	refused(t, try(Icon{Code: "1", Name: "soy", Drawing: "bottle"}), "name", "cooking.error.taken")
 	_, remove := s.RemoveIcon(t.Context(), alex, 7)
 	_, check := s.Check(t.Context(), alex, 7, 0, nil, nil)
 	for _, err := range []error{try(Icon{Code: "7", Name: "Clove", Drawing: "spice"}), try(Icon{Code: "x", Name: "Clove", Drawing: "spice"}), remove, check} {
@@ -282,7 +310,7 @@ func TestIconTools(t *testing.T) {
 	if _, err := a.s.Check(t.Context(), alex, 2, 0, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.call("get_recipe", `{"recipe": 2}`); !strings.Contains(got, "In it: none of the allergens and meats there are icons for. A person has checked.") {
+	if got := a.call("get_recipe", `{"recipe": 2}`); !strings.Contains(got, "In it: no icons to show. A person has checked.") {
 		t.Error(got)
 	}
 	if got := a.call("get_recipe", `{"recipe": 3}`); strings.Contains(got, "In it") {
@@ -313,7 +341,7 @@ func TestIconPages(t *testing.T) {
 	b.Get(at).OK(200).Has("<strong>Gluten</strong> pasta", "Checked what", `data-hook="check"`).Lacks("Not checked", "<strong>Milk</strong>", "maybe")
 	b.edit(t, 1, 1, "", func(_ *Details, c *Content) { c.Ingredients = ingredients("1 onion", "2 quinces") })
 	b.Get(at).OK(200).Has("Not checked").Lacks(`<span class="says"><strong>`)
-	b.Get(at + "/contains").OK(200).Has("Nothing we have an icon for")
+	b.Get(at + "/contains").OK(200).Has("No icons to show")
 	b.Post(at+"/contains", url.Values{"version": {"1"}, "shown": {"gluten"}}).To(at + "?version=1")
 	b.Post(at+"/contains", url.Values{"version": {"2"}}).To(at)
 	b.Get(at).OK(200).Lacks(`class="contains"`)

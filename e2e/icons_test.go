@@ -2,7 +2,10 @@ package e2e
 
 import (
 	"context"
+	"strings"
 	"testing"
+
+	"github.com/chromedp/chromedp"
 )
 
 // What's in a recipe, from its row of icons and a person's check to
@@ -44,5 +47,16 @@ func TestIcons(t *testing.T) {
 	s.eventually("and again lets them go", s.shows(`[data-hook=vegetarian]:not([aria-current])`))
 	if got := s.count(`input[name=without]:checked`); got != 1 {
 		t.Errorf("%d are ticked, want sesame alone", got)
+	}
+
+	// A filter tapped before the list has caught up takes them along.
+	step(s, "tick, untick and go on", chromedp.Evaluate[any](`for (const name of ["sesame", "milk"]) document.querySelector("input[name=without][value=" + name + "]").click();
+		document.querySelector('#filters a[href*="status=keeper"]').click(); 0`))
+	s.eventually("the keepers without milk", func(ctx context.Context) bool {
+		at, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.search`))
+		return err == nil && strings.Contains(at, "status=keeper")
+	})
+	if at := step(s, "what's left out", chromedp.Evaluate[string](`location.search`)); !strings.Contains(at, "without=milk") || strings.Contains(at, "sesame") {
+		t.Errorf("the filter leads to %s", at)
 	}
 }

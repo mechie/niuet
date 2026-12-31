@@ -77,33 +77,55 @@ var meant = func() map[string][]meaning {
 }()
 
 // read is what an ingredient's name says is in it, of the icons every
-// house has. Of two to pick from ("butter or vegan butter") it's what
-// either has.
+// house has. Of two ("butter or vegan butter", "milk and vegan cream")
+// it's what either has.
 func read(name string) []string {
-	var out, part []string
+	var out []string
+	var clauses [][]string // of the one it's at
 	end := func() {
-		for _, code := range readPart(part) {
+		for _, code := range readOne(clauses) {
 			if !slices.Contains(out, code) {
 				out = append(out, code)
 			}
 		}
-		part = nil
+		clauses = nil
 	}
-	for either := range strings.SplitSeq(name, "/") {
-		for _, w := range words.Of(either) {
-			if w == "or" || w == "o" {
-				end()
-				continue
+	for part := range strings.FieldsFuncSeq(name, func(r rune) bool { return strings.ContainsRune("/+&", r) }) {
+		for clause := range strings.FieldsFuncSeq(part, func(r rune) bool { return strings.ContainsRune(",;:()", r) }) {
+			var in []string
+			for _, w := range words.Of(clause) {
+				if slices.Contains(joins, w) {
+					clauses = append(clauses, in)
+					in = nil
+					end()
+					continue
+				}
+				in = append(in, w)
 			}
-			part = append(part, w)
+			clauses = append(clauses, in)
 		}
 		end()
 	}
 	return out
 }
 
-func readPart(in []string) []string {
-	var has, not []string
+// readOne is read for one thing. What a clause says it hasn't is so of all
+// of it ("butter, vegan"), unless that's of a food the clause names itself
+// ("beef, vegan mince").
+func readOne(clauses [][]string) []string {
+	var out, not []string
+	sure := !slices.ContainsFunc(slices.Concat(clauses...), func(w string) bool { return slices.Contains(maybe, w) })
+	for _, in := range clauses {
+		has, hasNot := readClause(in)
+		if len(has) == 0 {
+			not = append(not, hasNot...)
+		}
+		out = append(out, slices.DeleteFunc(has, func(code string) bool { return sure && slices.Contains(hasNot, code) })...)
+	}
+	return slices.DeleteFunc(out, func(code string) bool { return sure && slices.Contains(not, code) })
+}
+
+func readClause(in []string) (has, not []string) {
 	for i := 0; i < len(in); {
 		n := 1
 		if m := meaningAt(in[i:]); m != nil {
@@ -117,16 +139,15 @@ func readPart(in []string) []string {
 		}
 		i += n
 	}
-	if slices.ContainsFunc(in, func(w string) bool { return slices.Contains(maybe, w) }) {
-		return has
-	}
-	return slices.DeleteFunc(has, func(code string) bool { return slices.Contains(not, code) })
+	return has, not
 }
 
 // "Without milk", "gluten-free".
 var (
 	without = []string{"without", "sense", "no"}
 	free    = []string{"free", "lliure"}
+	// joins come between two foods.
+	joins = []string{"or", "o", "and", "i", "with", "amb"}
 	// "Gluten-free if needed", "not vegan": what it hasn't isn't sure.
 	maybe = []string{"if", "si", "not", "for", "per", "can", "pot", "optional", "optionally", "opcional"}
 )

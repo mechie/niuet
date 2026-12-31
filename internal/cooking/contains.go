@@ -278,7 +278,9 @@ func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Cont
 func reads(gs []Ingredient) []string {
 	var out []string
 	for _, g := range gs {
-		out = append(out, words.Key(noted(g.Name, g.Note)))
+		name := noted(g.Name, g.Note)
+		// The same words can be read otherwise: "butter / vegan butter".
+		out = append(out, words.Key(name)+": "+strings.Join(read(name), " "))
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
@@ -303,6 +305,9 @@ func (s *Store) SaveIcon(ctx context.Context, by house.By, i Icon) (action int64
 			}
 		}
 		a.Subject = i.Name
+		if slices.Contains(Icons, words.Key(i.Name)) {
+			return invalid("name", "cooking.error.taken", i.Name)
+		}
 		id, _ := strconv.ParseInt(i.Code, 10, 64)
 		if err := taken(ctx, a, id, i.Name, iconNames); err != nil {
 			return err

@@ -20,7 +20,7 @@
 //                  (one that posts is only previewed so: its button sends it)
 //   data-most="n"  no more than n of its boxes stay ticked: the one ticked
 //                  first makes way
-//   data-typed     its links keep what's typed in that form
+//   data-typed     its links keep what's typed or ticked in that form
 //   data-awake     the screen stays on while this is in the page
 //   data-timer="n" hidden button shown here: a tap starts a timer of n
 //                  seconds in the data-timers element, which rings until
@@ -433,6 +433,15 @@
       each(form.querySelectorAll("input[type=search]"), function (field) {
         if (field.value.trim()) url.searchParams.set(field.name, field.value);
         else url.searchParams.delete(field.name);
+      });
+      // Of what's ticked, only what the link, which is for the address the
+      // page is at, doesn't know: one may untick some itself.
+      var at = new URL(location.href).searchParams;
+      each(preview ? [] : form.querySelectorAll("input[type=checkbox]"), function (box) {
+        if (box.checked === at.getAll(box.name).includes(box.value)) return;
+        var rest = url.searchParams.getAll(box.name).filter(function (v) { return v !== box.value; });
+        url.searchParams.delete(box.name);
+        each(box.checked ? rest.concat(box.value) : rest, function (v) { url.searchParams.append(box.name, v); });
       });
       a.href = url.href;
     });

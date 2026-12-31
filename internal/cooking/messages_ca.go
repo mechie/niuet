@@ -323,7 +323,7 @@ var ca = map[string]string{
 	"cooking.nothing_out":       "No es treu res",
 	"cooking.none_without":      "Cap recepta sense tot això",
 	"cooking.in_it":             "Què porta?",
-	"cooking.in_it.none":        "Res que tingui icona",
+	"cooking.in_it.none":        "Cap icona per mostrar",
 	"cooking.in_it.more":        "Afegeix-ne una altra",
 	"cooking.in_it.save":        "Marca-la com a revisada",
 	"cooking.in_it.packet":      "Això surt dels ingredients tal com estan escrits. Per a les traces, i el que porta una pastilla de brou o una salsa, mira l'envàs.",

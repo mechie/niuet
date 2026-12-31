@@ -507,7 +507,7 @@ func (c Contents) text() string {
 	s := strings.Join(all, ", ")
 	switch {
 	case c.Checked:
-		return cmp.Or(s, "none of the allergens and meats there are icons for") + ". A person has checked."
+		return cmp.Or(s, "no icons to show") + ". A person has checked."
 	case s != "":
 		return s + ". Nobody has checked those with a ?."
 	}

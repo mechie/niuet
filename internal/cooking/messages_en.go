@@ -323,7 +323,7 @@ var en = map[string]string{
 	"cooking.nothing_out":       "Nothing left out",
 	"cooking.none_without":      "No recipes without all of these",
 	"cooking.in_it":             "What's in it?",
-	"cooking.in_it.none":        "Nothing we have an icon for",
+	"cooking.in_it.none":        "No icons to show",
 	"cooking.in_it.more":        "Add another",
 	"cooking.in_it.save":        "Mark as checked",
 	"cooking.in_it.packet":      "This goes by the ingredients as written. For traces, and what's inside a stock cube or a sauce, read the packet.",
