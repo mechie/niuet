@@ -1,0 +1,181 @@
+/* Niuet: mobile-first, one hand, no build step. Each token is
+   light-dark(light, dark): the theme follows the device unless the person
+   picked one in Settings (data-theme on <html>). The tokens are the design
+   system's. */
+@font-face {
+  font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap;
+  src: url(/static/fonts/figtree-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap;
+  src: url(/static/fonts/figtree-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  --bg: light-dark(#f6f1e9, #33302c);
+  --card: light-dark(#fffdf9, #47423c);
+  --raised: light-dark(#ffffff, #4f4943);
+  --nav: light-dark(#fffdf9, #2b2825);
+  --track: light-dark(#ebe3d7, #38342f);
+  --line: light-dark(#ddd3c6, #57514a);
+  --line-strong: light-dark(#cfc3b4, #665e56);
+  --fg: light-dark(#1f1a16, #f3eee8);
+  --muted: light-dark(#5c5148, #c9bfb5);
+  --accent: light-dark(#17646a, #86cfca);
+  --accent-fg: light-dark(#ffffff, #22302f);
+  --accent-soft: light-dark(#dcebe8, #2f4a4a);
+  --accent-soft-fg: light-dark(#124f54, #c5ebe7);
+  --star: light-dark(#c98500, #e9b949);
+  --star-strong: light-dark(#a86a00, #e9b949);
+  --star-empty: light-dark(#e0d5c5, #6b635b);
+  --out: light-dark(#7a5200, #e3bf6a);
+  --danger: light-dark(#a8212b, #ffa1aa);
+  --danger-soft: light-dark(#fbeceb, #4b2f31);
+  --danger-line: light-dark(#e3b3b3, #7a4a4e);
+  --note-straw: light-dark(#f7e3bd, #4a3d2c);
+  --scrim: light-dark(rgba(31,26,22,0.45), rgba(15,13,11,0.62));
+  --tint-red: light-dark(#f0dcd0, #54332a);
+  --tint-orange: light-dark(#f1ddc9, #5e432c);
+  --tint-gold: light-dark(#f4e7cd, #625232);
+  --tint-brown: light-dark(#e6d7c9, #4d3a2b);
+  --tint-cream: light-dark(#f5efe2, #655f52);
+  --tint-green: light-dark(#dfe2cf, #424c35);
+  --tint-pink: light-dark(#f1ddd9, #5e4344);
+  --tint-cocoa: light-dark(#dbd1c8, #3d312a);
+  /* Two shadows, built from colours so light-dark() can pick them. */
+  --hl: light-dark(transparent, rgb(255 255 255 / 0.05));
+  --sh-a: light-dark(rgb(60 40 20 / 0.08), transparent);
+  --sh-b: light-dark(transparent, rgb(0 0 0 / 0.22));
+  --sh-c: light-dark(rgb(60 40 20 / 0.06), transparent);
+  --shadow-1: inset 0 1px 0 var(--hl), 0 1px 2px var(--sh-a), 0 2px 8px var(--sh-b), 0 4px 14px var(--sh-c);
+  --shadow-2: 0 6px 20px light-dark(rgb(60 40 20 / 0.18), rgb(0 0 0 / 0.35));
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 28px;
+  --r-md: 10px; --r-lg: 14px; --r-sheet: 22px; --r-pill: 999px;
+  --tap: 44px;
+  --icon: 22px;
+  /* The bottom bar's height; wide screens have a rail instead. */
+  --bar: calc(78px + env(safe-area-inset-bottom, 0px));
+  --font-sans: Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 40rem; min-height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) var(--s-4) calc(var(--bar) + var(--s-6));
+  font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.42;
+  overflow-wrap: break-word; color: var(--fg); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+body:not(:has(nav.tabs)) { --bar: env(safe-area-inset-bottom, 0px); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); text-underline-offset: 3px; }
+h1 { margin: 6px 4px var(--s-5); font-size: 1.875rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+p { margin: 0 0 var(--s-3); }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.muted, .meta { color: var(--muted); }
+.meta { margin: 0; font-size: 0.9375rem; line-height: 1.4; }
+.lead { font-size: 1.25rem; font-weight: 600; margin: var(--s-6) 4px; }
+.error { padding: 10px 14px; border-radius: var(--r-md); background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+/* Text cut short on one line, inside a box that may shrink. */
+.clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+svg.icon {
+  width: var(--icon); height: var(--icon); flex: none; display: block;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* The top of a page: the way back, or the name, and what it can do. */
+header.top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 56px; margin: 0 -8px; }
+.back { display: flex; align-items: center; gap: var(--s-1); min-width: 0; min-height: var(--tap); padding: 0 var(--s-2); font-size: 1rem; font-weight: 600; text-decoration: none; }
+.wordmark { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); color: var(--accent); font-size: 1.75rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+
+/* Buttons */
+.icon-button { width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: 50%; color: var(--fg); }
+.button, button {
+  min-height: var(--tap); padding: 0 var(--s-4); display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1.5px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--fg);
+  font-size: 0.9375rem; font-weight: 600; text-decoration: none;
+}
+button.primary { min-height: 54px; width: 100%; border: 0; background: var(--accent); color: var(--accent-fg); font-size: 1.125rem; font-weight: 700; }
+button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
+
+/* A titled card of rows: Settings, a day of the history. */
+.card { overflow: hidden; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow-1); }
+.group { margin-bottom: var(--s-5); }
+.group > h2 { margin: 0 4px var(--s-2); font-size: 0.9375rem; letter-spacing: 0; color: var(--muted); }
+.setting { padding: 12px 14px 14px; }
+/* Floated, or a legend sits on the fieldset's edge, outside its padding. */
+.setting legend { float: left; width: 100%; font-size: 1rem; font-weight: 600; margin-bottom: 9px; }
+.setting legend + * { clear: both; }
+.setting-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 14px; color: var(--fg); font-size: 1rem; font-weight: 600; text-decoration: none; }
+.setting-row > :first-child { flex: 1; min-width: 0; }
+.setting-row > svg { width: 18px; height: 18px; color: var(--muted); }
+/* A line between rows, drawn clear of the card's edges. */
+.setting + .setting, .acts > li + li { position: relative; }
+.setting + .setting::before, .acts > li + li::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1px solid var(--line); }
+
+/* One of a few: radio buttons drawn as a segmented control. */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-1); border-radius: 12px; background: var(--track); }
+.seg label { position: relative; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { min-height: var(--tap); padding: 0 2px; display: flex; align-items: center; justify-content: center; border-radius: 9px; font-size: 0.9375rem; font-weight: 600; text-align: center; }
+.seg input:checked + span { background: var(--fg); color: var(--bg); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The history: who did what, with its Undo. */
+.acts > li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 6px 8px 14px; }
+.acts > li > div { flex: 1; min-width: 0; }
+.acts > li > .meta { padding-right: 8px; }
+.acts .what { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.3; }
+.acts .undone .what { color: var(--muted); font-weight: 500; }
+.who { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-soft-fg); font-size: 0.8125rem; font-weight: 700; }
+.more { text-align: center; }
+
+/* Nothing here, or nothing reachable: a picture, a sentence, a way on. */
+.empty { display: flex; flex-direction: column; align-items: center; gap: var(--s-5); padding: var(--s-6) var(--s-4); text-align: center; }
+.empty img { width: min(240px, 70%); height: auto; }
+.empty h1, .empty .says { margin: 0; font-size: 1.5rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+
+/* What the last tap did, with its Undo. Without JavaScript it stays in
+   the page; app.js floats it above the bottom bar. */
+.toast { display: flex; align-items: center; gap: 12px; margin-bottom: var(--s-4); padding: 4px 6px 4px 16px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 0.9375rem; font-weight: 600; }
+.toast > span { flex: 1; min-width: 0; padding: 8px 0; }
+.toast button { padding: 0 12px; border: 0; color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.toast.float { position: fixed; z-index: 5; left: var(--s-4); right: var(--s-4); bottom: calc(var(--bar) + var(--s-3)); max-width: 36rem; margin: 0 auto; box-shadow: var(--shadow-2); animation: rise 180ms ease-out; }
+.toast.gone { opacity: 0; transition: opacity 250ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* The bottom bar. */
+nav.tabs {
+  position: fixed; z-index: 3; left: 0; right: 0; bottom: 0;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  height: var(--bar); padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line); background: var(--nav);
+}
+nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 0.8125rem; font-weight: 600; text-decoration: none; }
+nav.tabs a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+nav.tabs svg.icon { width: 24px; height: 24px; }
+
+/* Working (app.js): the tapped button fades, and a bar runs along the
+   top of a page on its way. */
+.busy { opacity: 0.6; pointer-events: none; }
+html.loading::before { content: ""; position: fixed; z-index: 9; top: 0; left: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; animation: along 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards; }
+@keyframes along { from { transform: scaleX(0); } to { transform: scaleX(0.95); } }
+
+@media (min-width: 60rem) {
+  body:has(nav.tabs) { --bar: 0px; padding-bottom: var(--s-6); }
+  nav.tabs { right: auto; top: 0; width: 6.5rem; height: auto; grid-auto-flow: row; grid-auto-rows: 72px; align-content: start; padding: var(--s-4) var(--s-2); border-top: 0; border-right: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

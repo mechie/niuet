@@ -19,7 +19,8 @@ with its name.
 | `oauth_clients`, `oauth_grants`, `oauth_codes`, `oauth_tokens` | assistants' connections; tokens and codes only as hashes |
 | `schema_migrations` | which migrations have run |
 
-An action that undoes another has `undoes`; the other's `undone_by` points
+An action that undoes another has `undoes`, and the other's `kind` after
+`undo:` (or `redo:`, when what it undid was itself an undo); the other's `undone_by` points
 back while the undo stands.
 
 ```sql

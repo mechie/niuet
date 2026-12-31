@@ -14,9 +14,36 @@ import (
 	"github.com/mechie/niuet/internal/db"
 )
 
-// UndoKind is the kind of an action that undoes another; its subject is
-// the other's.
-const UndoKind = "undo"
+// The kind of an action that undoes another is one of these before the
+// other's kind, and its subject is the other's. Undoing an undo is a redo.
+const (
+	undoPrefix = "undo:"
+	redoPrefix = "redo:"
+)
+
+// Undone returns the kind that kind undid, or brought back with redo; ""
+// when kind is neither.
+func Undone(kind string) (was string, redo bool) {
+	if k, ok := strings.CutPrefix(kind, undoPrefix); ok {
+		return k, false
+	}
+	if k, ok := strings.CutPrefix(kind, redoPrefix); ok {
+		return k, true
+	}
+	return "", false
+}
+
+// undoing is the kind of an action that undoes one of kind.
+func undoing(kind string) string {
+	was, redo := Undone(kind)
+	switch {
+	case was == "":
+		return undoPrefix + kind
+	case redo:
+		return undoPrefix + was
+	}
+	return redoPrefix + was
+}
 
 // Undo reverses everything the action id wrote, as an action of its own,
 // and returns that one's ID: undoing it brings the change back. It
@@ -25,7 +52,7 @@ const UndoKind = "undo"
 // ErrUndone when the action is already undone. An assistant can undo only
 // what was done through its own connection: another's is ErrNotFound.
 func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
-	return h.Do(ctx, by, UndoKind, "", func(a *Act) error {
+	return h.Do(ctx, by, undoPrefix, "", func(a *Act) error {
 		old, err := scanAction(a.QueryRowContext(ctx, actionQuery+`WHERE a.id = ?`, id))
 		if err != nil {
 			return err
@@ -36,7 +63,7 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		if old.UndoneBy != 0 {
 			return ErrUndone
 		}
-		a.Subject(old.Subject)
+		a.Kind, a.Subject = undoing(old.Kind), old.Subject
 		changes, err := changesOf(ctx, a.Tx, id)
 		if err != nil {
 			return err

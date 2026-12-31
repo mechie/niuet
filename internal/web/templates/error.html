@@ -1,0 +1,3 @@
+{{define "content"}}
+{{with .Data}}{{template "empty" dict "Art" .Art "Text" (t .Text) "Head" true "URL" .URL "Action" (t .Action)}}{{end}}
+{{end}}

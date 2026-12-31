@@ -74,7 +74,7 @@ secrets:
 # the machine, and MUTATE_WORKERS is how many run at once.
 MUTATE_MEMORY ?= 1G
 MUTATE_WORKERS ?= 2
-MUTATE ?= internal/backup internal/db internal/health internal/house
+MUTATE ?= cmd/niuet internal/backup internal/db internal/fuzzy internal/health internal/house internal/i18n internal/web
 mutate-targets:
 	@for pkg in $(MUTATE); do echo $$pkg; done
 

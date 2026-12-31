@@ -151,7 +151,7 @@ func TestDo(t *testing.T) {
 		if a.By.User != 2 || !a.At.Equal(t0) {
 			t.Errorf("act %+v", a)
 		}
-		a.Subject("Spices")
+		a.Subject = "Spices"
 		_, err := a.Exec(`INSERT INTO shelves (name) VALUES ('Spices')`)
 		return err
 	})
@@ -192,6 +192,22 @@ func TestDo(t *testing.T) {
 	}
 	if _, err := h.Action(ctx, 99); err != ErrNotFound {
 		t.Errorf("a missing action: %v", err)
+	}
+}
+
+// The kind can turn out to be another one once the work is done.
+func TestDoChangesKind(t *testing.T) {
+	h := newHouse(t)
+	id, err := h.Do(t.Context(), By{User: 1}, "shelf.add", "Spices", func(a *Act) error {
+		a.Kind = "shelf.restore"
+		_, err := a.Exec(`INSERT INTO shelves (name) VALUES ('Spices')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err := h.Action(t.Context(), id); err != nil || a.Kind != "shelf.restore" || a.Subject != "Spices" {
+		t.Errorf("%+v, %v", a, err)
 	}
 }
 
@@ -252,7 +268,7 @@ func TestUndo(t *testing.T) {
 	}
 	old, _ := h.Action(ctx, id)
 	a, _ := h.Action(ctx, undo)
-	if old.UndoneBy != undo || a.Undoes != id || a.Kind != UndoKind || a.Subject != "the shelves" || a.Who != "sam" {
+	if old.UndoneBy != undo || a.Undoes != id || a.Kind != "undo:tidy" || a.Subject != "the shelves" || a.Who != "sam" {
 		t.Errorf("undone %+v by %+v", old, a)
 	}
 	if _, err := h.Undo(ctx, By{User: 1}, id); err != ErrUndone {
@@ -266,6 +282,9 @@ func TestUndo(t *testing.T) {
 	}
 	if got := state(t, h); got != after {
 		t.Errorf("redone:\n%s\nwant\n%s", got, after)
+	}
+	if a, _ := h.Action(ctx, redo); a.Kind != "redo:tidy" || a.Subject != "the shelves" {
+		t.Errorf("redone by %+v", a)
 	}
 	if old, _ := h.Action(ctx, id); old.UndoneBy != 0 {
 		t.Errorf("after redoing it still counts as undone: %+v", old)
@@ -326,6 +345,21 @@ func TestUndoLine(t *testing.T) {
 	}
 	if _, err := h.Undo(t.Context(), By{User: 1}, line[0]); err != ErrUndone {
 		t.Errorf("undoing the first again: %v", err)
+	}
+}
+
+func TestUndoneKinds(t *testing.T) {
+	kind := "recipe.edit"
+	for _, want := range []string{"undo:recipe.edit", "redo:recipe.edit", "undo:recipe.edit"} {
+		if kind = undoing(kind); kind != want {
+			t.Fatalf("got %s, want %s", kind, want)
+		}
+		if was, redo := Undone(kind); was != "recipe.edit" || redo != (want[0] == 'r') {
+			t.Errorf("Undone(%s) = %s, %v", kind, was, redo)
+		}
+	}
+	if was, redo := Undone("recipe.edit"); was != "" || redo {
+		t.Errorf("Undone of an ordinary kind = %s, %v", was, redo)
 	}
 }
 

@@ -1,0 +1,7 @@
+{{define "header"}}<header class="top">
+  {{template "wordmark"}}
+  <a class="icon-button" href="/settings" aria-label="{{t "settings.title"}}">{{icon "settings"}}</a>
+</header>{{end}}
+{{define "content"}}
+{{template "empty" dict "Art" "nest" "Text" (t "home.empty") "Head" true "URL" "" "Action" ""}}
+{{end}}
