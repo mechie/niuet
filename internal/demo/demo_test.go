@@ -176,6 +176,7 @@ func TestLengthen(t *testing.T) {
 		"cooking_recipes.status":     true, "cooking_recipes.dish_vessel": true, "cooking_recipes.dish_food": true,
 		"cooking_recipes.dish_colour": true, "cooking_recipes.dish_toppings": true,
 		"cooking_tags.kind": true, "cooking_tastes.strength": true, "cooking_stock.tier": true, "notes_notes.colour": true,
+		"cooking_stock.bought": true, // the name of a tick
 		"cooking_photos.file": true, "notes_photos.file": true, // names of files
 		"cooking_revisions.created_at": true, "cooking_cooks.cooked_on": true, "cooking_cooks.created_at": true, // times
 		"cooking_recipe_notes.created_at": true, "cooking_photos.created_at": true, "lists_items.ticked_at": true,

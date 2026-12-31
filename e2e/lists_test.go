@@ -118,6 +118,38 @@ func TestListsToastOfForm(t *testing.T) {
 	s.eventually("it's said", s.shows(`[data-hook=toast]`))
 }
 
+// Nor does one that was under way before it, whose answer comes later.
+func TestListsToastOfFormOverLook(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "a slow look", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let answered, looked;
+		const form = new Promise((go) => { answered = go; });
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				const r = await real(url, how);
+				answered();
+				await looked;
+				return r;
+			}
+			if (how && how.headers && how.headers["Niuet-Toast"] && !looked) {
+				looked = form.then(() => real(url, how)).then((r) => r.text()).catch(() => {});
+				document.body.dataset.looking = "";
+				await looked;
+				throw new TypeError("too late");
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it's looking", s.shows(`body[data-looking]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tapToLoad(`form[action$="/clear"] button`)
+	s.eventually("the form's is said", s.shows(`[data-hook=toast]`))
+}
+
 // If that form can't be sent, what the tick did is still said.
 func TestListsToastAfterFailedForm(t *testing.T) {
 	s := start(t, seeded)

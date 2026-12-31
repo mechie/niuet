@@ -10,13 +10,9 @@ import (
 	"github.com/mechie/niuet/internal/words"
 )
 
-// Got says that thing, which the kitchen had as out, was bought as an item
-// of a list: it's there again. It's web.Stock's.
-func Got(ctx context.Context, a *house.Act, thing string, item int64) (string, error) {
-	// What it bought another time stays bought.
-	if _, err := a.ExecContext(ctx, `UPDATE cooking_stock SET bought = NULL WHERE bought = ?`, item); err != nil {
-		return "", err
-	}
+// Got says that thing, which the kitchen had as out, was bought with a
+// tick on a list: it's there again. It's web.Stock's.
+func Got(ctx context.Context, a *house.Act, thing, tick string) (string, error) {
 	var id int64
 	var name string
 	err := a.QueryRowContext(ctx, `SELECT id, name FROM cooking_stock WHERE folded = ? AND out`, words.Key(thing)).Scan(&id, &name)
@@ -36,15 +32,15 @@ func Got(ctx context.Context, a *house.Act, thing string, item int64) (string, e
 			return "", err
 		}
 	}
-	_, err = a.ExecContext(ctx, `UPDATE cooking_stock SET out = 0, bought = ? WHERE id = ?`, item, id)
+	_, err = a.ExecContext(ctx, `UPDATE cooking_stock SET out = 0, bought = ? WHERE id = ?`, tick, id)
 	return name, err
 }
 
-// NotGot takes back what Got did for an item, unless someone has said since
+// NotGot takes back what Got did for a tick, unless someone has said since
 // whether there's any.
-func NotGot(ctx context.Context, a *house.Act, item int64) (string, error) {
+func NotGot(ctx context.Context, a *house.Act, tick string) (string, error) {
 	var name string
-	err := a.QueryRowContext(ctx, `UPDATE cooking_stock SET out = 1, bought = NULL WHERE bought = ? RETURNING name`, item).Scan(&name)
+	err := a.QueryRowContext(ctx, `UPDATE cooking_stock SET out = 1, bought = NULL WHERE bought = ? RETURNING name`, tick).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

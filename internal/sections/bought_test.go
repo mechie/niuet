@@ -52,13 +52,17 @@ func (s *shop) tick(item, on string, ago ...string) {
 	s.Post("/lists/1/items/"+item+"/tick", url.Values{"on": {on}, "ago": ago}).To("/lists/1")
 }
 
-// undo takes back the last action.
-func (s *shop) undo() {
+// last is the last action.
+func (s *shop) last() (action int64) {
 	s.Helper()
-	var action int64
 	if err := s.House.DB.QueryRow(`SELECT max(id) FROM actions`).Scan(&action); err != nil {
 		s.Fatal(err)
 	}
+	return action
+}
+
+func (s *shop) undo(action int64) {
+	s.Helper()
 	if _, err := s.House.Undo(s.Context(), house.By{User: 1}, action); err != nil {
 		s.Fatal(err)
 	}
@@ -188,7 +192,7 @@ func TestUnboughtAfterClear(t *testing.T) {
 	s := newShop(t, "Miso")
 	s.tick("1", "yes")
 	s.Post("/lists/1/clear", nil).To("/lists/1")
-	s.undo()
+	s.undo(s.last())
 	s.want("cleared", "")
 	s.tick("1", "no")
 	s.want("back, and unticked", "Miso")
@@ -272,7 +276,7 @@ func TestBoughtTwice(t *testing.T) {
 	update(lists.Update{Tick: both})
 	update(lists.Update{Untick: both})
 	s.want("neither", "Miso")
-	s.undo()
+	s.undo(s.last())
 	s.want("both again", "")
 	s.tick("2", "no")
 	s.want("the one that didn't change it, after undo", "")
@@ -286,14 +290,46 @@ func TestUnboughtAfterUndo(t *testing.T) {
 	s := newShop(t, "Miso")
 	s.tick("1", "yes")
 	s.tick("1", "no")
-	s.undo()
+	s.undo(s.last())
 	s.want("the untick undone", "")
 	s.tick("1", "no")
 	s.want("unticked again", "Miso")
 	s.tick("1", "yes")
 	s.Post("/lists/1/items", url.Values{"text": {"Miso"}}).To("/lists/1#add")
-	s.undo()
+	s.undo(s.last())
 	s.want("adding it again undone", "")
 	s.tick("1", "no")
 	s.want("unticked after that", "Miso")
+}
+
+// Undoing what was said in the kitchen before another tick doesn't give that
+// tick what the one before it did.
+func TestUnboughtOtherTick(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, "Miso", "Rice")
+	s.tick("2", "yes")
+	s.out("Rice", true)
+	out := s.last()
+	s.tick("2", "no")
+	s.out("Rice", false)
+	back := s.last()
+	s.tick("2", "yes")
+	s.undo(back)
+	s.undo(out)
+	s.want("the first tick's", "Miso")
+	s.tick("2", "no")
+	s.want("the second didn't change it", "Miso")
+
+	s.tick("1", "yes")
+	s.out("Miso", true)
+	out = s.last()
+	s.tick("1", "no")
+	s.out("Rice", true)
+	s.Post("/lists/1/items/2/remove", nil)
+	s.Post("/lists/1/items/1", url.Values{"text": {"Rice"}, "list": {"1"}}).To("/lists/1")
+	s.tick("1", "yes")
+	s.undo(out)
+	s.want("both bought by one item", "")
+	s.tick("1", "no")
+	s.want("the one it says now", "Rice")
 }

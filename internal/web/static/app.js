@@ -590,7 +590,7 @@
     sent.forEach(function (e) {
       if (asked[e.page] || (here && here.dataset.poll === e.page)) return;
       asked[e.page] = true;
-      fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000) }).then(function (r) {
+      fetch(e.page, { credentials: "same-origin", signal: waiting.soon(10000).signal }).then(function (r) {
         return r.text().then(function () { return r.ok || r.status === 404; }); // all of it, as the copy has to be
       }).then(function (seen) {
         if (seen && !waiting.all().length) sent.filter(function (o) { return o.page === e.page; }).forEach(waiting.drop);
@@ -623,7 +623,7 @@
   // to leave the screen: a tap on what's replaced under it is lost. An
   // answer older than one that's shown, or than what was sent since, is
   // dropped: another is coming.
-  var asked = 0, shown = 0, pressed = false, posting = false;
+  var asked = 0, shown = 0, pressed = false, posting = false, takers = [];
   var look = function () {
     var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
@@ -633,12 +633,16 @@
     // It may have done more than what shows. The toast of a form that's
     // being sent is for the page it goes to; if it can't be sent, the next
     // look asks for what's left.
-    if (sent.length && !posting) headers["Niuet-Toast"] = "1";
+    var soon = waiting.soon(10000);
+    if (sent.length && !posting) {
+      headers["Niuet-Toast"] = "1";
+      takers.push(soon);
+    }
     var says = function (text) {
       if (headers["Niuet-Toast"]) toasted(text); // said once, so also if the rest is dropped
       return text;
     };
-    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: waiting.soon(10000) }).then(function (r) {
+    return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: soon.signal }).then(function (r) {
       if (r.status === 404 && !late()) { // it's gone, and the page says so
         location.reload();
         return new Promise(function () {});
@@ -826,6 +830,8 @@
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
     posting = true;
+    shown = asked; // the looks under way don't count, also those stopped here:
+    takers.splice(0).forEach(function (look) { look.abort(); }); // their answer would take this form's toast
     files(form, false); // others picked meanwhile would hide what became of these
     body(form, data).then(function (sent) {
       return fetch(form.getAttribute("action") || location.href, {

@@ -5,6 +5,7 @@ package lists
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"time"
 
@@ -399,13 +400,20 @@ func stockKind(on bool) string {
 // what's unticked is out again if the tick had changed that. It returns the
 // name of the thing in the stock that changed; "": none.
 func (s *Store) tickStock(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) (string, error) {
+	was := tickedAt(at)
+	if !on && i.Ticked {
+		if err := a.QueryRowContext(ctx, `SELECT ticked_at FROM lists_items WHERE id = ?`, i.ID).Scan(&was); err != nil {
+			return "", err
+		}
+	}
 	if err := tick(ctx, a, i, on, at); err != nil || i.Ticked == on || s.Stock.Got == nil {
 		return "", err
 	}
+	name := fmt.Sprint(i.ID, " ", was)
 	if on {
-		return s.Stock.Got(ctx, a, i.Text, i.ID)
+		return s.Stock.Got(ctx, a, i.Text, name)
 	}
-	return s.Stock.NotGot(ctx, a, i.ID)
+	return s.Stock.NotGot(ctx, a, name)
 }
 
 // tickedAt writes a moment as ticked_at and lists_said have it.

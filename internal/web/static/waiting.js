@@ -179,7 +179,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
   // locks, though not over plain HTTP, which is only for trying it out.
   function alone(f) {
     if (!how.locks) return f();
-    return how.locks.request("niuet-waiting", { signal: soon(20000) }, f);
+    return how.locks.request("niuet-waiting", { signal: soon(20000).signal }, f);
   }
 
   function drain() {
@@ -195,7 +195,7 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     if (!mine[e.key] && !isStored(e.key)) return drain(); // another page took it back since, or put something in its place
     w.trying();
     return how.fetch(e.url, {
-      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE),
+      method: "POST", credentials: "same-origin", headers: { "Niuet-Go": "1" }, body: body, signal: soon(PATIENCE).signal,
     }).then(function (r) {
       // Refused, or on something that's gone, it won't do better later. An
       // answer that isn't the app's (a café's sign-in page) doesn't count.
@@ -214,11 +214,11 @@ window.niuetWaiting = window.niuetWaiting || function (how) {
     });
   }
 
-  // soon is for a request: poor signal can leave one hanging.
+  // soon stops a request, by its signal: poor signal can leave one hanging.
   function soon(ms) {
     var c = new AbortController();
     setTimeout(function () { c.abort(); }, ms);
-    return c.signal;
+    return c;
   }
   w.soon = soon;
 
