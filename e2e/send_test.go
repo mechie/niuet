@@ -19,8 +19,9 @@ import (
 const shareMenu = `
 	navigator.canShare = function (d) { return d.files.length === 1; };
 	navigator.share = function (d) {
+		if (!navigator.userActivation.isActive) return Promise.reject(new Error("nobody tapped"));
 		window.shared = d;
-		return navigator.userActivation.isActive ? Promise.resolve() : Promise.reject(new Error("nobody tapped"));
+		return Promise.resolve();
 	};`
 
 // noMenu is a browser without one, where a picture is saved.
@@ -95,14 +96,19 @@ func TestSendRecipe(t *testing.T) {
 		t.Errorf("%d of the %d pixels where the title is are dark", dark, of)
 	}
 
+	worked := func() {
+		t.Helper()
+		if n := s.count(`[data-send-failed]:not([hidden])`); n != 0 {
+			t.Error("it says it failed")
+		}
+	}
+	worked()
 	s.tapToLoad(`.parts a:not([aria-current])`)
 	s.tap(`button[data-send]`)
 	if same := step(s, "compare the text", chromedp.Evaluate[bool](`window.shared.text === document.getElementById("sent").value && window.shared.text.length > 100`)); !same {
 		t.Error("the text isn't what's shown")
 	}
-	if n := s.count(`[data-send-failed]:not([hidden])`); n != 0 {
-		t.Error("it says it failed")
-	}
+	worked()
 }
 
 func TestSendWithoutMenu(t *testing.T) {
@@ -129,15 +135,16 @@ func TestSendLongWord(t *testing.T) {
 	s := start(t, seeded)
 	s.onEach(shareMenu + `
 		window.drawn = [];
+		var long = "\u{1F35D}a\u{1F468}\u200D\u{1F373}e\u0301".repeat(20);
 		var fill = CanvasRenderingContext2D.prototype.fillText;
 		CanvasRenderingContext2D.prototype.fillText = function (text) { window.drawn.push(text); fill.apply(this, arguments); };
 		new MutationObserver(function () {
 			var h = document.querySelector("#sent h2");
-			if (h && h.textContent.length !== 120) h.textContent = "\u{1F35D}a\u{1F35D}b".repeat(20);
+			if (h && h.textContent !== long) h.textContent = long;
 		}).observe(document, { childList: true, subtree: true });`)
 	s.open("/cooking/r/2/send")
 	s.eventually("the picture is ready", s.shows(`button[data-send]:not([hidden])`))
-	if got := step(s, "read what was drawn", chromedp.Evaluate[string](`window.drawn.slice(0, 80).join(" ")`)); got != strings.TrimSpace(strings.Repeat("🍝 a 🍝 b ", 20)) {
+	if got := step(s, "read what was drawn", chromedp.Evaluate[string](`window.drawn.slice(0, 80).join(" ")`)); got != strings.TrimSpace(strings.Repeat("🍝 a 👨\u200d🍳 e\u0301 ", 20)) {
 		t.Errorf("drew %q", got)
 	}
 }

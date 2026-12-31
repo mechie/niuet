@@ -199,6 +199,12 @@
     });
   });
 
+  // letters are those of a text as they're seen: an emoji of several
+  // characters is one, but in a browser that can't tell.
+  var letters = function (text) {
+    if (!window.Intl || !Intl.Segmenter) return Array.from(text);
+    return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), function (s) { return s.segment; });
+  };
   // picture draws an element as it's laid out: its images, and each word
   // of its text where it is.
   var picture = function (e) {
@@ -226,7 +232,7 @@
         range.setEnd(node, to);
         var at = range.getClientRects();
         if (at.length > 1 && !letter) { // a word on two lines
-          each(Array.from(node.data.slice(from, to)), function (l) { draw(from, from += l.length, true); });
+          each(letters(node.data.slice(from, to)), function (l) { draw(from, from += l.length, true); });
         } else if (at.length) {
           on.fillText(node.data.slice(from, to), at[0].left - box.left, at[0].top - box.top + up);
         }
