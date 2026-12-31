@@ -111,7 +111,7 @@ func New(cfg Config) (*App, error) {
 	a.grants = oauth.NewGrants(cfg.House.DB, cfg.Now, cfg.Log)
 	mux := http.NewServeMux()
 	a.mux = mux
-	a.routes(mux)
+	a.Routes(mux)
 	for _, s := range cfg.Sections {
 		if s.Routes != nil {
 			s.Routes(a, mux)
@@ -138,7 +138,9 @@ func (a *App) English() *i18n.Printer { return a.messages.For(i18n.Default) }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
 
-func (a *App) routes(mux Router) {
+// Routes registers the shell's own pages, as each section's Routes does
+// its.
+func (a *App) Routes(mux Router) {
 	mux.HandleFunc("GET /{$}", a.home)
 	mux.HandleFunc("GET /manifest.webmanifest", a.manifest)
 	mux.HandleFunc("GET /sw.js", a.serviceWorker)
