@@ -21,7 +21,7 @@
 <script src="/static/waiting.js?v={{.Assets}}" defer></script>
 <script src="/static/app.js?v={{.Assets}}" defer></script>
 </head>
-<body data-offline="{{t "offline.form"}}" data-failed="{{t "error.form"}}">
+<body data-offline="{{t "offline.form"}}" data-failed="{{t "error.form"}}"{{with .At}} data-at="{{.}}"{{end}}>
 {{block "header" .}}<header class="top">
   {{with .Back}}<a class="back" href="{{.URL}}">{{icon "back"}}<span class="clip">{{.Label}}</span></a>{{else}}<span></span>{{end}}
   {{block "actions" .}}{{end}}
@@ -49,7 +49,7 @@
 
 {{/* A page, or a list, with nothing in it: its picture, one sentence and
 the way on. Art is a file in static/art. */}}
-{{define "empty"}}<div class="empty" data-hook="empty">
+{{define "empty"}}<div class="empty" data-hook="empty" data-art="{{.Art}}">
   <img src="/static/art/{{.Art}}.svg" alt="" width="240" height="200">
   {{if .Head}}<h1>{{.Text}}</h1>{{else}}<p class="says">{{.Text}}</p>{{end}}
   {{if .Action}}<a class="button" href="{{.URL}}">{{.Action}}</a>{{end}}
