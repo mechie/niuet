@@ -99,6 +99,10 @@ joins them. A test calls one with the JSON an assistant would send, and
 compares the whole answer (`internal/cooking/tools_test.go`): those words
 are all the assistant has to go on, so read them as it would.
 
+They're served by `cmd/niuet/remote.go` on a listener of its own, with
+`kit/remote` and `kit/oauth` in front; `internal/web/connect.go` has the
+app's side of connecting: the page that allows it, and Settings.
+
 ## Contributing
 
 Send a pull request from a branch, with commits and a title in

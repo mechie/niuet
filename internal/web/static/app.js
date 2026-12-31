@@ -6,6 +6,10 @@
 // with these attributes:
 //
 //   data-toast     a toast to float
+//   data-copy="id" hidden button shown here: copies that field, then
+//                  says data-copied for a moment; if the browser won't
+//                  copy, selects it and shows its data-copy-failed="id"
+//   data-native    form the browser sends itself: its answer leaves the app
 //   data-autosave  form sent on each change; its data-save parts hide
 //
 // Translated text the script shows comes in data-* too (body);
@@ -82,6 +86,30 @@
   };
   each(document.querySelectorAll("[data-toast]"), float);
 
+  each(document.querySelectorAll("button[data-copy]"), function (b) {
+    var field = document.getElementById(b.dataset.copy);
+    if (!field || !navigator.clipboard) return;
+    var label = b.getAttribute("aria-label"), timer;
+    var failed = document.querySelector('[data-copy-failed="' + field.id + '"]');
+    b.hidden = false;
+    b.addEventListener("click", function () {
+      navigator.clipboard.writeText(field.value).then(function () {
+        failed.hidden = true;
+        b.classList.add("copied");
+        b.setAttribute("aria-label", b.dataset.copied);
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          b.classList.remove("copied");
+          b.setAttribute("aria-label", label);
+        }, 2000);
+      }, function () {
+        failed.hidden = false;
+        field.focus();
+        field.select();
+      });
+    });
+  });
+
   // A form shows it's working at once, and a second tap doesn't send it
   // again.
   document.addEventListener("submit", function (ev) {
@@ -95,7 +123,13 @@
     form.dataset.sent = "1";
     busy(ev.submitter, true);
     root.classList.add("loading");
-    if (form.method === "post" && window.fetch) {
+    if (form.method === "post" && form.dataset.native !== undefined) {
+      // The copy of this page the browser keeps for Back will be out of
+      // date: pageshow draws it again.
+      try {
+        sessionStorage.setItem("changed", String(Date.now()));
+      } catch (e) {}
+    } else if (form.method === "post" && window.fetch) {
       ev.preventDefault();
       post(form, ev.submitter);
     }

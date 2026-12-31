@@ -147,3 +147,12 @@ func (r *Response) Lacks(not ...string) *Response {
 	}
 	return r
 }
+
+// Exec runs SQL on the house's database, for what the app can't make on
+// its own.
+func (c *Client) Exec(query string, args ...any) {
+	c.t.Helper()
+	if _, err := c.House.DB.Exec(query, args...); err != nil {
+		c.t.Fatal(err)
+	}
+}

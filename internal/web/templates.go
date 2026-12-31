@@ -38,6 +38,7 @@ func shell() Section {
 	return Section{Templates: sub, Pages: map[string]reflect.Type{
 		"error":    reflect.TypeFor[errorPage](),
 		"history":  reflect.TypeFor[historyData](),
+		"consent":  reflect.TypeFor[consentData](),
 		"home":     nil,
 		"message":  reflect.TypeFor[messageData](),
 		"settings": reflect.TypeFor[settingsData](),

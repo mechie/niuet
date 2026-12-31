@@ -63,6 +63,7 @@ func (sd *seeder) run(login string) {
 	sd.sam = sd.person(Partner, "Sam")
 	sd.recipes()
 	sd.kitchen()
+	sd.assistants()
 }
 
 func (sd *seeder) person(login, name string) house.User {

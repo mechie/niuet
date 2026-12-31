@@ -22,6 +22,27 @@
     <div class="setting" data-save><button class="primary">{{t "action.save"}}</button></div>
   </form>
 </section>
+{{with .Data.Claude}}
+<section class="group" id="claude">
+  <h2>{{t "connect.settings"}}</h2>
+  <div class="card">
+    {{range .List}}
+    <div class="setting-row" data-hook="connection">
+      <span>{{.Name}}<span class="meta">{{t "connect.since" (date .Since)}} · {{if .Write}}{{t "connect.writes"}}{{else}}{{t "connect.reads"}}{{end}}{{with .Used}} · {{t "connect.used" (date .)}}{{end}}</span></span>
+      <form method="post" action="/settings/connections/{{.ID}}/disconnect"><button class="remove" aria-label="{{t "connect.disconnect_name" .Name}}">{{t "connect.disconnect"}}</button></form>
+    </div>
+    {{end}}
+    {{with .URL}}
+    <div class="setting-row copy">
+      <label>{{t "connect.address"}}<input id="connect-url" value="{{.}}" readonly></label>
+      <button type="button" class="plain" data-copy="connect-url" data-copied="{{t "action.copied"}}" aria-label="{{t "connect.copy"}}" hidden>{{icon "copy"}}{{icon "check"}}</button>
+    </div>
+    {{end}}
+  </div>
+  {{if .URL}}<p class="meta hint" role="alert" data-copy-failed="connect-url" hidden>{{t "connect.copy_failed"}}</p>
+  <p class="meta hint">{{t "connect.how"}}</p>{{end}}
+</section>
+{{end}}
 <section class="group">
   <h2>{{t "settings.data"}}</h2>
   <div class="card">
