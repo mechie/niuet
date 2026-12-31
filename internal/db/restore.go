@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ncruces/go-sqlite3"
@@ -36,7 +37,7 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 		}
 	}
 
-	tmp := dbPath + ".restore.tmp"
+	tmp := dbPath + tmpSuffix
 	drop := func() {
 		for _, p := range []string{tmp, tmp + "-wal", tmp + "-shm"} {
 			os.Remove(p)
@@ -71,6 +72,45 @@ func Restore(ctx context.Context, snapshot, dbPath string, force bool, now time.
 	return aside, err
 }
 
+// asidePrefix starts the name of the folder a restore moves the current
+// database into.
+const asidePrefix = "replaced-"
+
+// tmpSuffix ends the name of the copy a restore gets ready.
+const tmpSuffix = ".restore.tmp"
+
+// MovedAside is an error when there's no database at dbPath but a folder
+// beside it holds the one a restore moved aside, the newest if several do: a
+// restore killed just then leaves that, and opening dbPath would start an
+// empty house.
+func MovedAside(dbPath string) error {
+	if _, err := os.Stat(dbPath); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	dir, name := filepath.Split(dbPath)
+	files, err := os.ReadDir(filepath.Clean(dir))
+	if err != nil {
+		return err
+	}
+	for _, f := range slices.Backward(files) { // by name, so by time
+		aside := filepath.Join(dir, f.Name())
+		if !f.IsDir() || !strings.HasPrefix(f.Name(), asidePrefix) {
+			continue
+		}
+		_, err := os.Lstat(filepath.Join(aside, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("there's no database at %s, and can't tell if a restore moved it: %w", dbPath, err)
+		}
+		return fmt.Errorf("there's no database at %s, but a restore moved one into %s: "+
+			"if it was cut short and none is running, delete %s and run it again, or move that folder's files back; "+
+			"to start anew, move the folder elsewhere", dbPath, aside, dbPath+tmpSuffix)
+	}
+	return nil
+}
+
 // moveIn puts the copy at tmp in the database's place, which it moves aside,
 // or back if the copy can't take its place.
 // Making the copy took a while: the app may have started since.
@@ -102,7 +142,7 @@ func moveIn(ctx context.Context, tmp, dbPath string, force bool, now time.Time) 
 			continue
 		}
 		if aside == "" {
-			aside = filepath.Join(dir, "replaced-"+now.UTC().Format(snapshotLayout))
+			aside = filepath.Join(dir, asidePrefix+now.UTC().Format(snapshotLayout))
 			if err := os.Mkdir(aside, 0o700); err != nil {
 				return "", err
 			}

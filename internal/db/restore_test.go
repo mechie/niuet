@@ -278,3 +278,49 @@ func TestRestoreIntoEmpty(t *testing.T) {
 		t.Errorf("aside %q, err %v", aside, err)
 	}
 }
+
+// A restore killed between its two moves leaves the database in the folder
+// it moves it into, and a new one mustn't be started in its place.
+func TestMovedAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "niuet.db")
+	put := func(name ...string) string {
+		t.Helper()
+		p := filepath.Join(append([]string{dir}, name...)...)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Dir(p)
+	}
+	moved := func(what, aside string) {
+		t.Helper()
+		err := MovedAside(path)
+		if (err != nil) != (aside != "") || err != nil && !strings.Contains(err.Error(), "into "+aside+":") || err != nil && !strings.Contains(err.Error(), "delete "+path+".restore.tmp and") {
+			t.Errorf("%s: %v, want it to name %q", what, err, aside)
+		}
+	}
+	moved("a new house", "")
+	put("replaced-20261024-130000Z", "niuet.db-wal")
+	put("backups", "niuet.db")
+	put("replaced-notes")
+	moved("no database in any", "")
+	blind := put("replaced-20261021-120000Z", "niuet.db")
+	if err := os.Chmod(blind, 0); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 { // who can look anywhere
+		if err := MovedAside(path); !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("a folder that can't be looked into: %v", err)
+		}
+	}
+	if err := os.Chmod(blind, 0o700); err != nil { // #nosec G302 -- a folder
+		t.Fatal(err)
+	}
+	moved("one replaced", put("replaced-20261022-120000Z", "niuet.db"))
+	moved("two replaced", put("replaced-20261023-120000Z", "niuet.db"))
+	put("niuet.db")
+	moved("restored", "")
+	if err := MovedAside(filepath.Join(dir, "none", "niuet.db")); err == nil {
+		t.Error("a folder that can't be read passes for one without a database")
+	}
+}
