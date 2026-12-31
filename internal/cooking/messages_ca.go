@@ -216,6 +216,7 @@ var ca = map[string]string{
 	"cooking.guests":              "Convidats",
 	"cooking.guests.add":          "Afegeix un convidat",
 	"cooking.guests.new":          "Algú nou",
+	"cooking.guests.named":        "%s (convidat)",
 	"cooking.guests.name":         "Qui ve",
 	"cooking.tier.always":         "Sempre",
 	"cooking.tier.usually":        "Sovint",

@@ -216,6 +216,7 @@ var en = map[string]string{
 	"cooking.guests":              "Guests",
 	"cooking.guests.add":          "Add a guest",
 	"cooking.guests.new":          "Someone new",
+	"cooking.guests.named":        "%s (guest)",
 	"cooking.guests.name":         "Who visits",
 	"cooking.tier.always":         "Always",
 	"cooking.tier.usually":        "Usually",

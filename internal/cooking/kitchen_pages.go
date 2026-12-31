@@ -281,7 +281,7 @@ func (s *pages) itemForm(w http.ResponseWriter, r *http.Request, d itemPage, now
 		d.People = append(d.People, choice{Value: strconv.FormatInt(u.ID, 10), Label: u.Name})
 	}
 	for _, g := range k.Guests {
-		d.People = append(d.People, choice{Value: string(guestWhose(g.Name)), Label: g.Name})
+		d.People = append(d.People, choice{Value: string(guestWhose(g.Name)), Label: p.T("cooking.guests.named", g.Name)})
 	}
 	d.People = append(d.People, choice{Value: guestMark, Label: p.T("cooking.guests.new")})
 	on := slices.IndexFunc(d.People, func(c choice) bool { return c.Value == string(d.Who) })

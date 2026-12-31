@@ -136,6 +136,7 @@ func TestGuestPages(t *testing.T) {
 	b.Post(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"g:"}, "guest": {"SAM"}}).OK(422).
 		Has("SAM lives here", `value="g:" checked`, `name="guest" value="SAM"`)
 	do(tastes, url.Values{"name": {"Nuts"}, "strength": {"never"}, "who": {"g:"}, "guest": {"Kim & Co"}, "note": {"all"}}, "Guests: Kim &amp; Co, Nuts (all) Never,")
+	b.Get(tastes + "/item").Has(`value="g:Kim &amp; Co">Kim &amp; Co (guest)</label>`) // someone who lives here may have the name too
 	do(tastes, url.Values{"name": {"Figs"}, "strength": {"loves"}, "who": {"g:Kim & Co"}}, "Guests: Kim &amp; Co, Nuts (all) Never, Figs Loves,")
 	b.Post(tastes, url.Values{"name": {"figs"}, "strength": {"loves"}, "who": {"g:Kim & Co"}}).OK(422).Has("Figs is already there", `value="g:Kim &amp; Co" checked`)
 	b.Get(tastes).Has(`href="/cooking/kitchen/tastes/item?who=g%3AKim&#43;%26&#43;Co"`, `href="/cooking/kitchen/guests/item?name=Kim&#43;%26&#43;Co"`,
