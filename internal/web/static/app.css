@@ -108,7 +108,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
   border: 1.5px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--fg);
   font-size: 0.9375rem; font-weight: 600; text-decoration: none;
 }
-button.primary { min-height: 54px; width: 100%; border: 0; background: var(--accent); color: var(--accent-fg); font-size: 1.125rem; font-weight: 700; }
+.primary { min-height: 54px; width: 100%; border: 0; background: var(--accent); color: var(--accent-fg); font-size: 1.125rem; font-weight: 700; }
 button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 
 /* A titled card of rows: Settings, a day of the history. */
@@ -234,7 +234,7 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .cook { display: grid; gap: 7px; }
 .cook p { margin: 0; }
 .cook .title { font-weight: 700; }
-.cook .score { display: flex; align-items: center; gap: var(--s-2); font-size: 0.9375rem; font-weight: 600; }
+.score { display: flex; align-items: center; gap: var(--s-2); font-size: 0.9375rem; font-weight: 600; }
 .from { display: flex; align-items: center; gap: var(--s-2); margin: 0 4px var(--s-3); }
 .from a { display: flex; align-items: center; min-height: var(--tap); font-weight: 600; }
 .version { display: grid; gap: var(--s-1); }
@@ -247,6 +247,45 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .from-to { display: flex; align-items: center; gap: 6px; }
 .from-to svg.icon { width: 16px; height: 16px; color: var(--muted); }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: var(--s-2); }
+
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.foot a { flex: none; display: flex; align-items: center; min-height: var(--tap); margin: -10px 0; font-size: 0.9375rem; font-weight: 600; }
+.primary + .card { margin-top: var(--s-4); }
+
+/* What someone fills in: a name over a box. */
+.field { display: grid; gap: var(--s-2); font-size: 0.9375rem; font-weight: 700; }
+.field legend { margin-bottom: var(--s-2); }
+.field :is(input[type=text], input[type=date], textarea, select) {
+  width: 100%; min-width: 0; min-height: 50px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--fg); font-size: 1.0625rem; font-weight: 500; line-height: 1.4;
+}
+.field textarea[rows="3"] { min-height: 98px; }
+.field textarea { resize: vertical; field-sizing: content; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: var(--s-3); }
+.chip input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.away { margin-top: var(--s-5); text-align: center; }
+
+/* How a cook went. The cat and the dog follow the stars. */
+.rate { gap: var(--s-4); }
+.rate .asks { text-align: center; }
+.rate .asks h1 { margin: 0 0 var(--s-1); font-size: 1.6875rem; }
+.faces { width: 226px; max-width: 70%; margin: 0 auto; }
+.faces :is(.cat-yuck, .cat-sad, .cat-happy, .dog-yuck, .dog-sad, .dog-happy) { display: none; }
+.rate:has([data-cat="yuck"]:checked) .cat-yuck, .rate:has([data-cat="sad"]:checked) .cat-sad, .rate:has([data-cat="happy"]:checked) .cat-happy,
+.rate:has([data-dog="yuck"]:checked) .dog-yuck, .rate:has([data-dog="sad"]:checked) .dog-sad, .rate:has([data-dog="happy"]:checked) .dog-happy { display: inline; }
+.rate:has([data-cat]:not([data-cat="fine"]):checked) .cat-fine, .rate:has([data-dog]:not([data-dog="fine"]):checked) .dog-fine { display: none; }
+/* Ten halves of a star, each its own target; a half is lit up to the one
+   picked. */
+.halves { display: grid; grid-template-columns: repeat(10, minmax(0, 28px)); justify-content: center; }
+.halves label { position: relative; }
+.halves input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.halves svg { overflow: visible; width: 100%; height: 56px; display: block; fill: var(--star-empty); }
+.halves label:has(input:checked) svg, .halves label:has(~ label [data-cat]:checked) svg { fill: var(--star); }
+.halves label:focus-within { border-radius: var(--r-sm); outline: 2px solid var(--accent); }
+.halves .none { grid-column: 1 / -1; justify-self: center; visibility: hidden; min-width: var(--tap); min-height: var(--tap); display: grid; place-items: center; color: var(--accent); font-size: 0.9375rem; font-weight: 600; }
+/* Kept while it has the focus, which it would lose by hiding. */
+.halves:has([data-cat]:checked) .none, .halves .none:focus-within { visibility: visible; }
+.other-score { justify-content: center; }
 
 /* What the last tap did, with its Undo. Without JavaScript it stays in
    the page; app.js floats it above the bottom bar. */

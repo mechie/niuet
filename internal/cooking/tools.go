@@ -909,7 +909,8 @@ func (t *tools) log(ctx context.Context, raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	if did.action == 0 {
-		return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing.", did.was.ID, did.was.Title, cookText(did.cook)) + t.limits(ctx), nil
+		return fmt.Sprintf("That cook of R%d %s is already there: %s.\nThis call changed nothing. To change that cook, such as its stars, they open %s",
+			did.was.ID, did.was.Title, cookText(did.cook), t.c.URL+cookURL(did.cook.ID)) + t.limits(ctx), nil
 	}
 	return fmt.Sprintf("Logged a cook of R%d %s for %s: %s\n%s\n", did.now.ID, did.now.Title, t.c.Name, cookText(did.cook), t.link(did.now.ID, did.now.Title)) +
 		changesText(did.was, did.now) + t.done(did.action) + t.limits(ctx), nil

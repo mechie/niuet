@@ -16,6 +16,7 @@
 {{define "heading"}}{{""}}{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$v := .Data.Version}}
+<a class="button primary" href="{{$d.Made}}">{{icon "check"}}{{t "cooking.made_it"}}</a>
 {{if $d.Old}}
 <a class="card link" href="{{$d.URL}}" data-hook="newest">{{icon "history"}}<span><strong>{{t "cooking.version" $v.Number}}</strong><span class="meta">{{t "cooking.newest_is" $d.Current}}</span></span>{{icon "chevron"}}</a>
 {{else if gt $d.Current 1}}
@@ -76,7 +77,7 @@
       {{range .Ratings}}<p class="score">{{stars .Score}}{{with .Who}}<span>{{.}}</span>{{end}}</p>{{end}}
       {{with .Changes}}<p>{{t "cooking.changed_then" .}}</p>{{end}}
       {{with .Notes}}<p class="prose">{{.}}</p>{{end}}
-      <p class="meta">{{t "cooking.version" .Version}}{{with .Who}} · {{.}}{{end}}</p>
+      <p class="foot"><span class="meta">{{t "cooking.version" .Version}}{{with .Who}} · {{.}}{{end}}</span><a href="{{.URL}}">{{if .Rated}}{{t "cooking.edit"}}{{else}}{{t "cooking.rate_it"}}{{end}}</a></p>
     </li>
     {{end}}
   </ul>

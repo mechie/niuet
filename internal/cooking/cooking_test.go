@@ -544,7 +544,7 @@ func TestCooks(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", r.Cooks, want)
 	}
 
-	a, err := s.EditCook(ctx, alex, first, CookLog{Version: 2, On: "2026", By: []int64{2}, Ratings: []Rating{{User: 1, Score: 9}, {Score: 3}}})
+	a, err := s.EditCook(ctx, alex, first, nil, CookLog{Version: 2, On: "2026", By: []int64{2}, Ratings: []Rating{{User: 1, Score: 9}, {Score: 3}}})
 	if err != nil || kind(t, s) != "cook.edit Lentil stew" {
 		t.Fatal(err)
 	}
@@ -556,7 +556,7 @@ func TestCooks(t *testing.T) {
 	if c, _ := s.Cook(ctx, first); !reflect.DeepEqual(c, want[1]) {
 		t.Errorf("undone: %+v", c)
 	}
-	if _, err := s.EditCook(ctx, alex, first, CookLog{Notes: "Kept its version"}); err != nil {
+	if _, err := s.EditCook(ctx, alex, first, nil, CookLog{Notes: "Kept its version"}); err != nil {
 		t.Error(err)
 	}
 	if c, _ := s.Cook(ctx, first); c.Version != 1 || c.On != "" || c.By != nil || c.Ratings != nil {
@@ -613,7 +613,7 @@ func TestCooksRefuse(t *testing.T) {
 		if c != 0 || a != 0 {
 			t.Errorf("refused, but made %d", c)
 		}
-		_, err = s.EditCook(ctx, alex, cook, tc.l)
+		_, err = s.EditCook(ctx, alex, cook, nil, tc.l)
 		refused(t, err, tc.field, tc.msg)
 	}
 	_, err = s.Rate(ctx, alex, cook, 1, 11)
@@ -622,8 +622,8 @@ func TestCooksRefuse(t *testing.T) {
 	_, _, noRecipe := s.LogCook(ctx, alex, 9, CookLog{})
 	c, _, noVersion := s.LogCook(ctx, alex, id, CookLog{Version: 2})
 	_, noCook := s.Cook(ctx, 9)
-	_, noEdit := s.EditCook(ctx, alex, 9, CookLog{})
-	_, noNewVersion := s.EditCook(ctx, alex, cook, CookLog{Version: 2})
+	_, noEdit := s.EditCook(ctx, alex, 9, nil, CookLog{})
+	_, noNewVersion := s.EditCook(ctx, alex, cook, nil, CookLog{Version: 2})
 	_, noRate := s.Rate(ctx, alex, 9, 1, 5)
 	_, noDelete := s.DeleteCook(ctx, alex, 9)
 	for i, err := range []error{noRecipe, noVersion, noCook, noEdit, noNewVersion, noRate, noDelete} {

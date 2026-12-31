@@ -34,16 +34,19 @@ const home = "/cooking" // the recipes' tab
 
 var pageTypes = map[string]reflect.Type{
 	"recipes":  reflect.TypeFor[recipesPage](),
+	"cook":     reflect.TypeFor[cookPage](),
 	"recipe":   reflect.TypeFor[recipePage](),
 	"versions": reflect.TypeFor[versionsPage](),
 }
 
 func funcs(p *i18n.Printer) template.FuncMap {
 	return template.FuncMap{
-		"dish":    func(d Dish, id string) template.HTML { return d.Draw(id) },
-		"stars":   func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
-		"join":    func(v []string) string { return strings.Join(v, ", ") },
-		"minutes": func(n int) string { return minutes(p, n) },
+		"catFace": catFace, "dogFace": dogFace, "half": drawHalf,
+		"starLabel": func(s Score) string { return starLabel(p, s) },
+		"dish":      func(d Dish, id string) template.HTML { return d.Draw(id) },
+		"stars":     func(s Score) template.HTML { return drawStars(s, starLabel(p, s)) },
+		"join":      func(v []string) string { return strings.Join(v, ", ") },
+		"minutes":   func(n int) string { return minutes(p, n) },
 	}
 }
 
@@ -72,11 +75,13 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("GET /cooking/r/{recipe}", p.recipe)
 	mux.HandleFunc("GET /cooking/r/{recipe}/versions", p.versions)
 	mux.HandleFunc("POST /cooking/r/{recipe}/restore", p.restore)
+	p.cookRoutes(mux)
 }
 
 type pages struct {
 	*web.App
 	*Store
+	sent sentForms
 }
 
 // recipeID reads the number a recipe's address starts with: "4-slug".
@@ -209,7 +214,8 @@ type recipePage struct {
 	Makes, Fewer, More string
 	Groups             []ingredientGroup
 	Steps              [][]amount.Part
-	Times              int // cooks of the version shown
+	Made               string // where to say how it went
+	Times              int    // cooks of the version shown
 	Link               string
 	LinkName           string // the site it's on
 	CookRows           []cookRow
@@ -228,14 +234,16 @@ type ingredientRow struct {
 
 type cookRow struct {
 	Cook
-	Who string
+	Who   string
+	URL   string
+	Rated bool // by who's reading
 }
 
 // most is as much of a recipe as the page offers to scale to.
 const most = 99
 
 func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
-	p, v := s.Printer(r), r.URL.Query()
+	p, v, me := s.Printer(r), r.URL.Query(), s.User(r).ID
 	version, _ := strconv.Atoi(v.Get("version"))
 	rec, err := s.Recipe(r.Context(), recipeID(r), max(version, 0))
 	if err != nil {
@@ -244,7 +252,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	}
 	d := recipePage{Recipe: rec, URL: Path(rec.ID, rec.Title), Old: rec.Version.Number != rec.Current}
 	stars, of := rating(rec.Cooks)
-	d.Rating, d.Rated = rounded(stars), of
+	d.Rating, d.Rated, d.Made = rounded(stars), of, madeURL(d.URL, version)
 
 	want, _ := strconv.Atoi(v.Get("for"))
 	factor := d.scale(p, want)
@@ -270,7 +278,10 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 		if c.Version == rec.Version.Number {
 			d.Times++
 		}
-		d.CookRows = append(d.CookRows, cookRow{Cook: c, Who: names(p, c.By)})
+		d.CookRows = append(d.CookRows, cookRow{
+			Cook: c, Who: names(p, c.By), URL: cookURL(c.ID),
+			Rated: slices.ContainsFunc(c.Ratings, func(g Rating) bool { return g.User == me }),
+		})
 	}
 	s.Render(w, r, http.StatusOK, "cooking/recipe", &web.Page{
 		Title: rec.Title, Tab: home, Back: &web.Link{URL: home, Label: p.T("cooking.recipes")}, Data: d,
@@ -472,12 +483,18 @@ func (s *pages) restore(w http.ResponseWriter, r *http.Request) {
 	web.Redirect(w, r, Path(saved.Recipe, ""))
 }
 
-// toast says what an action did, with its Undo.
+// toast says what an action did, with its Undo. Of one undone since, as
+// when its form is sent again, it says that instead.
 func (s *pages) toast(w http.ResponseWriter, r *http.Request, action int64) {
 	if action == 0 { // it changed nothing
 		return
 	}
-	if act, err := s.House.Action(r.Context(), action); err == nil {
+	act, err := s.House.Action(r.Context(), action)
+	if err == nil && act.UndoneBy != 0 {
+		action = act.UndoneBy
+		act, err = s.House.Action(r.Context(), action)
+	}
+	if err == nil {
 		s.Toast(w, action, act.Kind, act.Subject)
 	}
 }
