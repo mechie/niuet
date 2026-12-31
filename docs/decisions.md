@@ -255,8 +255,12 @@ replaces its drawing until someone picks another, or the drawing.
 - **Files beside the database**, not in it: every nightly snapshot would
   hold them all again. A file never changes, so a backup only copies the
   new ones, and browsers keep them.
-- **Files are never deleted.** Removing a photo can be undone at any time,
-  like everything else, and a forgotten one takes less than a megabyte.
+- **A photo something had is never deleted.** Removing one can be undone at
+  any time, like everything else, and it takes less than a megabyte. Files
+  no change ever named (shared to the app and left there) go after a day.
+- **Shared from the gallery, the app asks what it's of**, the latest cooks
+  first. Only Android offers an installed web app for that; on an iPhone the
+  way is the button on the recipe.
 - **The table is the section's**, so that its photos point at its recipes
   and cooks and undo knows what depends on what; `internal/photos` only
   deals in files.

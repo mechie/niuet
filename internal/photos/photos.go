@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"image/jpeg"
 	"io"
 	"io/fs"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mechie/niuet/internal/db"
@@ -33,7 +35,11 @@ var (
 const Path = "/photos/"
 
 // Files is the folder they're in.
-type Files struct{ Dir string }
+type Files struct {
+	Dir string
+
+	mu sync.Mutex // held to look at a file's age and then delete or renew it
+}
 
 // A File is a picture that's kept.
 type File struct {
@@ -48,7 +54,9 @@ func (f File) Thumb() string { return Path + thumb(f.Name) }
 // names are those Save gives: random, so that an address says nothing.
 var names = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg$`)
 
-func thumb(name string) string { return strings.TrimSuffix(name, ".jpg") + "-t.jpg" }
+const thumbSuffix = "-t.jpg"
+
+func thumb(name string) string { return strings.TrimSuffix(name, ".jpg") + thumbSuffix }
 
 // Save keeps a picture: made small, upright, and without anything else
 // its file said, such as where it was taken.
@@ -67,6 +75,50 @@ func (s *Files) Save(from io.Reader) (File, error) {
 	}
 	return f, nil
 }
+
+// File is the picture kept under name, for something to have. It counts as
+// new, so that Prune leaves it alone while that's being saved.
+func (s *Files) File(name string) (File, error) {
+	if !names.MatchString(name) || strings.HasSuffix(name, thumbSuffix) {
+		return File{}, fs.ErrNotExist
+	}
+	if err := s.renew(name, thumb(name)); err != nil {
+		return File{}, err
+	}
+	f, err := os.Open(filepath.Join(s.Dir, name)) // #nosec G703 -- it matched names
+	if err != nil {
+		return File{}, err
+	}
+	defer f.Close()
+	cfg, err := jpeg.DecodeConfig(f)
+	return File{Name: name, W: cfg.Width, H: cfg.Height}, err
+}
+
+// Renew makes the pictures in a folder as good as new, for Prune to leave
+// them a day: the database may be about to be another one again.
+func Renew(dir string) error {
+	files, err := kept(dir)
+	for _, f := range files {
+		if now := os.Chtimes(filepath.Join(dir, f.Name()), time.Time{}, time.Now()); !errors.Is(now, fs.ErrNotExist) {
+			err = errors.Join(err, now)
+		}
+	}
+	return err
+}
+
+func (s *Files) renew(names ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range names {
+		if err := os.Chtimes(filepath.Join(s.Dir, name), time.Time{}, time.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writing are the names of those that are being written.
+var writing = regexp.MustCompile(`^[a-z2-7]{26}(-t)?\.jpg\.\d+\.tmp$`)
 
 // put writes a picture under another name, of its own, and gives it the
 // one it's to have once it's all on the disk, so that whoever finds one
@@ -117,6 +169,63 @@ func (s *Files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFileFS(w, r, os.DirFS(s.Dir), name) // #nosec G703 -- it matched names
 }
+
+// Prune deletes pictures nothing ever had, such as ones shared to the app
+// and never said what of, a day after they came or were last looked at. Those that something had
+// are in the change log, where an undo finds them. It returns how many
+// files it deleted.
+func (s *Files) Prune(ctx context.Context, d *sql.DB, now time.Time) (int, error) {
+	files, err := os.ReadDir(s.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	had := map[string]bool{}
+	rows, err := db.Collect(ctx, d, func(r *sql.Rows, row *string) error { return r.Scan(row) },
+		`SELECT after FROM change_log WHERE before IS NULL AND after LIKE '%.jpg%'`)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		for _, name := range mentioned.FindAllString(row, -1) {
+			had[name], had[thumb(name)] = true, true
+		}
+	}
+	n := 0
+	for _, f := range files {
+		if had[f.Name()] || !names.MatchString(f.Name()) && !writing.MatchString(f.Name()) {
+			continue
+		}
+		gone, err := s.expire(f.Name(), now.Add(-24*time.Hour))
+		if err != nil {
+			return n, err
+		}
+		if gone {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// expire deletes a file that's older than a time.
+func (s *Files) expire(name string, before time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file := filepath.Join(s.Dir, name)
+	fi, err := os.Stat(file)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && fi.ModTime().After(before) {
+		return false, nil // gone already, or something may be about to have it
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, os.Remove(file) // #nosec G703 -- a name from the folder
+}
+
+// mentioned finds the names in a logged row.
+var mentioned = regexp.MustCompile(`\b[a-z2-7]{26}\.jpg\b`)
 
 // Copy puts what's in the folder from and not in to there, or there but
 // not whole: photos are added and never change, so a backup of them only

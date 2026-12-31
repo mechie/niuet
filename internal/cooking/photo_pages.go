@@ -32,7 +32,7 @@ func (s *pages) photoAdd(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, invalid("photos", "error.photo_none"))
 		return
 	}
-	action, err := s.AddPhotos(r.Context(), s.By(r), recipeID(r), files)
+	action, err := s.AddPhotos(r.Context(), s.By(r), recipeID(r), 0, files)
 	if err != nil {
 		s.Photos.Drop(files...)
 		s.Fail(w, r, err)
