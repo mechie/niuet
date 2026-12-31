@@ -81,6 +81,11 @@ func TestUpgrades(t *testing.T) {
 			if got, err := db.SchemaVersion(t.Context(), d); err != nil || got != v {
 				t.Fatalf("the fixture's schema version is %d, %v", got, err)
 			}
+			// As if each table's newest row had been deleted, which is when
+			// rebuilding one without its row there shows.
+			if _, err := d.ExecContext(t.Context(), `UPDATE `+sequences+` SET seq = seq + 1`); err != nil {
+				t.Fatal(err)
+			}
 			before := contents(t, d)
 			if _, err := db.Migrate(t.Context(), d, db.Migrations); err != nil {
 				t.Fatalf("migrating: %v", err)
