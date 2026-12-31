@@ -22,6 +22,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/i18n/i18ntest"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 	"github.com/mechie/niuet/internal/web/webtest"
 )
@@ -368,7 +369,7 @@ func (g *gone) WriteHeader(code int)        { g.code = code }
 func TestBadForm(t *testing.T) {
 	t.Parallel()
 	c := webtest.New(t)
-	c.Post("/settings", url.Values{"x": {strings.Repeat("x", 1<<20)}}).OK(400)
+	c.Post("/settings", url.Values{"x": {strings.Repeat("x", 1<<20)}}).OK(413).Has("too much to send")
 }
 
 func TestHistory(t *testing.T) {
@@ -464,10 +465,13 @@ func TestNewRefuses(t *testing.T) {
 		t.Helper()
 		s := shelves()
 		change(&s)
-		_, err := web.New(web.Config{Sections: []web.Section{s}, Log: slog.New(slog.DiscardHandler)})
+		_, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{s}, Log: slog.New(slog.DiscardHandler)})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("got %v, want %q", err, want)
 		}
+	}
+	if _, err := web.New(web.Config{Log: slog.New(slog.DiscardHandler)}); err == nil || err.Error() != "web: there's nowhere to keep photos" {
+		t.Errorf("without a folder for photos: %v", err)
 	}
 	fails("message nav.main is in two catalogs", func(s *web.Section) { s.Messages["en"]["nav.main"] = "x" })
 	fails("no message act.shelf.drop", func(s *web.Section) { s.Kinds = append(s.Kinds, "shelf.drop") })

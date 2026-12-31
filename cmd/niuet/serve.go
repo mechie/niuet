@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
 	"github.com/mechie/niuet/internal/notes"
+	"github.com/mechie/niuet/internal/photos"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -61,7 +63,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		return err
 	}
 	app, err := web.New(web.Config{
-		House: h, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
 		Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
@@ -78,9 +80,17 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 			return err
 		}
 	}
+	// Now that no other serve can be using them.
+	if err := tempIn(cfg.DataDir); err != nil {
+		ln.Close()
+		if public != nil {
+			public.Close()
+		}
+		return err
+	}
 	log.Info("starting", "version", version, "addr", cfg.Addr, "allowed_logins", len(cfg.AllowedLogins))
 
-	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
+	nightly := &backup.Nightly{DB: d, Dir: cfg.BackupDir, Photos: cfg.photosDir(), Hour: cfg.SnapshotHour, Min: cfg.SnapshotMin, Retention: db.DefaultRetention, Log: log}
 	// Background work stops when ctx does; serve waits for it before the
 	// database closes.
 	var background sync.WaitGroup
@@ -105,12 +115,38 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	return errors.Join(errs...)
 }
 
+// tempIn has temporary files go to a folder in dir, unless TMPDIR says
+// where: what's being uploaded goes to one, and a container's /tmp is in
+// memory, counted with the app's. Those an earlier run left are deleted,
+// and nothing else that's there.
+func tempIn(dir string) error {
+	if os.Getenv("TMPDIR") != "" {
+		return nil
+	}
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return err
+	}
+	left, err := fs.Glob(os.DirFS(tmp), "multipart-*") // as mime/multipart names them
+	if err != nil {
+		return err
+	}
+	for _, name := range left {
+		if err := os.Remove(filepath.Join(tmp, name)); err != nil {
+			return err
+		}
+	}
+	return os.Setenv("TMPDIR", tmp)
+}
+
 // healthChecks are what /healthz looks at beyond the database: the
 // snapshot job only logs its failures, and a full disk fails it too.
 func healthChecks(cfg config, log *slog.Logger) *health.Checker {
 	c := &health.Checker{Log: log}
 	if cfg.HealthBackupAge > 0 {
-		c.Checks = append(c.Checks, health.Backups(cfg.BackupDir, cfg.HealthBackupAge, time.Now()))
+		started := time.Now()
+		c.Checks = append(c.Checks, health.Backups(cfg.BackupDir, cfg.HealthBackupAge, started),
+			health.Photos(backup.PhotosIn(cfg.BackupDir), cfg.photosDir(), cfg.HealthBackupAge, started))
 	}
 	if cfg.HealthMinFree > 0 {
 		c.Checks = append(c.Checks, health.Disk(cfg.dbPath(), cfg.HealthMinFree, cfg.DataDir, cfg.BackupDir))

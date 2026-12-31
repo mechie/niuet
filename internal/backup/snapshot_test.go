@@ -2,6 +2,8 @@ package backup
 
 import (
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 	_ "time/tzdata"
@@ -143,5 +145,21 @@ func TestParseClock(t *testing.T) {
 		if _, _, err := ParseClock(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// Photos are copied along with each snapshot, once.
+func TestNightlyPhotos(t *testing.T) {
+	t.Parallel()
+	clock := time.Date(2026, 10, 24, 3, 30, 0, 0, time.UTC)
+	n := newNightly(t, &clock)
+	n.Photos = t.TempDir()
+	const photo = "abcdefghijklmnopqrstuvwxyz.jpg"
+	if err := os.WriteFile(filepath.Join(n.Photos, photo), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n.Start(t.Context())
+	if got, err := os.ReadFile(filepath.Join(n.Dir, "photos", photo)); string(got) != "x" {
+		t.Errorf("the copy: %q (%v)", got, err)
 	}
 }
