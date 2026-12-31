@@ -87,6 +87,37 @@ func TestListsBoughtOnce(t *testing.T) {
 	}
 }
 
+// What the page asks for as a form is sent leaves the form's toast for the
+// page it goes to.
+func TestListsToastOfForm(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "look as the form's answer comes", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let looked;
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				const r = await real(url, how);
+				await new Promise((go) => { looked = go; window.dispatchEvent(new Event("online")); });
+				return r;
+			}
+			if (how && how.headers && how.headers["Niuet-Open"]) {
+				if (!looked) return new Response("", { status: 503 }); // so the tick isn't seen yet
+				await (await real(url, how)).text();
+				setTimeout(looked, 100);
+				return new Response("", { status: 503 });
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick Carrots"]`)
+	s.eventually("it's ticked", s.shows(`#items [aria-label="Untick Carrots"]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tapToLoad(`form[action$="/clear"] button`)
+	s.eventually("it's said", s.shows(`[data-hook=toast]`))
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)

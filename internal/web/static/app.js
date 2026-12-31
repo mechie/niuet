@@ -623,16 +623,18 @@
   // to leave the screen: a tap on what's replaced under it is lost. An
   // answer older than one that's shown, or than what was sent since, is
   // dropped: another is coming.
-  var asked = 0, shown = 0, pressed = false;
+  var asked = 0, shown = 0, pressed = false, posting = false;
   var look = function () {
     var kept = document.querySelector("[data-poll]"), place = ++asked, was = waiting.sent;
     if (!kept) return;
     var sent = waiting.behind(kept.dataset.poll);
     var late = function () { return was !== waiting.sent || place < shown; };
     var headers = { "Niuet-Open": "1" };
-    if (sent.length) headers["Niuet-Toast"] = "1"; // it may have done more than what shows
+    // It may have done more than what shows. The toast of a form that's
+    // being sent is for the page it goes to.
+    if (sent.length && !posting) headers["Niuet-Toast"] = "1";
     var says = function (text) {
-      if (sent.length) toasted(text); // said once, so also if the rest is dropped
+      if (headers["Niuet-Toast"]) toasted(text); // said once, so also if the rest is dropped
       return text;
     };
     return fetch(kept.dataset.poll, { credentials: "same-origin", headers: headers, signal: waiting.soon(10000) }).then(function (r) {
@@ -822,6 +824,7 @@
   function post(form, button) {
     var data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
+    posting = true;
     files(form, false); // others picked meanwhile would hide what became of these
     body(form, data).then(function (sent) {
       return fetch(form.getAttribute("action") || location.href, {
@@ -859,6 +862,7 @@
         document.close();
       });
     }).catch(function (err) {
+      posting = false;
       delete form.dataset.again;
       each(form.querySelectorAll("[data-save]"), function (b) {
         b.hidden = false; // to try again
