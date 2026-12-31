@@ -21,6 +21,7 @@ import (
 	"github.com/mechie/niuet/internal/health"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/push"
 	"github.com/mechie/niuet/internal/sections"
 	"github.com/mechie/niuet/internal/web"
 )
@@ -58,8 +59,9 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	sender := &push.Sender{DB: d, Log: log}
 	app, err := web.New(web.Config{
-		House: h, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections.All(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
+		House: h, Push: sender, Photos: &photos.Files{Dir: cfg.photosDir()}, OAuth: auth, Sections: sections.All(), AllowedLogins: cfg.AllowedLogins, Log: log, Version: version,
 		UndoDays: cfg.UndoDays, Health: healthChecks(cfg, log).Failing,
 	})
 	if err != nil {
@@ -91,6 +93,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	// database closes.
 	var background sync.WaitGroup
 	background.Go(func() { nightly.Run(ctx) })
+	background.Go(func() { sender.Run(ctx, app.Due) })
 	background.Go(func() { chores(ctx, d, app, log) })
 
 	servers := []listening{{ln: ln, Server: &http.Server{

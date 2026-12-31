@@ -61,3 +61,12 @@ the way on. Art is a file in static/art. */}}
 
 {{/* The app's name beside the two heads. */}}
 {{define "wordmark"}}<span class="wordmark"><img src="/static/art/heads.svg" alt="" width="48" height="36">niuet</span>{{end}}
+
+{{/* Turning notifications on in this browser, if they can be: app.js shows
+the part that fits. */}}
+{{define "push"}}{{with .Push}}<div class="push" data-push="{{.}}" data-hook="push" hidden>
+  <button type="button" class="button" hidden>{{icon "bell"}}{{t "push.turn_on"}}</button>
+  <p class="meta hint" data-push-says="home" hidden>{{t "push.home_screen"}}</p>
+  <p class="meta hint" data-push-says="denied" hidden>{{t "push.denied"}}</p>
+  <p class="meta hint" role="alert" data-push-says="failed" hidden>{{t "push.failed"}}</p>
+</div>{{end}}{{end}}

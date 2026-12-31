@@ -57,6 +57,8 @@ func (a *App) manifest(w http.ResponseWriter, r *http.Request) {
 // which page that is, so that it goes when the page is gone. A page may also
 // name others to read ahead (data-ahead in app.js), which are kept for hours:
 // a swap to one shows its copy, and opening one without signal does.
+// It also shows the notifications that come (internal/push), and opens what
+// they're about.
 func (a *App) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

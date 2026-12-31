@@ -10,6 +10,7 @@ import (
 type settingsData struct {
 	Locales []string
 	Claude  *connections // nil: nothing to connect to, nor connected
+	Devices []device     // that get notifications
 }
 
 func (a *App) settings(w http.ResponseWriter, r *http.Request) {
@@ -23,13 +24,18 @@ func (a *App) showSettings(w http.ResponseWriter, r *http.Request, refused error
 		a.Fail(w, r, err)
 		return
 	}
+	devices, err := a.devices(r)
+	if err != nil {
+		a.Fail(w, r, err)
+		return
+	}
 
 	p := a.Printer(r)
 	back := &Link{URL: "/", Label: "Niuet"}
 	if len(a.tabs) > 0 {
 		back = &Link{URL: a.tabs[0].Path, Label: p.T(a.tabs[0].Label)}
 	}
-	page := &Page{Title: p.T("settings.title"), Back: back, Data: settingsData{Locales: i18n.Locales(), Claude: claude}}
+	page := &Page{Title: p.T("settings.title"), Back: back, Data: settingsData{Locales: i18n.Locales(), Claude: claude, Devices: devices}}
 	if refused != nil {
 		a.FormError(w, r, refused, "settings", page)
 		return

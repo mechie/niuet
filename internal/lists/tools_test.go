@@ -178,7 +178,7 @@ func TestUpdateRefused(t *testing.T) {
 	a.refuses("update_lists", `{"remove": [{"list": "Grocer", "items": ["Bread"]}]}`, `nothing was changed: "Bread" isn't on Grocer`)
 	a.refuses("update_lists", `{"move": [{"from": "Grocer", "to": "Nowhere", "items": ["Milk"]}]}`,
 		`there's no list called "Nowhere". There's Pharmacy, Grocer. Use one of those if it's plainly the one meant, or put it in create if they asked for a new list`)
-	a.refuses("update_lists", `{}`, "nothing to change: give create, add, tick, untick, move or remove")
+	a.refuses("update_lists", `{}`, "nothing to change: give create, add, tick, untick, remind, forget, move or remove")
 	_, err := a.try("update_lists", `{"create": [""]}`)
 	refuses(t, err, "lists.error.name")
 	_, err = a.try("update_lists", `{"add": [{"list": "Grocer", "items": [""]}]}`)

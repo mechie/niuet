@@ -13,7 +13,8 @@ a little nest.
 - **The kitchen** knows what's in stock, what you have to cook with, and
   what each person loves, avoids and must never be given.
 - **Lists and notes** are shared. A list works in a shop without signal,
-  and a note keeps its earlier versions.
+  its things can remind phones of themselves, once or every so often, and a
+  note keeps its earlier versions.
 - **Assistants**: each person connects their own Claude, which can do most
   of what the app does and knows the kitchen before it suggests dinner.
 - **Whatever is changed can be undone**, by anyone in the house, for 180

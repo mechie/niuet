@@ -41,6 +41,13 @@ const fresh = (f) => async () => {
   answers = {};
   await f();
 };
+// happens has the worker handle an event, and waits for what it does.
+const happens = async (name, more) => {
+  const e = Object.assign(new Event(name), more), work = [];
+  e.waitUntil = (p) => { work.push(p); };
+  window.dispatchEvent(e);
+  await Promise.all(work);
+};
 const swTest = (name, f) => test(name, fresh(f));
 
 swTest("a page seen opens without signal, and its tab too", async () => {
@@ -595,4 +602,44 @@ swTest("what's read ahead isn't shown once it's old", async () => {
   } finally {
     Date.now = now;
   }
+});
+
+swTest("a notification is shown", async () => {
+  const shown = [];
+  self.registration.showNotification = async (title, o) => { shown.push([title, o.body, o.tag, o.lang, o.data]); };
+  await happens("push", { data: { json: () => ({ web_push: 8030, notification: { title: "Fish", body: "House", tag: "item-1", lang: "en", navigate: "https://a.example/lists/1" } }) } });
+  equal(shown, [["Fish", "House", "item-1", "en", "https://a.example/lists/1"]], "shown");
+});
+
+swTest("tapped, it opens in the app if that's open, and in a new one if not", async () => {
+  let all = [];
+  const did = [];
+  self.clients = { matchAll: async () => all, openWindow: async (url) => { did.push("opened " + url); } };
+  const app = (name, fails) => ({
+    focus: async () => { if (fails) throw new Error("no"); },
+    navigate: async (url) => { did.push(name + " " + url); },
+  });
+  const tap = (data) => happens("notificationclick", { notification: { data, close: () => { did.push("closed"); } } });
+  const url = location.origin + "/lists/1#i2";
+  await tap(url);
+  all = [app("first", true), app("second")];
+  await tap(url);
+  await tap("https://evil.example/");
+  equal(did, ["closed", "opened " + url, "closed", "second " + url, "closed"], "did");
+});
+
+swTest("a new address from the browser is passed on", async () => {
+  const sent = [];
+  const real = window.fetch;
+  window.fetch = async (url, how) => { sent.push([url, how.method, how.body.get("was"), how.body.get("endpoint"), how.body.get("auth")]); };
+  const sub = (endpoint) => ({ endpoint, options: { key: endpoint }, toJSON: () => ({ keys: { p256dh: "p", auth: "a" } }) });
+  self.registration.pushManager = { subscribe: async (o) => sub("again after " + o.key) };
+  try {
+    await happens("pushsubscriptionchange", { oldSubscription: sub("old"), newSubscription: sub("new") });
+    await happens("pushsubscriptionchange", { oldSubscription: sub("old") });
+    await happens("pushsubscriptionchange", {});
+  } finally {
+    window.fetch = real;
+  }
+  equal(sent, [["/settings/devices", "POST", "old", "new", "a"], ["/settings/devices", "POST", "old", "again after old", "a"]], "sent");
 });

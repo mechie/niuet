@@ -22,6 +22,20 @@
     <div class="setting" data-save><button class="primary">{{t "action.save"}}</button></div>
   </form>
 </section>
+{{if .Push}}
+<section class="group" id="notifications">
+  <h2>{{t "push.title"}}</h2>
+  {{with .Data.Devices}}<div class="card">
+    {{range .}}<div class="setting-row" data-hook="device">
+      <span>{{t (printf "push.on_%s" .Kind)}}<span class="meta">{{t "push.since" (date .Since)}}</span></span>
+      <form method="post" action="/settings/devices/{{.ID}}/off"><button class="remove">{{t "push.off"}}</button></form>
+    </div>
+    {{end}}
+  </div>{{end}}
+  {{template "push" .}}
+  <p class="meta hint">{{t "push.how"}}</p>
+</section>
+{{end}}
 {{with .Data.Claude}}
 <section class="group" id="claude">
   <h2>{{t "connect.settings"}}</h2>

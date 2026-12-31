@@ -210,7 +210,8 @@ func startApp(t *testing.T, c config) *app {
 		"NIUET_MCP_URL=https://niuet-mcp.example.ts.net",
 		"NIUET_APP_URL=https://niuet.example.ts.net",
 		"TZ=" + c.serverTZ,
-		"NIUET_UNDO_DAYS=35", // as the demo house (demo.UndoDays)
+		"NIUET_UNDO_DAYS=35",             // as the demo house (demo.UndoDays)
+		"HTTPS_PROXY=http://127.0.0.1:1", // nobody's: a notification goes nowhere
 	}
 	if dir := os.Getenv("GOCOVERDIR"); dir != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+dir)

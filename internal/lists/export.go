@@ -33,7 +33,7 @@ func Export(ctx context.Context, h *house.House, file func(name, text string) er
 			if i.Ticked {
 				box = "- [x] "
 			}
-			b.WriteString(box + words.Markdown(i.Text) + "\n")
+			b.WriteString(box + words.Markdown(i.plain()) + "\n")
 		}
 	}
 	return file("lists.md", b.String())

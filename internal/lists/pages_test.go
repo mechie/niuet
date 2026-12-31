@@ -14,7 +14,7 @@ import (
 func TestPages(t *testing.T)    { webtest.CheckPages(t, webtest.New(t, Section()).App) }
 func TestMessages(t *testing.T) { i18ntest.Check(t, Messages) }
 
-var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*"[^>]*>|<a href="/lists/\d+/items/\d+" data-key="item-\d+">([^<]*)</a>|aria-label="Added by ([^"]*)"`)
+var row = regexp.MustCompile(`<button name="on" value="(yes|no)" aria-label="[^"]*"[^>]*>|<a href="/lists/\d+/items/\d+" data-key="item-\d+"><span class="says">([^<]*)</span>|aria-label="Added by ([^"]*)"`)
 
 // rows are what a list's page shows: "Eggs alex, x Milk sam", with an x
 // before what's ticked.

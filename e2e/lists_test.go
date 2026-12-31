@@ -385,7 +385,7 @@ func TestListsOffline(t *testing.T) {
 	s.open("/lists/1")
 	s.eventually("the other lists to be kept", func(ctx context.Context) bool {
 		n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`caches.open("niuet-pages").then(c => c.keys()).then(k => k.length)`, chromedp.EvalAwaitPromise))
-		return err == nil && n == 4
+		return err == nil && n == 5
 	})
 	s.offline(func() {
 		s.tap(`#items [aria-label="Tick Carrots"]`)

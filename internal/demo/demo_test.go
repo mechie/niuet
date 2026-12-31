@@ -83,6 +83,12 @@ var features = map[string]string{
 	"house note": `SELECT count(*) > 0 FROM cooking_house_notes`,
 
 	"list half done":                      `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) BETWEEN 1 AND count(*) - 1)`,
+	"reminder that's late":                `SELECT count(*) > 0 FROM lists_reminders r JOIN lists_items i ON i.id = r.item_id WHERE i.ticked_at IS NULL AND r.day < '2026-03-01'`,
+	"reminder after ticking":              `SELECT count(*) > 0 FROM lists_reminders WHERE every > 1 AND NOT fixed`,
+	"reminder on fixed days":              `SELECT count(*) > 0 FROM lists_reminders WHERE every > 0 AND fixed`,
+	"reminder for one of them, once":      `SELECT count(*) > 0 FROM lists_reminders WHERE every = 0 AND user_id IS NOT NULL`,
+	"ticked thing to do again":            `SELECT count(*) > 0 FROM lists_reminders r JOIN lists_items i ON i.id = r.item_id WHERE i.ticked_at IS NOT NULL AND r.day > '2026-03-01'`,
+	"device with notifications":           `SELECT count(*) > 0 FROM push_devices`,
 	"list all done":                       `SELECT count(*) > 0 FROM (SELECT 1 FROM lists_items GROUP BY list_id HAVING count(ticked_at) = count(*))`,
 	"list with nothing on":                `SELECT count(*) > 0 FROM lists_lists WHERE id NOT IN (SELECT list_id FROM lists_items)`,
 	"list in shop order":                  `SELECT count(*) > 0 FROM lists_lists l WHERE shop_order AND NOT archived AND (SELECT count(DISTINCT i.id) FROM lists_items i JOIN lists_walked w ON w.list_id = l.id AND w.folded = i.folded WHERE i.list_id = l.id AND i.ticked_at IS NULL) > 1`,
@@ -191,6 +197,7 @@ func TestLengthen(t *testing.T) {
 		"cooking_photos.file":  true, "notes_photos.file": true, // names of files
 		"cooking_revisions.created_at": true, "cooking_cooks.cooked_on": true, "cooking_cooks.created_at": true, // times
 		"cooking_recipe_notes.created_at": true, "cooking_photos.created_at": true, "lists_items.ticked_at": true,
+		"lists_reminders.day": true, "lists_reminders.ticked_day": true, "lists_reminders.since": true, "lists_reminders.time": true, "lists_reminders.zone": true, "lists_reminders.unit": true,
 		"notes_versions.created_at": true, "notes_photos.created_at": true,
 		"users.created_at": true, "actions.at": true, "actions.made_at": true, "lists_said.at": true, "oauth_clients.created_at": true,
 		"oauth_grants.created_at": true, "oauth_grants.expires_at": true, "oauth_grants.used_at": true,

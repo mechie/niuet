@@ -3,6 +3,7 @@
 extend-ignore-re = [
   "(?Rm)^.*//.*typos:ignore-line.*$", # a line misspelt on purpose
   "U\\+[0-9A-F]+(-[0-9A-F]+)?", # unicode ranges
+  "\\bB[A-Za-z0-9_-]{86}\\b", # a public key, as push services have them
 ]
 
 [files]

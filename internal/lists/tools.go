@@ -18,7 +18,9 @@ import (
 const instructions = `Lists: shared ones that either person ticks off, such as the shopping.
 - "We need eggs" or "add bleach to the market list" is update_lists, everything they mention in one call, then a one-line answer.
 - Make a list only when they ask for a new one. If they name one that isn't there, the answer has those there are: ask which they mean unless it's plain.
-- Ticking something the kitchen has as out, by the same name, puts it back in the kitchen too: the answer says so, and update_kitchen isn't needed for it. Unticking it puts it out again, unless someone has said otherwise since. Adding it to a list again doesn't, and nothing else on a list changes the kitchen.`
+- Ticking something the kitchen has as out, by the same name, puts it back in the kitchen too: the answer says so, and update_kitchen isn't needed for it. Unticking it puts it out again, unless someone has said otherwise since. Adding it to a list again doesn't, and nothing else on a list changes the kitchen.
+- "Remind us at six to take the fish out" is a thing on a list with a reminder: put it on the list that fits best, or on the one they name, and set the reminder in the same call. Chores that come back ("every 3 months") are the same with every and unit. Their phones tell them when it's time.
+- "We descaled the kettle, remind us again in three months" is tick, and a reminder for the day it's to do again: it comes back on the list then.`
 
 type tools struct {
 	*Store
@@ -43,13 +45,22 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 		},
 		{
 			Name: "update_lists", Title: "Update the lists",
-			Description: "Add, tick, untick, move and remove items on any lists, and make lists, all in one step. Everything goes by name. " +
+			Description: "Add, tick, untick, move and remove items on any lists, set reminders for them, and make lists, all in one step. Everything goes by name. " +
 				"What's on a list already isn't added twice.",
 			InputSchema: mcp.Schema(map[string]any{
 				"create": list("New lists to make first. Only when the user asks for one: a name that isn't there may be another list's.", map[string]any{"type": "string"}),
 				"add":    list("", on),
 				"tick":   list("Done, or bought.", on),
 				"untick": list("To do after all.", on),
+				"remind": list("When things that are on a list, or added here, are to do. It takes the place of the reminder they have. Ticked, they're on the list again when it comes.",
+					mcp.Schema(map[string]any{
+						"list": str("Its name."), "items": texts, "day": str("YYYY-MM-DD, the next."), "time": str("HH:MM. Without one, 09:00."),
+						"every": map[string]any{"type": "integer", "description": "For what comes back: after how many units. Leave out for once."},
+						"unit":  map[string]any{"type": "string", "enum": units},
+						"fixed": map[string]any{"type": "boolean", "description": "It comes back on its days (\"every Monday\"), and not so long after it was last ticked (\"every 3 days\")."},
+						"for":   str("Who's told, by name. Leave out for everyone."),
+					}, "list", "items", "day")),
+				"forget": list("Reminders to take off things that stay on the list.", on),
 				"move":   list("", mcp.Schema(map[string]any{"from": str("The list they're on."), "to": str("The list they go to."), "items": texts}, "from", "to", "items")),
 				"remove": list("Taken off, not done.", on),
 			}),
@@ -116,7 +127,7 @@ func line(l List, open []Item) string {
 func join(all []Item) string {
 	texts := make([]string, len(all))
 	for i, it := range all {
-		texts[i] = it.Text
+		texts[i] = it.plain()
 	}
 	return strings.Join(texts, "; ")
 }
@@ -131,7 +142,7 @@ func (t *tools) update(ctx context.Context, raw json.RawMessage) (string, error)
 		return "", explain(err)
 	}
 	if len(did) == 0 {
-		return "", errors.New("nothing to change: give create, add, tick, untick, move or remove")
+		return "", errors.New("nothing to change: give create, add, tick, untick, remind, forget, move or remove")
 	}
 	out := didText(did)
 	if action == 0 {
@@ -143,12 +154,15 @@ func (t *tools) update(ctx context.Context, raw json.RawMessage) (string, error)
 // didText is what was done, list by list: "Market: added Eggs, Bleach".
 func didText(did []Done) string {
 	verbs := map[string]string{
-		"": "already so", "item.add": "added", "item.tick": "ticked", "item.untick": "back on the list", "item.remove": "removed",
+		"": "already so", "item.add": "added", "item.tick": "ticked", "item.untick": "back on the list", "item.remove": "removed", "item.remind": "a reminder for", "item.unremind": "no reminder for",
 		"list.add": "a new list", "list.unarchive": "out of the archive",
 	}
 	var out []string
 	last := ""
 	for i, d := range did {
+		if d.When != "" {
+			d.Item += " (" + d.When + ")"
+		}
 		what := verbs[d.Kind]
 		if d.Kind == "item.move" {
 			what = "moved from " + d.From

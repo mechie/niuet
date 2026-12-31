@@ -25,6 +25,7 @@ import (
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/push"
 )
 
 //go:embed templates/*.html
@@ -59,6 +60,8 @@ type Config struct {
 	Health func(context.Context) []string
 	// OAuth signs assistants in; nil: none can connect.
 	OAuth *oauth.Server
+	// Push sends notifications; nil: there are none.
+	Push *push.Sender
 }
 
 // An App is the shell with its sections. Sections' handlers use it to
@@ -183,6 +186,8 @@ func (a *App) Routes(mux Router) {
 	mux.HandleFunc("GET /offline", a.offline)
 	mux.HandleFunc("GET /settings", a.settings)
 	mux.HandleFunc("POST /settings", a.settingsSave)
+	mux.HandleFunc("POST /settings/devices", a.deviceSave)
+	mux.HandleFunc("POST /settings/devices/{id}/off", a.deviceOff)
 	mux.HandleFunc("GET /export", a.export)
 	mux.HandleFunc("POST /settings/connections/{id}/disconnect", a.disconnect)
 	mux.HandleFunc("GET /oauth/authorize", a.authorize)

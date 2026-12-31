@@ -38,6 +38,8 @@ type Item struct {
 	Text   string
 	By     string // who added it, or put it back; "": the app itself
 	Ticked bool
+	// Reminder is when it's to do; nil: whenever.
+	Reminder *Reminder
 }
 
 const listQuery = `SELECT l.id, l.name, l.archived, l.shop_order, (SELECT count(*) FROM lists_items i WHERE i.list_id = l.id AND i.ticked_at IS NULL)
@@ -88,10 +90,18 @@ func list(ctx context.Context, q db.Querier, id int64) (List, error) {
 }
 
 func items(ctx context.Context, q db.Querier, where string, args ...any) ([]Item, error) {
-	return db.Collect(ctx, q, func(r *sql.Rows, i *Item) error {
-		return r.Scan(&i.ID, &i.List, &i.Text, &i.By, &i.Ticked)
-	}, `SELECT i.id, i.list_id, i.text, coalesce(u.display_name, ''), i.ticked_at IS NOT NULL
-		FROM lists_items i LEFT JOIN users u ON u.id = i.added_by `+where+`
+	return db.Collect(ctx, q, func(row *sql.Rows, i *Item) error {
+		var has bool
+		var r Reminder
+		err := row.Scan(&i.ID, &i.List, &i.Text, &i.By, &i.Ticked, &has, &r.Day, &r.Time, &r.Zone, &r.Every, &r.Unit, &r.Fixed, &r.since, &r.User, &r.Who)
+		if has {
+			i.Reminder = &r
+		}
+		return err
+	}, `SELECT i.id, i.list_id, i.text, coalesce(u.display_name, ''), i.ticked_at IS NOT NULL,
+			r.id IS NOT NULL, coalesce(r.day, ''), coalesce(r.time, ''), coalesce(r.zone, ''), coalesce(r.every, 0), coalesce(r.unit, ''), coalesce(r.fixed, 0),
+			coalesce(r.since, ''), coalesce(r.user_id, 0), coalesce(w.display_name, '')
+		FROM lists_items i LEFT JOIN users u ON u.id = i.added_by LEFT JOIN lists_reminders r ON r.item_id = i.id LEFT JOIN users w ON w.id = r.user_id `+where+`
 		ORDER BY i.ticked_at IS NOT NULL, i.ticked_at DESC, i.position, i.id`, args...)
 }
 
@@ -223,12 +233,16 @@ func (s *Store) Unarchive(ctx context.Context, by house.By, id int64) (int64, er
 
 // Delete deletes a list and what's on it.
 func (s *Store) Delete(ctx context.Context, by house.By, id int64) (int64, error) {
-	return s.on(ctx, by, "list.delete", id, `DELETE FROM lists_items WHERE list_id = ?`, `DELETE FROM lists_lists WHERE id = ?`)
+	return s.on(ctx, by, "list.delete", id, `DELETE FROM lists_reminders WHERE item_id IN (SELECT id FROM lists_items WHERE list_id = ?)`,
+		`DELETE FROM lists_items WHERE list_id = ?`, `DELETE FROM lists_lists WHERE id = ?`)
 }
 
-// Clear takes the ticked items off a list.
+// Clear takes the ticked items off a list, but for those that are to do
+// again another day.
 func (s *Store) Clear(ctx context.Context, by house.By, id int64) (int64, error) {
-	return s.on(ctx, by, "list.clear", id, `DELETE FROM lists_items WHERE list_id = ? AND ticked_at IS NOT NULL`)
+	return s.on(ctx, by, "list.clear", id,
+		`DELETE FROM lists_reminders WHERE day IS NULL AND item_id IN (SELECT id FROM lists_items WHERE list_id = ? AND ticked_at IS NOT NULL)`,
+		`DELETE FROM lists_items WHERE list_id = ? AND ticked_at IS NOT NULL AND id NOT IN (SELECT item_id FROM lists_reminders)`)
 }
 
 // about is an item in the history: "Eggs (Market)".
@@ -323,10 +337,16 @@ func addItem(ctx context.Context, a *house.Act, list int64, text string, ago tim
 	if !i.Ticked {
 		return i, false, tick(ctx, a, i, false, a.At.Add(-ago))
 	}
-	_, err = a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND (?5 OR ticked_at <= ?4
+	res, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL, added_by = nullif(?3, 0), position = `+last+` WHERE id = ?2 AND (?5 OR ticked_at <= ?4
 		AND NOT EXISTS (SELECT 1 FROM lists_said WHERE item_id = ?2 AND ticked AND at > ?4))`,
 		list, i.ID, a.By.User, at, ago == 0) // now is after all there is, even if the clock went back
-	return i, false, err
+	if err != nil {
+		return i, false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return i, false, err
+	}
+	return i, false, again(ctx, a, i.ID)
 }
 
 // last is the position after all of the list ?1's.
@@ -431,6 +451,9 @@ func tick(ctx context.Context, a *house.Act, i Item, on bool, at time.Time) erro
 			i.ID, on, tickedAt(at))
 		return err
 	}
+	if err := tickReminder(ctx, a, i, on, at); err != nil {
+		return err
+	}
 	if !on {
 		_, err := a.ExecContext(ctx, `UPDATE lists_items SET ticked_at = NULL, ticked_by = NULL WHERE id = ?`, i.ID)
 		return err
@@ -457,6 +480,27 @@ func (s *Store) onItem(ctx context.Context, by house.By, kind string, id, it int
 
 // EditItem changes what an item says and which list it's on.
 func (s *Store) EditItem(ctx context.Context, by house.By, id, it int64, text string, to int64) (int64, error) {
+	return s.SaveItem(ctx, by, id, it, text, to, Leave)
+}
+
+// A Remind is what's to become of an item's reminder.
+type Remind func(ctx context.Context, a *house.Act, i Item) (kind string, err error)
+
+// Leave leaves it as it is.
+func Leave(context.Context, *house.Act, Item) (string, error) { return "item.edit", nil }
+
+// Forget has nobody reminded.
+func Forget(ctx context.Context, a *house.Act, i Item) (string, error) {
+	return "item.unremind", forgetReminder(ctx, a, i.ID)
+}
+
+// Set is r, in its place.
+func (r Reminder) Set(ctx context.Context, a *house.Act, i Item) (string, error) {
+	return "item.remind", remind(ctx, a, i, r)
+}
+
+// SaveItem is EditItem that also changes the item's reminder.
+func (s *Store) SaveItem(ctx context.Context, by house.By, id, it int64, text string, to int64, do Remind) (int64, error) {
 	return s.onItem(ctx, by, "item.edit", id, it, func(a *house.Act, i Item, _ List) error {
 		if text = words.Line(text); text == "" {
 			return house.Invalid("text", "lists.error.item")
@@ -472,13 +516,20 @@ func (s *Store) EditItem(ctx context.Context, by house.By, id, it int64, text st
 		if other := pick(there, itemText, text); other.ID != 0 {
 			return house.Invalid("text", "lists.error.there", other.Text, l.Name)
 		}
-		a.Subject = about(text, l.Name)
-		if to == id {
-			_, err := a.ExecContext(ctx, `UPDATE lists_items SET text = ?, folded = ? WHERE id = ?`, text, words.Key(text), it)
+		kind, err := do(ctx, a, i)
+		if err != nil {
 			return err
 		}
-		a.Kind, i.Text = "item.move", text
-		return moveItem(ctx, a, i, to)
+		a.Subject = about(text, l.Name)
+		if to != id {
+			a.Kind, i.Text = "item.move", text
+			return moveItem(ctx, a, i, to)
+		}
+		if text == i.Text {
+			a.Kind = kind
+		}
+		_, err = a.ExecContext(ctx, `UPDATE lists_items SET text = ?, folded = ? WHERE id = ?`, text, words.Key(text), it)
+		return err
 	})
 }
 
@@ -493,7 +544,15 @@ func (s *Store) RemoveItem(ctx context.Context, by house.By, id, it int64) (int6
 	return s.onItem(ctx, by, "item.remove", id, it, func(a *house.Act, i Item, _ List) error { return removeItem(ctx, a, i) })
 }
 
+// Unremind takes an item's reminder off it.
+func (s *Store) Unremind(ctx context.Context, by house.By, id, it int64) (int64, error) {
+	return s.onItem(ctx, by, "item.unremind", id, it, func(a *house.Act, i Item, _ List) error { return forgetReminder(ctx, a, i.ID) })
+}
+
 func removeItem(ctx context.Context, a *house.Act, i Item) error {
+	if err := forgetReminder(ctx, a, i.ID); err != nil {
+		return err
+	}
 	_, err := a.ExecContext(ctx, `DELETE FROM lists_items WHERE id = ?`, i.ID)
 	return err
 }

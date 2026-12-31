@@ -15,9 +15,9 @@
     </div>
   </details>
 </div>{{end}}
-{{define "row"}}{{$i := .Item}}<li>
+{{define "row"}}{{$i := .Item}}<li id="i{{$i.ID}}">
   <form method="post" action="{{.URL}}/items/{{$i.ID}}/tick" data-tick><button name="on" value="{{if $i.Ticked}}no{{else}}yes{{end}}" aria-label="{{if $i.Ticked}}{{t "lists.untick" $i.Text}}{{else}}{{t "lists.tick" $i.Text}}{{end}}" data-yes="{{t "lists.tick" $i.Text}}" data-no="{{t "lists.untick" $i.Text}}" data-key="tick-{{$i.ID}}"><span>{{icon "check"}}</span></button></form>
-  <a href="{{.URL}}/items/{{$i.ID}}" data-key="item-{{$i.ID}}">{{$i.Text}}</a>
+  <a href="{{.URL}}/items/{{$i.ID}}" data-key="item-{{$i.ID}}"><span class="says">{{$i.Text}}</span>{{with $i.When}}<span class="due{{if $i.Late}} late{{else if $i.Today}} today{{end}}">{{icon "bell"}}{{.}}</span>{{end}}</a>
   {{with $i.By}}<span class="who" role="img" aria-label="{{t "lists.added_by" .}}">{{initial .}}</span>{{end}}
 </li>{{end}}
 {{define "content"}}
@@ -35,7 +35,7 @@
   {{if $d.Open}}{{else if $d.Ticked}}{{template "empty" dict "Art" "all-done" "Text" (t "lists.all_done") "Head" false "URL" "" "Action" ""}}
   {{else}}{{template "empty" dict "Art" "nest" "Text" (t "lists.empty") "Head" false "URL" "" "Action" ""}}{{end}}
   {{if $d.Ticked}}<ul class="card ticked" aria-label="{{t "lists.ticked"}}">{{range $d.Ticked}}{{template "row" dict "Item" . "URL" $d.URL}}{{end}}</ul>
-  <form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>{{end}}
+  {{if $d.Clears}}<form method="post" action="{{$d.URL}}/clear" class="more"><button>{{t "lists.clear"}}</button></form>{{end}}{{end}}
 </div>
 <div id="adding">{{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/items" class="adding" id="add" data-adds="open" data-lost="{{t "lists.not_added"}}">
   <label class="search">{{icon "plus"}}<span class="unseen">{{t "lists.add_to" $d.List.Name}}</span>

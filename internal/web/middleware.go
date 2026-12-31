@@ -36,12 +36,6 @@ const (
 // refuses everyone. A refused login is logged so it can be copied into the
 // allow-list on first setup.
 func requireIdentity(log *slog.Logger, allowed []string, next http.Handler) http.Handler {
-	ok := map[string]bool{}
-	for _, l := range allowed {
-		if l = strings.ToLower(strings.TrimSpace(l)); l != "" {
-			ok[l] = true
-		}
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		login := strings.TrimSpace(r.Header.Get(loginHeader))
 		if login == "" {
@@ -49,7 +43,7 @@ func requireIdentity(log *slog.Logger, allowed []string, next http.Handler) http
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if !ok[strings.ToLower(login)] {
+		if !allows(allowed, login) {
 			log.Warn("refused login not in NIUET_ALLOWED_LOGINS", "login", login, "path", r.URL.Path)
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return

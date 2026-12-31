@@ -6,6 +6,7 @@ import (
 	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/lists"
+	"github.com/mechie/niuet/internal/push"
 )
 
 // toDo makes the lists: one half done, one done, one with nothing on it
@@ -40,6 +41,37 @@ func (sd *seeder) toDo() {
 	if done, sd.err = sd.lists.Lists(sd.ctx, false); sd.err == nil {
 		_, sd.err = sd.lists.Archive(sd.ctx, house.By{User: sd.sam.ID}, done[len(done)-1].ID)
 	}
+}
+
+// chores are on a list with reminders of each kind: late, for today, for
+// another day, for one of the two, and of what's done and comes again.
+func (sd *seeder) chores() {
+	const home = "House"
+	day := func(n int) string { return sd.now.AddDate(0, 0, n).Format(time.DateOnly) }
+	on := func(thing string) lists.On { return lists.On{List: home, Items: []string{thing}} }
+	sd.on(sd.alex, lists.Update{Create: []string{home}, Add: []lists.On{
+		{List: home, Items: []string{"Water the plants", "Put the bins out", "Descale the kettle", "Renew the parking permit", "Clean the hood's filter", "Fix the loose shelf"}},
+	}, Remind: []lists.ToRemind{
+		{On: on("Water the plants"), Reminder: lists.Reminder{Day: day(-1), Every: 3, Unit: "day"}},
+		{On: on("Put the bins out"), Reminder: lists.Reminder{Day: day(0), Time: "23:30", Every: 1, Unit: "week", Fixed: true}},
+		{On: on("Descale the kettle"), Reminder: lists.Reminder{Day: day(1), Every: 3, Unit: "month"}},
+		{On: on("Renew the parking permit"), Reminder: lists.Reminder{Day: day(40)}, For: "Sam"},
+		{On: on("Clean the hood's filter"), Reminder: lists.Reminder{Day: day(0), Every: 3, Unit: "month"}},
+	}})
+	sd.on(sd.sam, lists.Update{Tick: []lists.On{on("Clean the hood's filter")}})
+}
+
+// device is a phone with notifications, at an address nothing is sent to.
+func (sd *seeder) device() {
+	if sd.err != nil {
+		return
+	}
+	s := &push.Sender{DB: sd.h.DB, Now: sd.h.Now, Services: []string{"push.example.com"}}
+	_, _, sd.err = s.Add(sd.ctx, push.Device{
+		User: sd.alex.ID, Endpoint: "https://push.example.com/alex", Origin: "https://niuet.example.com", Lang: "en", Kind: "iphone",
+		// The key in RFC 8291's example.
+		P256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", Auth: "AAAAAAAAAAAAAAAAAAAAAA",
+	})
 }
 
 func (sd *seeder) byShop(name string) {

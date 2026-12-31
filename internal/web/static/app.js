@@ -52,6 +52,9 @@
 //   data-picked="id"  field for photos: small ones of those picked are
 //                  shown in that element
 //   data-native    form the browser sends itself: its answer leaves the app
+//   data-push="key"  hidden part that turns notifications on for this
+//                  device with that key: its button, or the data-push-says
+//                  text that says why it can't
 //   data-autosave  form sent on each change; its data-save parts hide
 //
 // Translated text the script shows comes in data-* too (body);
@@ -1077,6 +1080,66 @@
       if (last) last.focus();
     } catch (e) {}
   });
+
+  // Notifications are on if this browser has an address for them that the
+  // server knows. It's told of it again each day, and wherever they can be
+  // turned on: the browser may have changed it, or they may have been
+  // turned off from another device.
+  // An iPad's browser says it's a Mac's.
+  var tablet = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  var bells = document.querySelector("[data-push]");
+  var tell = function (sub, was) {
+    var keys = sub.toJSON().keys;
+    var form = new URLSearchParams({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, origin: location.origin });
+    if (was) form.set("was", was);
+    if (tablet) form.set("kind", "ipad");
+    return fetch("/settings/devices", { method: "POST", credentials: "same-origin", body: form }).then(function (r) {
+      if (r.status === 404 && was) {
+        localStorage.removeItem("push");
+        return sub.unsubscribe().then(function () { return false; });
+      }
+      if (!r.ok) throw new Error(r.status);
+      localStorage.setItem("push", JSON.stringify({ at: sub.endpoint, on: new Date().toDateString() }));
+      return true;
+    });
+  };
+  var bell = function (says) {
+    if (!bells) return;
+    bells.hidden = !says;
+    bells.querySelector("button").hidden = says !== "button" && says !== "failed";
+    each(bells.querySelectorAll("[data-push-says]"), function (p) { p.hidden = p.dataset.pushSays !== says; });
+  };
+  if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) {
+    var known = {};
+    try {
+      known = JSON.parse(localStorage.getItem("push")) || {};
+    } catch (e) {}
+    if (known.at ? bells || known.on !== new Date().toDateString() : bells) {
+      navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
+        if (Notification.permission === "denied") return bell("denied");
+        if (!sub || !known.at) return bell("button");
+        return tell(sub, known.at).then(function (on) { bell(on ? "" : "button"); });
+      }).catch(function () {}); // without signal: it's told later
+    }
+    if (bells) {
+      bells.querySelector("button").addEventListener("click", function (ev) {
+        var button = ev.currentTarget;
+        busy(button, true);
+        // Asked at once: Safari only lets a tap ask.
+        Notification.requestPermission().then(function (may) {
+          if (may !== "granted") return bell(may === "denied" ? "denied" : "button");
+          return navigator.serviceWorker.ready.then(function (r) {
+            return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bells.dataset.push });
+          }).then(function (sub) { return tell(sub); }).then(function () {
+            bell("");
+            if (document.querySelector("#notifications")) location.reload(); // which lists it
+          });
+        }).catch(function () { bell("failed"); }).then(function () { busy(button, false); });
+      });
+    }
+  } else if (tablet || /iPhone|iPad/.test(navigator.userAgent)) {
+    bell("home");
+  }
 
   if ("serviceWorker" in navigator) {
     // The other lists are a tap away in the shop too. On the first visit
