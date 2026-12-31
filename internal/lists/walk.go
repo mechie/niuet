@@ -23,6 +23,12 @@ const (
 	// tripMin is how long a trip takes at least. Ticks over less than that
 	// were made sitting down.
 	tripMin = time.Minute
+	// pairTrips is how many trips say which of two things comes first:
+	// the last ones both were on.
+	pairTrips = 8
+	// walked is for how many days a tick counts. Migration 0012 keeps them
+	// a while longer, so that none goes in the middle of a trip.
+	walked = 400
 )
 
 // A step is when someone ticked a thing.
@@ -68,7 +74,8 @@ func arranged(ctx context.Context, q db.Querier, l List, all []Item, now func() 
 		}
 		return err
 	},
-		`SELECT folded, coalesce(user_id, 0), at FROM lists_walked WHERE list_id = ? ORDER BY at DESC, item_id`, l.ID)
+		`SELECT folded, coalesce(user_id, 0), at FROM lists_walked WHERE list_id = ? AND at >= ? ORDER BY at DESC, item_id`,
+		l.ID, now().UTC().AddDate(0, 0, -walked).Format(time.DateOnly)) // from midnight, when nobody is in a shop
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +122,8 @@ func trips(steps []step, now time.Time) []trip {
 // shopOrder is everything trips passed, in the order most of them passed
 // it in. It starts from the last trip, puts what each one before adds next
 // to what it was next to there, and then moves each thing to where the
-// fewest trips disagree, until none does better elsewhere.
+// fewest trips disagree, until none does better elsewhere. Of two places
+// that as many disagree with, the one that the last trips agree with wins.
 func shopOrder(trips []trip) []string {
 	number := map[string]int{}
 	var things []string
@@ -133,16 +141,25 @@ func shopOrder(trips []trip) []string {
 			last = len(things)
 		}
 	}
-	before := make([][]int, len(things)) // on how many trips one came before the other
-	for i := range before {
-		before[i] = make([]int, len(things))
+	// before is on how many trips one came before the other, and lately
+	// whether it did on the last one.
+	before, lately := make([][]int, len(things)), make([][]int, len(things))
+	for i := range things {
+		before[i], lately[i] = make([]int, len(things)), make([]int, len(things))
 	}
 	for _, t := range trips {
 		for i, stop := range t {
 			for _, later := range t[i+1:] {
 				for _, a := range stop {
 					for _, b := range later {
-						before[number[a]][number[b]]++
+						a, b := number[a], number[b]
+						switch before[a][b] + before[b][a] {
+						case 0:
+							lately[a][b] = 1
+						case pairTrips:
+							continue
+						}
+						before[a][b]++
 					}
 				}
 			}
@@ -156,7 +173,8 @@ func shopOrder(trips []trip) []string {
 		wrong := 0             // trips that would have it elsewhere, more than for the first place
 		wrongs := []int{wrong} // by place
 		for _, o := range order {
-			wrong += before[thing][o] - before[o][thing]
+			// All of the last trips together don't outweigh one more.
+			wrong += (before[thing][o]-before[o][thing])*len(things) + lately[thing][o] - lately[o][thing]
 			wrongs = append(wrongs, wrong)
 		}
 		least := slices.Min(wrongs)

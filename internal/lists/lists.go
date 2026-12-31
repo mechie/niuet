@@ -281,7 +281,9 @@ func (s *Store) add(ctx context.Context, by house.By, kind string, id int64, key
 			}
 		}
 		if ago > 0 {
-			a.Made = a.At.Add(-ago)
+			if err := a.MadeAgo(ctx, ago); err != nil {
+				return err
+			}
 		}
 		i, isNew, err := addItem(ctx, a, l.ID, text, ago)
 		a.Subject = about(i.Text, l.Name)
@@ -360,8 +362,10 @@ func (s *Store) LateTick(ctx context.Context, by house.By, _, it int64, on bool,
 		a.Subject = about(i.Text, l.Name)
 		at := a.At
 		if ago > 0 {
-			at = at.Add(-ago)
-			a.Made = at
+			if err := a.MadeAgo(ctx, ago); err != nil {
+				return err
+			}
+			at = a.Made
 		}
 		if ago <= 0 { // nothing is since, even if the clock went back
 			return s.bought(ctx, a, i, on, at)

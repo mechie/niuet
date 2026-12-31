@@ -11,21 +11,22 @@ CREATE TABLE lists_walked (
     at      TEXT NOT NULL, -- the item's ticked_at
     PRIMARY KEY (item_id, at)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX lists_walked_list ON lists_walked(list_id, folded, at);
+CREATE INDEX lists_walked_list ON lists_walked(list_id, at);
 
--- Triggers, so that undoing a tick unlearns it too. The last eight times
--- are plenty to go by, and a deleted list's go once nothing can bring it
--- back (the days an undo lasts are 180 unless set).
+-- Triggers, so that undoing a tick unlearns it too. A tick is let go of
+-- once it's too old to count (walked in internal/lists/walk.go), and a
+-- deleted list's are once nothing can bring the list back.
 CREATE TRIGGER lists_walk AFTER UPDATE OF ticked_at ON lists_items WHEN OLD.ticked_at IS NULL AND NEW.ticked_at IS NOT NULL BEGIN
     INSERT INTO lists_walked (item_id, list_id, folded, user_id, at) VALUES (NEW.id, NEW.list_id, NEW.folded, NEW.ticked_by, NEW.ticked_at)
         ON CONFLICT DO NOTHING;
-    DELETE FROM lists_walked WHERE list_id = NEW.list_id AND folded = NEW.folded
-        AND at < (SELECT at FROM lists_walked WHERE list_id = NEW.list_id AND folded = NEW.folded ORDER BY at DESC LIMIT 1 OFFSET 7);
-    DELETE FROM lists_walked WHERE list_id NOT IN (SELECT id FROM lists_lists) AND at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-200 days');
+    DELETE FROM lists_walked WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', NEW.ticked_at, '-500 days')
+        OR list_id NOT IN (SELECT id FROM lists_lists)
+            AND NOT EXISTS (SELECT 1 FROM change_log WHERE table_name = 'lists_lists' AND row_id = list_id AND op = 'delete');
 END;
 -- Within the hour it's a tap taken back; later, the thing is needed again,
--- and it was there all the same.
+-- and it was there all the same, unless it's the tick itself that's undone.
 CREATE TRIGGER lists_unwalk AFTER UPDATE OF ticked_at ON lists_items WHEN OLD.ticked_at IS NOT NULL AND NEW.ticked_at IS NULL BEGIN
     DELETE FROM lists_walked WHERE item_id = OLD.id AND at = OLD.ticked_at
-        AND (SELECT unixepoch(a.at) FROM current_action c JOIN actions a ON a.id = c.id) - unixepoch(at) < 3600;
+        AND EXISTS (SELECT 1 FROM current_action c JOIN actions a ON a.id = c.id
+            WHERE a.undoes = OLD.tick OR unixepoch(coalesce(a.made_at, a.at)) - unixepoch(OLD.ticked_at) < 3600);
 END;

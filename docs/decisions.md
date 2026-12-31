@@ -135,9 +135,11 @@ any list that isn't shopping.
 - **Ticks within five seconds of each other are one stop**, whose things have
   no order among them, and a trip under a minute is none: ticking everything
   once at home teaches nothing.
-- **Trips vote on each pair of things** (`shopOrder`), and between as many of
-  each the last one wins. So one odd trip doesn't turn a list round, and
-  things that were never on a trip together find their places through others.
+- **The last eight trips that had both vote on each pair of things**
+  (`shopOrder`), and between as many of each the last one wins. So one odd
+  trip doesn't turn a list round, a shop that moves its shelves is learned
+  again, and things that were never on a trip together find their places
+  through others.
 - **What has no place yet goes first**, where it's seen.
 
 Rejected: a place in the shop for each thing, averaged over trips, since

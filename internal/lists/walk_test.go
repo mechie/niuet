@@ -28,6 +28,10 @@ func TestShopOrder(t *testing.T) {
 		{"b a, a b, a b", "a b"},
 		{"b a, a b", "b a"},
 		{"c a b, a b c, a b c", "a b c"},
+		{"a c, b a, a b", "b a c"},              // also the last one that both were on
+		{"a b c d, d a, d b, d c", "a b c d"},   // a trip each
+		{"a c d, b c d a, a b, a b", "a b c d"}, // and one more outweighs all of the last ones
+		{strings.Repeat("b a, ", 5) + strings.Repeat("a b, ", 5) + "a b", "b a"}, // what's long past doesn't count
 		{"m a b c, a m b, a b m, a b m", "a m b c"},
 		// Around things that aren't on both.
 		{"a b, b c, c d", "a b c d"},
@@ -153,52 +157,60 @@ func TestInShopOrder(t *testing.T) {
 	s.want(t, id, "Rice Alex, Apples Alex, Bread Alex, Peas Alex |")
 }
 
-// What's learned is the last eight times, and goes once a deleted list
-// can't come back.
+// A tick counts for 400 days, and is let go of after 500, or once a
+// deleted list can't come back.
 func TestWalkedKept(t *testing.T) {
 	s := newStore(t)
-	now := time.Now().AddDate(0, 0, -300)
+	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	now := start
 	s.House.Now = func() time.Time { return now }
-	id, old := s.with(t, "Market", "Eggs", "Milk"), s.with(t, "Old", "Tea")
-	walked := func(where string, args ...any) (n int, first string) {
+	id, old := s.with(t, "Market", "Eggs", "Milk", "Figs"), s.with(t, "Old", "Tea")
+	walked := func(list int64) (all string) {
 		t.Helper()
-		if err := s.House.DB.QueryRow(`SELECT count(*), coalesce(min(at), '') FROM lists_walked WHERE `+where, args...).Scan(&n, &first); err != nil {
+		if err := s.House.DB.QueryRow(`SELECT coalesce(group_concat(folded, ' ' ORDER BY at), '') FROM lists_walked WHERE list_id = ?`, list).Scan(&all); err != nil {
 			t.Fatal(err)
 		}
-		return n, first
+		return all
 	}
-	did(t)(s.Tick(t.Context(), alex, old, s.find(t, old, "Tea"), true))
+	tick := func(list int64, text string, on bool) {
+		t.Helper()
+		did(t)(s.Tick(t.Context(), alex, list, s.find(t, list, text), on))
+	}
+	did(t)(s.InShopOrder(t.Context(), alex, id, true))
+	tick(old, "Tea", true)
+	tick(id, "Milk", true)
+	now = now.Add(time.Minute)
+	tick(id, "Eggs", true)
+	now = now.Add(2 * time.Hour)
+	tick(id, "Milk", false)
+	tick(id, "Eggs", false)
+	now = start.AddDate(0, 0, 400).Add(11 * time.Hour)
+	s.want(t, id, "Figs Alex, Milk Alex, Eggs Alex |")
+	now = now.Add(time.Hour)
+	s.want(t, id, "Eggs Alex, Milk Alex, Figs Alex |") // as added
+
+	// However old its ticks, a deleted list that can come back does so as it was.
+	now = start.AddDate(0, 0, 499)
 	did(t)(s.Delete(t.Context(), alex, old))
-	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Milk"), true))
-	if n, _ := walked(`list_id = ?`, old); n != 0 { // it was ticked 300 days ago
-		t.Errorf("%d of a deleted list", n)
+	tick(id, "Figs", true)
+	if got := walked(old); got != "tea" {
+		t.Errorf("deleted just now: %q", got)
 	}
-	var third string
-	for i := range 10 {
-		now = now.Add(time.Hour)
-		if i == 2 {
-			third = tickedAt(now)
-		}
-		egg := s.find(t, id, "Eggs")
-		did(t)(s.Tick(t.Context(), alex, id, egg, true))
-		did(t)(s.RemoveItem(t.Context(), alex, id, egg))
-		did(t)(s.AddItem(t.Context(), alex, id, "Eggs"))
+	if _, err := s.House.Forget(t.Context(), now.Add(time.Second)); err != nil {
+		t.Fatal(err)
 	}
-	if n, first := walked(`folded = 'eggs'`); n != 8 || first != third {
-		t.Errorf("eggs: %d from %s, want 8 from %s", n, first, third)
+	tick(id, "Figs", false)
+	tick(id, "Figs", true)
+	if got := walked(old); got != "" {
+		t.Errorf("gone for good: %q", got)
 	}
-	if n, _ := walked(`folded = 'milk'`); n != 1 {
-		t.Errorf("milk: %d", n)
+	if got := walked(id); got != "milk eggs figs" {
+		t.Errorf("499 days on: %q", got)
 	}
-	// One that can still be brought back is remembered.
-	now = time.Now()
-	did(t)(s.AddItem(t.Context(), alex, id, "Tea"))
-	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Tea"), true))
-	did(t)(s.Delete(t.Context(), alex, id))
-	other := s.with(t, "Other", "Figs")
-	did(t)(s.Tick(t.Context(), alex, other, s.find(t, other, "Figs"), true))
-	if n, _ := walked(`list_id = ?`, id); n != 1 {
-		t.Errorf("%d of a list deleted just now, want the tea's", n)
+	now = start.AddDate(0, 0, 500).Add(time.Second)
+	tick(id, "Milk", true)
+	if got := walked(id); got != "eggs figs milk" {
+		t.Errorf("500 days on: %q", got)
 	}
 }
 
@@ -233,4 +245,63 @@ func TestPutBackStaysLearned(t *testing.T) {
 	if err := s.House.DB.QueryRow(`SELECT group_concat(folded) FROM lists_walked`).Scan(&learned); err != nil || learned != "milk" {
 		t.Errorf("%s, %v", learned, err)
 	}
+}
+
+// Undoing a tick unlearns it whenever that is, and one taken back within the
+// hour on a phone without signal does too, however late it gets here.
+func TestUnlearned(t *testing.T) {
+	s := newStore(t)
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	s.House.Now = func() time.Time { return now }
+	id := s.with(t, "Market", "Eggs", "Milk")
+	eggs, milk := s.find(t, id, "Eggs"), s.find(t, id, "Milk")
+	learned := func(want string) {
+		t.Helper()
+		var got string
+		if err := s.House.DB.QueryRow(`SELECT coalesce(group_concat(folded, ' ' ORDER BY folded), '') FROM lists_walked`).Scan(&got); err != nil || got != want {
+			t.Errorf("learned %q, want %q: %v", got, want, err)
+		}
+	}
+	undo := func(action int64) int64 {
+		t.Helper()
+		return did(t)(s.House.Undo(t.Context(), alex, action))
+	}
+	ticked := did(t)(s.Tick(t.Context(), alex, id, eggs, true))
+	did(t)(s.Tick(t.Context(), alex, id, milk, true))
+	now = now.Add(3 * time.Hour)
+	did(t)(s.LateTick(t.Context(), alex, id, milk, false, 2*time.Hour+time.Second))
+	learned("eggs")
+	redo := undo(ticked)
+	learned("")
+	undo(redo)
+	learned("eggs")
+	// What's undone here is that it was put back.
+	did(t)(s.Tick(t.Context(), alex, id, milk, true))
+	now = now.Add(time.Hour)
+	back := did(t)(s.Tick(t.Context(), alex, id, milk, false))
+	undo(undo(back))
+	learned("eggs milk")
+}
+
+// The order holds while someone is in the shop, however much was learned.
+func TestOrderHolds(t *testing.T) {
+	s := newStore(t)
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	s.House.Now = func() time.Time { return now }
+	id := s.with(t, "Market", "Beans", "Apples", "Corn")
+	did(t)(s.InShopOrder(t.Context(), alex, id, true))
+	for _, trip := range []string{"Corn Apples Beans", "Corn Beans Apples", "Corn Beans Apples", "Corn Beans Apples", "Corn Beans Apples", "Corn Apples Beans", "Corn Apples Beans", "Corn Apples Beans"} {
+		now = now.Add(24 * time.Hour)
+		for _, text := range strings.Fields(trip) {
+			did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, text), true))
+			now = now.Add(30 * time.Second)
+		}
+		now = now.Add(2 * time.Hour)
+		for _, text := range strings.Fields(trip) {
+			did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, text), false))
+		}
+	}
+	s.want(t, id, "Corn Alex, Apples Alex, Beans Alex |")
+	did(t)(s.Tick(t.Context(), alex, id, s.find(t, id, "Corn"), true))
+	s.want(t, id, "Apples Alex, Beans Alex | Corn Alex")
 }

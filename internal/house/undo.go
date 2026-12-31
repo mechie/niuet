@@ -73,6 +73,10 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		if err != nil {
 			return err
 		}
+		// First, so that triggers on what it changes see it.
+		if _, err := a.ExecContext(ctx, `UPDATE actions SET undoes = ? WHERE id = ?`, id, a.ID); err != nil {
+			return err
+		}
 		// Rows that point at each other come and go in any order: their
 		// foreign keys are checked at the end.
 		if _, err := a.ExecContext(ctx, `PRAGMA defer_foreign_keys = 1`); err != nil {
@@ -87,9 +91,6 @@ func (h *House) Undo(ctx context.Context, by By, id int64) (int64, error) {
 		// something else has changed since: a title taken, a recipe with
 		// cooks on it.
 		if err := brokenKeys(ctx, a.Tx); err != nil {
-			return err
-		}
-		if _, err := a.ExecContext(ctx, `UPDATE actions SET undoes = ? WHERE id = ?`, id, a.ID); err != nil {
 			return err
 		}
 		if _, err := a.ExecContext(ctx, `UPDATE actions SET undone_by = ? WHERE id = ?`, a.ID, id); err != nil {
