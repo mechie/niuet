@@ -78,13 +78,13 @@ type Shopping struct {
 // was bought, by its name, within the action that says so, so that they're
 // undone together.
 type Stock struct {
-	// Got has a thing that's out be there again, and returns its name; "":
-	// it wasn't out, or has run out since the action was made.
-	Got func(ctx context.Context, a *house.Act, thing string) (string, error)
-	// NotGot has it out again, as before Got was called right after the
-	// change tick (its ID in the log); "": that didn't change it, or
-	// something has since.
-	NotGot func(ctx context.Context, a *house.Act, thing string, tick int64) (string, error)
+	// Got has a thing that's out be there again, bought as the item of a
+	// list with that ID, and returns its name; "": it wasn't out, or has
+	// run out since the action was made.
+	Got func(ctx context.Context, a *house.Act, thing string, item int64) (string, error)
+	// NotGot has what Got did for an item be out again; "": that didn't
+	// change it, or something has since.
+	NotGot func(ctx context.Context, a *house.Act, item int64) (string, error)
 }
 
 // A Tab is one of the places in the bottom bar.

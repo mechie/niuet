@@ -631,7 +631,8 @@
     var late = function () { return was !== waiting.sent || place < shown; };
     var headers = { "Niuet-Open": "1" };
     // It may have done more than what shows. The toast of a form that's
-    // being sent is for the page it goes to.
+    // being sent is for the page it goes to; if it can't be sent, the next
+    // look asks for what's left.
     if (sent.length && !posting) headers["Niuet-Toast"] = "1";
     var says = function (text) {
       if (headers["Niuet-Toast"]) toasted(text); // said once, so also if the rest is dropped
@@ -647,7 +648,7 @@
       if (pressed || late()) return;
       shown = place;
       draw(text, kept.dataset.swap);
-      sent.forEach(waiting.drop); // it says so itself now
+      if (headers["Niuet-Toast"]) sent.forEach(waiting.drop); // it says so itself now
       signal(there || !waiting.all().length); // there's signal once nothing waits, not before
     }).catch(function () {
       if (place > shown) signal(false);

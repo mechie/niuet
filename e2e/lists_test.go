@@ -118,6 +118,34 @@ func TestListsToastOfForm(t *testing.T) {
 	s.eventually("it's said", s.shows(`[data-hook=toast]`))
 }
 
+// If that form can't be sent, what the tick did is still said.
+func TestListsToastAfterFailedForm(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/1")
+	step(s, "look as a form fails", chromedp.Evaluate[bool](`(() => {
+		const real = window.fetch;
+		let looked;
+		window.fetch = async (url, how) => {
+			if (how && how.method === "POST" && url.endsWith("/clear")) {
+				await new Promise((go) => setTimeout(go, 200)); // the finger has left the screen
+				await new Promise((go) => { looked = go; window.dispatchEvent(new Event("online")); });
+				throw new TypeError("no signal");
+			}
+			if (how && how.headers && how.headers["Niuet-Open"]) {
+				if (!looked) return new Response("", { status: 503 }); // so the tick isn't seen yet
+				setTimeout(looked, 500);
+			}
+			return real(url, how);
+		};
+		return true;
+	})()`))
+	s.tap(`#items [aria-label="Tick White miso"]`)
+	s.eventually("it's ticked", s.shows(`#items [aria-label="Untick White miso"]`))
+	s.tap(`[data-hook=list-menu] summary`)
+	s.tap(`form[action$="/clear"] button`)
+	s.eventually("the tick is said", s.shows(`[data-hook=toast] form`))
+}
+
 // What one person does shows on the other's open list.
 func TestListsShared(t *testing.T) {
 	s := start(t, seeded)

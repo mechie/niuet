@@ -52,6 +52,18 @@ func (s *shop) tick(item, on string, ago ...string) {
 	s.Post("/lists/1/items/"+item+"/tick", url.Values{"on": {on}, "ago": ago}).To("/lists/1")
 }
 
+// undo takes back the last action.
+func (s *shop) undo() {
+	s.Helper()
+	var action int64
+	if err := s.House.DB.QueryRow(`SELECT max(id) FROM actions`).Scan(&action); err != nil {
+		s.Fatal(err)
+	}
+	if _, err := s.House.Undo(s.Context(), house.By{User: 1}, action); err != nil {
+		s.Fatal(err)
+	}
+}
+
 // want checks which things are out.
 func (s *shop) want(when, out string) {
 	s.Helper()
@@ -113,6 +125,8 @@ func TestBoughtSince(t *testing.T) {
 	s := newShop(t, "Miso", "Rice")
 	s.tick("1", "yes")
 	s.out("Miso", true)
+	s.tick("1", "yes")
+	s.want("ticked already", "Miso, Rice")
 	s.out("Miso", false)
 	s.tick("1", "no")
 	s.want("there's some, whatever the list says", "Rice")
@@ -174,13 +188,7 @@ func TestUnboughtAfterClear(t *testing.T) {
 	s := newShop(t, "Miso")
 	s.tick("1", "yes")
 	s.Post("/lists/1/clear", nil).To("/lists/1")
-	var action int64
-	if err := s.House.DB.QueryRow(`SELECT max(id) FROM actions`).Scan(&action); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.House.Undo(t.Context(), house.By{User: 1}, action); err != nil {
-		t.Fatal(err)
-	}
+	s.undo()
 	s.want("cleared", "")
 	s.tick("1", "no")
 	s.want("back, and unticked", "Miso")
@@ -189,7 +197,7 @@ func TestUnboughtAfterClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.tick("1", "no")
-	s.want("the log has forgotten the tick", "")
+	s.want("also once the log has forgotten the tick", "Miso")
 }
 
 // Adding it again is for the next one to buy: there's still some.
@@ -200,6 +208,9 @@ func TestBoughtAddedAgain(t *testing.T) {
 	s.Post("/lists/1/items", url.Values{"text": {"Miso"}}).To("/lists/1#add")
 	s.Get("/lists/1").Has(`aria-label="Tick miso"`)
 	s.want("added again", "")
+	s.tick("1", "yes")
+	s.tick("1", "no")
+	s.want("ticked and unticked, with some left of the first", "")
 }
 
 // "Got everything except the miso."
@@ -256,4 +267,33 @@ func TestBoughtTwice(t *testing.T) {
 	s.want("the one that didn't change it", "")
 	update(lists.Update{Untick: both[:1]})
 	s.want("the one that did", "Miso")
+
+	// And so it is once an undo has ticked them.
+	update(lists.Update{Tick: both})
+	update(lists.Update{Untick: both})
+	s.want("neither", "Miso")
+	s.undo()
+	s.want("both again", "")
+	s.tick("2", "no")
+	s.want("the one that didn't change it, after undo", "")
+	s.tick("1", "no")
+	s.want("the one that did, after undo", "Miso")
+}
+
+// Undoing what unticked it leaves it as the tick had.
+func TestUnboughtAfterUndo(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, "Miso")
+	s.tick("1", "yes")
+	s.tick("1", "no")
+	s.undo()
+	s.want("the untick undone", "")
+	s.tick("1", "no")
+	s.want("unticked again", "Miso")
+	s.tick("1", "yes")
+	s.Post("/lists/1/items", url.Values{"text": {"Miso"}}).To("/lists/1#add")
+	s.undo()
+	s.want("adding it again undone", "")
+	s.tick("1", "no")
+	s.want("unticked after that", "Miso")
 }

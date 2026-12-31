@@ -5,7 +5,6 @@ package lists
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"slices"
 	"time"
 
@@ -404,20 +403,9 @@ func (s *Store) tickStock(ctx context.Context, a *house.Act, i Item, on bool, at
 		return "", err
 	}
 	if on {
-		return s.Stock.Got(ctx, a, i.Text)
+		return s.Stock.Got(ctx, a, i.Text, i.ID)
 	}
-	// What it said then, as it may have been corrected.
-	var ticked int64
-	var text string
-	err := a.QueryRowContext(ctx, `SELECT id, after ->> 'text' FROM change_log WHERE table_name = 'lists_items' AND row_id = ?
-		AND before IS NOT NULL AND before ->> 'ticked_at' IS NULL AND after ->> 'ticked_at' IS NOT NULL ORDER BY id DESC LIMIT 1`, i.ID).Scan(&ticked, &text)
-	if errors.Is(err, sql.ErrNoRows) { // too long ago
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return s.Stock.NotGot(ctx, a, text, ticked)
+	return s.Stock.NotGot(ctx, a, i.ID)
 }
 
 // tickedAt writes a moment as ticked_at and lists_said have it.

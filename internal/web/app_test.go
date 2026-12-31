@@ -554,7 +554,7 @@ func TestShareTarget(t *testing.T) {
 	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Shopping: shop}, {Name: "b", Shopping: shop}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("two sections have a place for the shopping")
 	}
-	stock := web.Stock{Got: func(context.Context, *house.Act, string) (string, error) { return "", nil }}
+	stock := web.Stock{Got: func(context.Context, *house.Act, string, int64) (string, error) { return "", nil }}
 	if _, err := web.New(web.Config{Photos: &photos.Files{}, Sections: []web.Section{{Name: "a", Stock: stock}, {Name: "b", Stock: stock}}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("two sections keep the stock")
 	}
