@@ -81,7 +81,8 @@ sets it, as the Dockerfile does from its `VERSION` argument.
    pass, waits for the merge's own tests and pushes the tag
    `v<version>`. Interrupted, it goes on from there when run again. If the
    merge's own tests fail, fix the branch and run it again: it tags the
-   branch as repaired.
+   branch as repaired. The merge is by git's `user.email`, which has to be
+   an address of the account `gh` is signed in to.
 
    A new minor or major, or a patch of the newest line, is cut from
    `main`. The first patch of an older line creates `release/<x.y>` from

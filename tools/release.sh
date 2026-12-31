@@ -44,6 +44,8 @@ REPO=${REPO:-$(git remote get-url origin | sed -E 's#(\.git)?/*$##; s#.*[:/]([^/
 OWNER=${REPO%%/*}
 DEFAULT=$(gh api "repos/$REPO" --jq .default_branch)
 HEAD_BRANCH=chore/release-$TAG
+# The merge is by the same address as the commits made here.
+EMAIL=$(git config user.email) || die "git has no user.email to commit and merge with"
 
 # The commit of the last of these refs that origin has (a peeled tag
 # after its tag), empty when it has none. Call it in an assignment, which
@@ -170,7 +172,8 @@ EOF
 		[ -n "$waiting" ] || break
 		waited=$(($(date +%s) - start))
 		[ -z "$missing" ] || [ "$waited" -lt 600 ] ||
-			die "nothing has started on $3 in ten minutes for: $missing"
+			die "nothing has started on $3 in ten minutes for: $missing
+If its CI is still waiting its turn, run this again later. If a newer push took its place, re-run it first."
 		[ "$waited" -lt 3600 ] ||
 			die "still waiting after an hour for: $waiting; run again to keep waiting"
 		printf '\rwaiting on %s for: %s ' "$3" "$waiting"
@@ -251,6 +254,12 @@ else
 	if [ -n "$CREATE_AT" ]; then
 		echo "Release $TAG patches an older line: creates $BASE from $CREATE_AT ($BASE_SHA) and stops."
 		echo "→ then land the fixes in PRs into $BASE and run this again."
+		# Lines tagged before release branches existed lack their CI.
+		if ! git show "$BASE_SHA:.github/workflows/ci.yml" 2>/dev/null | grep -q 'release/\*\*'; then
+			echo "→ $CREATE_AT's workflows predate release branches: the first PR into $BASE must bring"
+			echo "  ci.yml's release/** trigger and its and site.yml's newest-tag checks from $DEFAULT,"
+			echo "  or its fixes go untested and the release takes the image's latest and the demo site."
+		fi
 		confirm
 		git push -q origin "$BASE_SHA:refs/heads/$BASE"
 		echo "Created $BASE."
@@ -305,13 +314,22 @@ fi
 
 if [ -z "$SHA" ]; then
 	# Wait for the PR's required checks, then merge it.
-	HEAD_SHA=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
+	PR_HEAD=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.node_id + " " + .head.sha')
+	HEAD_SHA=${PR_HEAD#* }
 	CHECKS=$(required "$BASE") || exit 1
 	wait_for "$HEAD_SHA" "$CHECKS" "PR #$PR_NUMBER" \
 		"Push a fix to $HEAD_BRANCH and run again, or close the PR and delete that branch to start over."
-	# sha: merge only the head whose checks passed; a newer push makes GitHub refuse.
-	SHA=$(gh api -X PUT "repos/$REPO/pulls/$PR_NUMBER/merge" -f merge_method=merge -f sha="$HEAD_SHA" --jq .sha) ||
+	# Through GraphQL, as REST's merge takes no author email and GitHub would
+	# pick one of the account's. expectedHeadOid: merge only the head whose
+	# checks passed; a newer push makes GitHub refuse.
+	SHA=$(gh api graphql -f id="${PR_HEAD% *}" -f head="$HEAD_SHA" -f email="$EMAIL" -f query='
+		mutation($id: ID!, $head: GitObjectID!, $email: String!) {
+			mergePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head, authorEmail: $email, mergeMethod: MERGE}) {
+				pullRequest { mergeCommit { oid } }
+			}
+		}' --jq '.data.mergePullRequest.pullRequest.mergeCommit.oid // empty') ||
 		die "GitHub refused the merge (see above); if $HEAD_BRANCH moved, run again to check its new head, else fix it on PR #$PR_NUMBER"
+	[ -n "$SHA" ] || die "GitHub didn't say what it merged PR #$PR_NUMBER as; run again to go on from there"
 	gh api -X DELETE "repos/$REPO/git/refs/heads/$HEAD_BRANCH" >/dev/null 2>&1 || true
 	echo "Merged PR #$PR_NUMBER as $SHA."
 fi
