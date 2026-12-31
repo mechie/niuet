@@ -405,6 +405,7 @@ test("names are the same but for accents, capitals and punctuation", async () =>
   equal(["Crème  fraîche!", " Oat-milk", "🍋 "].map(w.fold), ["creme fraiche", "oat milk", "🍋"], "folded");
   equal(["Col·lagen", "COL·LAGEN"].map(w.fold), ["collagen", "collagen"], "l·l"); // typos:ignore-line
   equal(["Weißbrot", "WEIẞBROT", "WEISSBROT"].map(w.fold), ["weissbrot", "weissbrot", "weissbrot"], "ß"); // typos:ignore-line
+  equal(["·", " 🍋  🍋"].map(w.fold), ["·", "🍋 🍋"], "without words");
   equal(["ısı", "ISI", "İsi"].map(w.fold), ["ısı", "isi", "isi"], "ı isn't i");
 });
 
