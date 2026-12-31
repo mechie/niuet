@@ -1,0 +1,71 @@
+name: Demo site
+
+# The demo site (make site) on GitHub Pages, once the repository has Pages
+# on (docs/development.md, "The demo site"): on a release tag, or by hand.
+# Tags rather than published releases: ci.yml creates those with
+# GITHUB_TOKEN, whose events don't start other workflows.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Every waiting run is kept (queue: max): by default a newer one cancels
+# it, and an older tag's run could then stand in for the newest's.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # A patch of an older line (make release) leaves the newest's site up.
+  newest:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - id: check
+        env:
+          HAS_PAGES: ${{ github.event.repository.has_pages }}
+        run: |
+          newest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' |
+            sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          if [ "$HAS_PAGES" != true ]; then echo "::notice::the repository has no GitHub Pages: nothing to deploy to"; deploy=false
+          elif [ "$GITHUB_REF_TYPE" != tag ]; then deploy=true
+          elif [ -z "$newest" ]; then echo "::error::couldn't read the repository's tags"; exit 1
+          elif [ "$GITHUB_REF_NAME" = "$newest" ]; then deploy=true
+          else deploy=false; fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: newest
+    if: needs.newest.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # What it builds is published: no cache another run wrote.
+          cache: false
+      - run: make site-test VERSION="$GITHUB_REF_NAME"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

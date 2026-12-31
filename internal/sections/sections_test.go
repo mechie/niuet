@@ -1,4 +1,4 @@
-package main
+package sections
 
 import (
 	"os/exec"
@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// Sections meet in the shell and in this command, never in each other: a
-// section imports no other, nor what's inside one, and neither do the
-// packages inside it or what they build on.
+// Sections meet here and in the shell, never in each other: a section
+// imports no other, nor what's inside one, and neither do the packages
+// inside it or what they build on.
 func TestSectionsStandAlone(t *testing.T) {
 	t.Parallel()
 	const internal = "github.com/mechie/niuet/internal/"
@@ -21,7 +21,7 @@ func TestSectionsStandAlone(t *testing.T) {
 		return strings.Fields(string(out))
 	}
 	var names []string
-	for _, s := range sections() {
+	for _, s := range All() {
 		names = append(names, s.Name)
 	}
 	for _, pkg := range append([]string{"web", "export", "photos"}, names...) {

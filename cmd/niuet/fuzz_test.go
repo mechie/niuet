@@ -28,6 +28,7 @@ import (
 	"github.com/mechie/niuet/internal/export"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/photos"
+	"github.com/mechie/niuet/internal/sections"
 	"github.com/mechie/niuet/internal/web"
 )
 
@@ -116,7 +117,7 @@ func (r *rig) use(t *testing.T) *web.App {
 		t.Fatal(err)
 	}
 	r.app, err = web.New(web.Config{
-		House: h, OAuth: auth, Photos: &photos.Files{Dir: files}, Sections: sections(), AllowedLogins: []string{alexLogin},
+		House: h, OAuth: auth, Photos: &photos.Files{Dir: files}, Sections: sections.All(), AllowedLogins: []string{alexLogin},
 		Log: slog.New(slog.NewTextHandler(&r.log, &slog.HandlerOptions{Level: slog.LevelError})), Now: now, Version: "v1",
 	})
 	if err != nil {
@@ -166,7 +167,7 @@ func (r *rig) works(t *testing.T) {
 		r.opens(t, path, http.StatusBadRequest)
 	}
 	var b bytes.Buffer
-	if err := export.Write(t.Context(), &b, r.app.House, r.app.Photos, web.Exports(sections()), "v1"); err != nil {
+	if err := export.Write(t.Context(), &b, r.app.House, r.app.Photos, web.Exports(sections.All()), "v1"); err != nil {
 		t.Fatalf("the export: %v", err)
 	}
 	z, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
@@ -257,7 +258,7 @@ func FuzzForms(f *testing.F) {
 	r := newRig(f)
 	mux, seeded := &patterns{ServeMux: http.NewServeMux()}, map[string]bool{}
 	(&web.App{}).Routes(mux)
-	for _, s := range sections() {
+	for _, s := range sections.All() {
 		s.Routes(&web.App{}, mux)
 	}
 	for _, form := range forms {
@@ -424,7 +425,7 @@ func FuzzTools(f *testing.F) {
 	}
 	f.Add("log_cook", `{"recipe": 2, "by": ["\u000duntime"]}`)
 	caller := web.Caller{By: house.By{User: 1, Grant: 1}, Name: "Alex", URL: "https://niuet.example.ts.net"}
-	app, err := web.New(web.Config{House: &house.House{}, Photos: &photos.Files{}, Sections: sections(), Log: slog.New(slog.DiscardHandler)})
+	app, err := web.New(web.Config{House: &house.House{}, Photos: &photos.Files{}, Sections: sections.All(), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		f.Fatal(err)
 	}

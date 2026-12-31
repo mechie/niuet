@@ -33,7 +33,7 @@ GOSEC = $(TOOL) gosec -quiet \
 # slower. Our code and the driver's Go wrapper stay instrumented.
 RACE = -race -gcflags='github.com/ncruces/go-sqlite3-wasm/...=-race=false'
 
-.PHONY: check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo fuzz fuzz-targets mutate mutate-targets dist release
+.PHONY: site site-test check lint test vuln secrets e2e e2e-lint e2e-vuln e2e-test chrome cover qa demo fuzz fuzz-targets mutate mutate-targets dist release
 
 check: lint test vuln
 
@@ -47,6 +47,7 @@ lint:
 	cd tools && go mod tidy -diff
 	cd tools/gitleaks && go mod tidy -diff
 	go vet ./...
+	GOOS=js GOARCH=wasm go vet ./cmd/niuet-wasm
 	$(STATICCHECK) ./...
 	$(GOSEC) ./...
 	$(GOLANGCI) run ./...
@@ -94,7 +95,7 @@ fuzz:
 # the machine, and MUTATE_WORKERS is how many run at once.
 MUTATE_MEMORY ?= 1G
 MUTATE_WORKERS ?= 2
-MUTATE ?= cmd/niuet internal/backup internal/cooking internal/db internal/export internal/fuzzy internal/health internal/house internal/i18n internal/lists internal/notes internal/photos internal/web internal/words
+MUTATE ?= cmd/niuet internal/backup internal/cooking internal/db internal/demosite internal/export internal/fuzzy internal/health internal/house internal/i18n internal/lists internal/notes internal/photos internal/web internal/words
 mutate-targets:
 	@for pkg in $(MUTATE); do echo $$pkg; done
 
@@ -110,6 +111,7 @@ e2e: e2e-lint e2e-vuln e2e-test
 e2e-lint:
 	cd e2e && go mod tidy -diff
 	cd e2e && go vet ./...
+	cd e2e && go vet -tags site ./site
 	cd e2e && $(STATICCHECK) ./...
 	cd e2e && $(GOLANGCI) run ./...
 
@@ -140,6 +142,18 @@ qa: chrome
 # name, title and text in it long.
 demo:
 	go run ./cmd/niuet-demo -serve 127.0.0.1:8080 $(if $(LONG),-long)
+
+# The demo site (site/, internal/demosite): the app built for the browser,
+# run by a service worker on the demo house, into _site/ for GitHub Pages.
+# site-test drives it in Chrome.
+site:
+	rm -rf _site
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags='-s -w -X main.version=$(VERSION)' -o _site/demo/niuet.wasm ./cmd/niuet-wasm
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" _site/demo/
+	go run ./cmd/niuet-demo -site _site
+
+site-test: chrome site
+	cd e2e && go test -tags site -count=1 ./site
 
 # Coverage of the unit tests and the browser tests together, and each
 # package's share: writes COVER/index.html (open it) and

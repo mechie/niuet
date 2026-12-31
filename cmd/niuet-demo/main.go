@@ -5,6 +5,8 @@
 //	niuet-demo -serve ADDR [-login L]  run the app on a scratch house at ADDR,
 //	                                   signed in as L, until Ctrl-C (from the
 //	                                   repo's root: it builds the app)
+//	niuet-demo -site DIR               write the demo site (make site) around
+//	                                   the app in DIR/demo (from the repo's root)
 //
 // With -long, every name, title and text in the house is a long one.
 //
@@ -37,6 +39,7 @@ import (
 func main() {
 	dbPath := flag.String("db", "", "database to fill (created if missing)")
 	serve := flag.String("serve", "", "address to run the app at, e.g. 127.0.0.1:8080")
+	site := flag.String("site", "", "folder to write the demo site to")
 	login := flag.String("login", "alex@example.com", "who lives in the house, and is signed in")
 	long := flag.Bool("long", false, "make every name, title and text long")
 	flag.Parse()
@@ -44,9 +47,11 @@ func main() {
 	defer stop()
 	var err error
 	switch {
-	case *dbPath != "" && *serve == "":
+	case *site != "" && *dbPath == "" && *serve == "":
+		err = buildSite(ctx, *site, "site")
+	case *dbPath != "" && *serve == "" && *site == "":
 		err = seed(ctx, *dbPath, *login, *long)
-	case *serve != "" && *dbPath == "":
+	case *serve != "" && *dbPath == "" && *site == "":
 		err = serveDemo(ctx, *serve, *login, *long)
 	default:
 		flag.Usage()
