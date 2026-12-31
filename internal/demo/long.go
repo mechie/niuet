@@ -85,6 +85,8 @@ var longColumns = []struct {
 	{"cooking_house_notes", "topic", 80},
 	{"cooking_house_notes", "text", 400},
 	{"cooking_photos", "caption", 160},
+	{"cooking_icons", "name", 60},
+	{"cooking_contains", "because", 120},
 	{"lists_lists", "name", 80},
 	{"lists_items", "text", 160},
 	{"notes_versions", "title", 120},
@@ -95,7 +97,7 @@ var longColumns = []struct {
 // foldedOf are the tables that find a text by its words.Key, which they
 // keep in "folded", with the text's column.
 var foldedOf = map[string]string{
-	"cooking_tastes": "subject", "cooking_guests": "name", "cooking_stock": "name", "cooking_equipment": "name", "cooking_house_notes": "topic",
+	"cooking_tastes": "subject", "cooking_guests": "name", "cooking_stock": "name", "cooking_equipment": "name", "cooking_house_notes": "topic", "cooking_icons": "name",
 	"lists_lists": "name", "lists_items": "text",
 }
 

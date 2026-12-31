@@ -1,6 +1,8 @@
 package demo
 
 import (
+	"slices"
+
 	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/house"
 )
@@ -12,6 +14,7 @@ func (sd *seeder) kitchen() {
 		cooking.SetTaste{User: sam, Subject: "Raw onion", Strength: "avoid"},
 		cooking.SetTaste{User: sam, Subject: "Anything with lime", Strength: "loves"},
 		cooking.SetTaste{User: alex, Subject: "Liver", Strength: "never"},
+		cooking.SetTaste{User: alex, Subject: "Prawns", Strength: "never"},
 		cooking.SetTaste{User: alex, Subject: "Very sweet mains", Strength: "avoid", Note: new("a spoonful of honey is fine")},
 		cooking.SetTaste{User: alex, Subject: "Black pepper", Strength: "loves"},
 		cooking.SetTaste{Subject: "Soups that are a whole dinner", Strength: "loves"},
@@ -48,6 +51,14 @@ func (sd *seeder) kitchen() {
 		cooking.SetHouseNote{Topic: "Lunch boxes", Text: "They hold 500 ml. No raw salad in them: it wilts."},
 		cooking.SetHouseNote{Topic: "How to answer", Text: "Keep it short. Ask first what's in the fridge."},
 	)
+}
+
+// icons hides one this house has no use for.
+func (sd *seeder) icons() {
+	if sd.err == nil {
+		shown := slices.DeleteFunc(slices.Clone(cooking.Icons), func(code string) bool { return code == "lupin" })
+		_, sd.err = sd.cooking.ShowIcons(sd.ctx, house.By{User: sd.sam.ID}, shown)
+	}
 }
 
 func (sd *seeder) update(by house.User, changes ...cooking.KitchenChange) {

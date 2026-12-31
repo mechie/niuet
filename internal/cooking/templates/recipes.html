@@ -7,11 +7,22 @@
 {{define "content"}}
 {{with .Data}}
 {{if .Any}}
-<form method="get" action="/cooking" role="search" class="search" data-swap="found filters" data-live>
-  {{icon "search"}}
-  <input type="search" name="q" value="{{.Text}}" placeholder="{{t "cooking.search_example"}}" aria-label="{{t "cooking.search"}}" autocomplete="off" enterkeyhint="search">
+<form method="get" action="/cooking" role="search" data-swap="found filters left-out" data-live>
+  <div class="search">{{icon "search"}}
+  <input type="search" name="q" value="{{.Text}}" placeholder="{{t "cooking.search_example"}}" aria-label="{{t "cooking.search"}}" autocomplete="off" enterkeyhint="search"></div>
   {{with .Status}}<input type="hidden" name="status" value="{{.}}">{{end}}
   {{with .Tag}}<input type="hidden" name="tag" value="{{.}}">{{end}}
+  <details class="card without" data-hook="without"{{if .LeftOut}} open{{end}}>
+    <summary>{{t "cooking.without"}}{{icon "chevron"}}</summary>
+    <div class="icon-picks">{{range .Without}}<label>
+      <input type="checkbox" name="without" value="{{.Code}}" aria-label="{{.Label}}"{{if .On}} checked{{end}}>{{iconArt .Art}}</label>
+    {{end}}</div>
+    <div id="left-out" class="left-out" data-typed>
+      <p class="meta">{{with .LeftOut}}{{.}}{{else}}{{t "cooking.nothing_out"}}{{end}}</p>
+      <a class="chip" href="{{.Vegetarian.URL}}"{{if .Vegetarian.On}} aria-current="true"{{end}} data-hook="vegetarian">{{.Vegetarian.Label}}</a>
+    </div>
+    <noscript><button>{{t "cooking.search"}}</button></noscript>
+  </details>
 </form>
 <nav id="filters" class="chips" data-typed aria-label="{{t "cooking.filters"}}">
   {{with .Tag}}<a class="chip" href="{{$.Data.Drop}}" aria-label="{{t "cooking.drop_tag" .}}">{{.}}{{icon "close"}}</a>{{end}}
@@ -22,8 +33,10 @@
 <nav id="filters" hidden></nav>{{/* for a search that finds the last one gone */}}
 {{end}}
 <div id="found">
-<p data-say hidden>{{if .Rows}}{{tn "cooking.found" (len .Rows)}}{{else}}{{.None}}{{end}}</p>
-{{if .Rows}}
+<p data-say hidden>{{if .Found}}{{tn "cooking.found" .Found}}{{else}}{{.None}}{{end}}</p>
+{{if .Found}}
+{{range .Groups}}
+{{with .Name}}<h2 class="of-group">{{.}}</h2>{{end}}
 <ul class="card recipes">
   {{range .Rows}}
   <li><a href="{{.URL}}">
@@ -39,6 +52,7 @@
   </a></li>
   {{end}}
 </ul>
+{{end}}
 {{else if .Any}}
 {{template "empty" dict "Art" "not-found" "Text" .None "Head" false "URL" "/cooking" "Action" (t "cooking.clear")}}
 {{else}}

@@ -1,0 +1,170 @@
+package cooking
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/mechie/niuet/internal/words"
+)
+
+// What an ingredient's name says is in it, in English and Catalan. The
+// longest name counts: the butter in "peanut butter" isn't
+// milk. It's only ever a suggestion, for a person to check, so it's better
+// that it says too much than too little.
+var meanings = []struct {
+	icons string // "" has none of them
+	names string
+}{
+	{"", "coconut milk, coconut cream, llet de coco, crema de coco, rice milk, llet d'arròs, cocoa butter, mantega de cacau, butter bean, butter lettuce, cream of tartar"},
+	{"", "rice noodle, fideus d'arròs, glass noodle, fideus de vidre, rice flour, farina d'arròs, rice paper, corn flour, potato flour, farina de blat de moro, blat de moro, corn tortilla, chickpea flour, gram flour, farina de cigró, coconut flour, buckwheat flour, buckwheat noodle, farina de fajol, corn bread, corn pasta, rice pasta"},
+	{"", "oyster mushroom, nou moscada, beef tomato, steak seasoning, veggie burger, water chestnut, all nou, mustard green"},
+	{"gluten", "gluten, wheat, blat, flour, farina, bread, pa, breadcrumb, crumb, pa ratllat, toast, torrada, pasta, spaghetti, espagueti, macaroni, macarró, penne, fusilli, rigatoni, ziti, tagliatelle, fettuccine, linguine, lasagne, lasagna, lasanya, caneló, orzo, gnocchi, nyoqui, noodle, fideu, ramen, udon, couscous, cuscús, bulgur, semolina, sèmola, barley, ordi, rye, sègol, spelt, espelta, farro, oat, oatmeal, civada, granola, muesli, malt, seitan, panko, tortilla, pita, naan, baguette, brioche, croissant, pastry, pasta fullada, massa, dough, massa mare, sourdough, pizza, biscuit, cookie, galeta, cracker, cake, beer, cervesa, filo, phyllo, wonton, gyoza, dumpling, oat milk, llet de civada, bun, panet"},
+	{"gluten egg", "egg noodle, fideus a l'ou, fresh pasta, pasta fresca, ravioli, tortellini"},
+	{"milk", "milk, llet, dairy, lactis, butter, mantega, ghee, buttermilk, cream, nata, crema de llet, sour cream, crème fraîche, cheese, formatge, yoghurt, yogurt, iogurt, kefir, quark, parmesan, parmesà, parmigiano, pecorino, mozzarella, burrata, feta, ricotta, mascarpone, cheddar, gruyère, emmental, manchego, gorgonzola, roquefort, brie, camembert, halloumi, paneer, mató, recuit, whey, ice cream, gelat, condensed milk, dulce de leche, dolç de llet, milk chocolate, xocolata amb llet, white chocolate, xocolata blanca"},
+	{"milk gluten", "béchamel, beixamel"},
+	{"milk egg", "custard, crema catalana"},
+	{"egg", "egg, ou, yolk, rovell, clara d'ou, meringue, merenga, mayonnaise, mayo, maionesa, allioli, aioli"},
+	{"peanuts", "peanut, cacauet, groundnut, peanut butter, mantega de cacauet, crema de cacauet, satay"},
+	{"nuts", "nut, fruit sec, fruita seca, nut butter, almond, ametlla, almond milk, llet d'ametlla, almond flour, farina d'ametlla, almond butter, walnut, nous, hazelnut, avellana, cashew, anacard, cashew butter, pistachio, pistatxo, festuc, pecan, pacana, macadamia, macadàmia, chestnut, castanya, pine nut, pinyó, praline, praliné, marzipan, massapà, frangipane, romesco"},
+	{"nuts milk", "pesto, nutella"},
+	{"soy", "soy, soya, soja, soybean, soy milk, soya milk, llet de soja, tofu, tempeh, edamame, miso, tamari"},
+	{"soy gluten", "soy sauce, soya sauce, salsa de soja, shoyu, teriyaki, hoisin"},
+	{"sesame", "sesame, sèsam, tahini, tahina, hummus, houmous, za'atar, dukkah, gomasio, halva"},
+	{"fish", "fish, peix, salmon, salmó, tuna, tuna steak, tonyina, cod, bacallà, hake, lluç, anchovy, anxova, seitó, sardine, sardina, mackerel, verat, trout, truita de riu, sea bass, llobarro, bream, orada, monkfish, sole, llenguado, halibut, haddock, bonito, dashi, caviar, roe, fish sauce, salsa de peix, worcestershire, salsa perrins"},
+	{"crustaceans", "crustacean, crustaci, prawn, shrimp, gamba, crab, cranc, lobster, llagosta, llagostí, llamàntol, langoustine, escamarlà, crayfish, crawfish"},
+	{"molluscs", "mollusc, mollusk, mol·lusc, mussel, musclo, clam, cloïssa, oyster, ostra, oyster sauce, salsa d'ostres, scallop, vieira, squid, calamar, cuttlefish, sípia, sèpia, octopus, pop, snail, cargol, cockle, escopinya, navalla"},
+	{"crustaceans molluscs", "shellfish, marisc"},
+	{"crustaceans molluscs fish", "seafood"},
+	{"celery", "celery, api, celeriac, api-rave, stock, broth, brou"},
+	{"celery gluten", "stock cube, stock powder, bouillon, pastilla de brou, bouillon cube"},
+	{"mustard", "mustard, mostassa, dijon"},
+	{"lupin", "lupin, lupine, tramús, llobí"},
+	{"sulphites", "sulphite, sulfite, sulfit, wine, vi, wine vinegar, vinagre de vi, sherry, xerès, cider, sidra, cava, prosecco, champagne, xampany, vermouth, vermut, raisin, pansa, sultana, dried apricot, orellana"},
+	{"beef", "beef, vedella, veal, ox, oxtail, bou, brisket, steak, entrecot, bistec, bresaola, pastrami, corned beef"},
+	{"pork", "pork, porc, bacon, ham, pernil, cansalada, sausage, salsitxa, botifarra, chorizo, xoriço, salami, fuet, llonganissa, pancetta, prosciutto, guanciale, speck, lard, llard, sobrassada, mortadella, gelatine, gelatin, gelatina"},
+	{"beef pork", "mince, minced meat, ground meat, carn picada, meatball, mandonguilla"},
+	{"poultry", "poultry, aviram, chicken, pollastre, turkey, gall dindi, indiot, duck, ànec, goose, oca, quail, guatlla, hen, gallina, chicken sausage, turkey bacon, turkey ham, pernil de gall dindi"},
+	{"lamb", "lamb, xai, corder, mutton, moltó, lamb mince"},
+	{"beef pork poultry lamb", "meat, carn"},
+	// It says what it isn't.
+	{notIn + "milk egg fish crustaceans molluscs beef pork poultry lamb", "vegan, vegà, vegana, plant based"},
+	{notIn + "fish crustaceans molluscs beef pork poultry lamb", "vegetarian, vegetarià, vegetariana, veggie"},
+}
+
+// notIn starts the icons that a name takes out of what the rest of it says.
+const notIn = "- "
+
+// A meaning is what a name, as its words, says is in something.
+type meaning struct {
+	name  []string
+	icons []string
+	not   bool
+}
+
+// meant are the meanings by each form of the first word of their name.
+var meant = func() map[string][]meaning {
+	out := map[string][]meaning{}
+	for _, m := range meanings {
+		icons, not := strings.CutPrefix(m.icons, notIn)
+		for name := range strings.SplitSeq(m.names, ", ") {
+			n := meaning{words.Of(name), strings.Fields(icons), not}
+			for _, w := range words.Singulars(n.name[0]) {
+				out[w] = append(out[w], n)
+			}
+		}
+	}
+	return out
+}()
+
+// read is what an ingredient's name says is in it, of the icons every
+// house has. Of two to pick from ("butter or vegan butter") it's what
+// either has.
+func read(name string) []string {
+	var out, part []string
+	end := func() {
+		for _, code := range readPart(part) {
+			if !slices.Contains(out, code) {
+				out = append(out, code)
+			}
+		}
+		part = nil
+	}
+	for either := range strings.SplitSeq(name, "/") {
+		for _, w := range words.Of(either) {
+			if w == "or" || w == "o" {
+				end()
+				continue
+			}
+			part = append(part, w)
+		}
+		end()
+	}
+	return out
+}
+
+func readPart(in []string) []string {
+	var has, not []string
+	for i := 0; i < len(in); {
+		n := 1
+		if m := meaningAt(in[i:]); m != nil {
+			n = len(m.name)
+			switch {
+			case m.not, i > 0 && slices.Contains(without, in[i-1]), i+n < len(in) && slices.Contains(free, in[i+n]):
+				not = append(not, m.icons...)
+			default:
+				has = append(has, m.icons...)
+			}
+		}
+		i += n
+	}
+	if slices.ContainsFunc(in, func(w string) bool { return slices.Contains(maybe, w) }) {
+		return has
+	}
+	return slices.DeleteFunc(has, func(code string) bool { return slices.Contains(not, code) })
+}
+
+// "Without milk", "gluten-free".
+var (
+	without = []string{"without", "sense", "no"}
+	free    = []string{"free", "lliure"}
+	// "Gluten-free if needed", "not vegan": what it hasn't isn't sure.
+	maybe = []string{"if", "si", "not", "for", "per", "can", "pot", "optional", "optionally", "opcional"}
+)
+
+// meaningAt is the longest name that in starts with, or nil.
+func meaningAt(in []string) (longest *meaning) {
+	for _, w := range words.Singulars(in[0]) {
+		for i, m := range meant[w] {
+			if (longest == nil || len(m.name) > len(longest.name)) && startsWith(in, m.name) {
+				longest = &meant[w][i]
+			}
+		}
+	}
+	return longest
+}
+
+func startsWith(in, name []string) bool {
+	if len(name) > len(in) {
+		return false
+	}
+	for i, w := range name {
+		if !words.Named(w, in[i:i+1]) {
+			return false
+		}
+	}
+	return true
+}
+
+// names is whether an ingredient's words have what an icon of the house's
+// own is looked for by.
+func (i Icon) names(in []string) bool {
+	return slices.ContainsFunc(append([]string{i.Name}, i.Words...), func(name string) bool {
+		of := words.Of(name)
+		for at := range in {
+			if len(of) > 0 && startsWith(in[at:], of) {
+				return true
+			}
+		}
+		return false
+	})
+}

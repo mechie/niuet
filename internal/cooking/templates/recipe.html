@@ -5,6 +5,7 @@
     {{$at := .Data.URL}}<details class="menu" data-hook="recipe-menu">
       <summary class="icon-button" aria-label="{{t "cooking.more_to_do"}}">{{icon "more"}}</summary>
       <div class="card">
+        <a href="{{.Data.Check}}" data-hook="check">{{icon "check"}}{{t "cooking.in_it"}}</a>
         <a href="{{.Data.Send}}" id="send">{{icon "share"}}{{t "cooking.send"}}</a>
         {{if not .Data.Old}}<a href="{{$at}}/edit">{{icon "edit"}}{{t "cooking.edit"}}</a>
         <a href="{{$at}}/dish">{{icon "recipes"}}{{t "cooking.change_dish"}}</a>
@@ -22,6 +23,13 @@
       {{with .Data.Version}}{{if .Total}}<p class="meta">{{minutes .Total}}{{if .Active}}{{if ne .Active .Total}}, {{t "cooking.active" (minutes .Active)}}{{end}}{{end}}</p>{{else if .Active}}<p class="meta">{{minutes .Active}}</p>{{end}}{{end}}
     </div>
   </div>
+  {{if or .Data.Icons (and .Data.Groups (not .Data.Checked))}}<ul class="contains">
+    {{range .Data.Icons}}<li><details name="contains" class="{{if .Never}}never{{end}}{{if not .Sure}} maybe{{end}}">
+      <summary>{{iconArt .Art}}{{with .Of}}<span class="of" aria-hidden="true">{{range .}}{{initial .}}{{end}}</span>{{end}}<span class="says"><strong>{{.Label}}</strong>{{with .From}} {{.}}{{end}}{{range .Never}}<span class="never-says">{{.}}</span>{{end}}</span>
+        {{- if not .Sure}}<span class="unseen">. {{t "cooking.not_checked"}}</span>{{end}}</summary>
+    </details></li>
+    {{end}}{{if not .Data.Checked}}<li><a class="button dark" href="{{.Data.Check}}" data-hook="not-checked">{{t "cooking.not_checked"}}</a></li>{{end}}
+  </ul>{{end}}
 </header>{{end}}
 {{/* The title is in the header above; an empty template would leave the layout's own. */}}
 {{define "heading"}}{{""}}{{end}}

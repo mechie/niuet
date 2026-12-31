@@ -43,4 +43,5 @@
 {{else}}
 {{template "empty" dict "Art" "nest" "Text" (t "cooking.kitchen.none") "Head" false "URL" $d.Add "Action" (t "cooking.kitchen.add")}}
 {{end}}
+{{with $d.Icons}}<a class="card link part" href="{{.}}" data-hook="icons">{{icon "recipes"}}<span><strong>{{t "cooking.icons"}}</strong><span class="meta">{{t "cooking.icons.about"}}</span></span>{{icon "chevron"}}</a>{{end}}
 {{end}}

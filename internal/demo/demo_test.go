@@ -65,6 +65,11 @@ var features = map[string]string{
 	"taste of a guest's":                  `SELECT count(DISTINCT guest_id) > 1 FROM cooking_tastes`,
 	"guest with nothing written down":     `SELECT count(*) > 0 FROM cooking_guests WHERE id NOT IN (SELECT guest_id FROM cooking_tastes WHERE guest_id IS NOT NULL)`,
 	"taste with a note":                   `SELECT count(*) > 0 FROM cooking_tastes WHERE note <> ''`,
+	"icon of the house's own":             `SELECT count(*) > 0 FROM cooking_icons WHERE words <> '[]'`,
+	"icon that's hidden":                  `SELECT count(*) = 1 FROM cooking_hidden_icons`,
+	"icons a person checked":              `SELECT count(*) > 0 FROM cooking_contains c JOIN cooking_revisions v ON v.id = c.revision_id WHERE v.checked AND c.says = 'yes'`,
+	"icons nobody has checked":            `SELECT count(*) > 0 FROM cooking_revisions WHERE NOT checked`,
+	"icon an assistant suggests":          `SELECT count(*) > 0 FROM cooking_contains WHERE says = 'maybe' AND because <> ''`,
 	"stock in each tier":                  `SELECT count(DISTINCT tier) = 3 FROM cooking_stock`,
 	"stock with no category":              `SELECT count(*) > 0 FROM cooking_stock WHERE category = ''`,
 	"stock that ran out":                  `SELECT count(*) > 0 FROM cooking_stock WHERE out`,
@@ -190,7 +195,9 @@ func TestLengthen(t *testing.T) {
 		"users.created_at": true, "actions.at": true, "actions.made_at": true, "lists_said.at": true, "oauth_clients.created_at": true,
 		"oauth_grants.created_at": true, "oauth_grants.expires_at": true, "oauth_grants.used_at": true,
 		"oauth_grants.revoked_at": true, "oauth_grants.deleted_at": true,
-		"users.auth_subject": true, "users.locale": true, "users.theme": true, "actions.kind": true,
+		"cooking_contains.icon": true, "cooking_contains.says": true, "cooking_hidden_icons.icon": true, "cooking_icons.drawing": true, // words the app knows
+		"cooking_icons.words": true, // JSON, shown only in the icon's own form
+		"users.auth_subject":  true, "users.locale": true, "users.theme": true, "actions.kind": true,
 		"oauth_clients.id": true, "oauth_clients.redirect_uris": true, "oauth_grants.client_id": true,
 		"oauth_grants.token_tail": true, "oauth_grants.scope": true, "oauth_grants.resource": true, "oauth_grants.revoked_by": true,
 		"oauth_grants.name": true, // of a token, and Niuet makes none

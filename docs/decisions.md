@@ -360,6 +360,24 @@ content policy refuses the one a script would make of the page's.
 Rejected: a public link. Nothing of the house is on the internet, and what
 was sent can't change later.
 
+### Icons say what's in a recipe, and a person checks them (2026-12-31)
+A row of icons atop a recipe says which of the EU's 14 allergens and which
+meats it has. The app reads them from the ingredients' names, an assistant
+adds what a name doesn't say, and a person confirms them.
+- **Dashed until a person has checked that version.** A new version with
+  the same ingredients keeps the check; with others, what was confirmed is
+  a suggestion again.
+- **It never says a recipe is safe**, nor that it's free of something:
+  names don't tell traces, or what's in a stock cube. Leaving something out
+  of the list counts suggestions as if they were confirmed, and lists the
+  recipes nobody has checked apart.
+- **The reading knows English and Catalan words** (`reading.go`) and errs
+  towards showing an icon: one too many is a tap to take off.
+- **What someone here never eats comes first**, under their initial, even
+  when its icon is hidden.
+- **An icon of the house's own is a name, words and one of a few
+  drawings**: nobody has to draw one, and it looks like the rest.
+
 ### Photos are made small, and lose where they were taken (2026-12-22)
 A photo is of a recipe, of one cook of it, or of a note. The first a
 recipe gets replaces its drawing until someone picks another, or the

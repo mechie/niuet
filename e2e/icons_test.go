@@ -1,0 +1,48 @@
+package e2e
+
+import (
+	"context"
+	"testing"
+)
+
+// What's in a recipe, from its row of icons and a person's check to
+// leaving it out of the list.
+func TestIcons(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/cooking/r/9")
+	s.tap(`.contains li:nth-child(1) summary`)
+	s.eventually("an icon says its name", s.shows(`.contains li:nth-child(1) .says strong`))
+	s.tap(`.contains li:nth-child(2) summary`)
+	s.eventually("one at a time", s.shows(`.contains li:nth-child(1) details:not([open])`))
+
+	s.tapToLoad(`[data-hook=not-checked]`)
+	s.tap(`[data-hook=more-icons] summary`)
+	s.tap(`input[name=icon][value=sesame]`)
+	s.tapToLoad(`main form button.primary`)
+	s.eventually("it's checked", func(ctx context.Context) bool {
+		return s.count(`[data-hook=not-checked], .contains .maybe`) == 0
+	})
+	s.checkPage()
+
+	s.open("/cooking")
+	listed := s.count(`#found [href*="/cooking/r/9"]`)
+	if listed != 1 {
+		t.Fatalf("the pie is listed %d times", listed)
+	}
+	s.tap(`[data-hook=without] summary`)
+	s.tap(`input[name=without][value=sesame]`)
+	s.eventually("nothing with sesame", func(ctx context.Context) bool {
+		return s.count(`#found [href*="/cooking/r/9"]`) == 0
+	})
+	s.wantText(`#left-out .meta`, "Sesame")
+	s.tap(`[data-hook=vegetarian]`)
+	s.eventually("vegetarian picks the rest", s.shows(`[data-hook=vegetarian][aria-current]`))
+	if got := s.count(`input[name=without]:checked`); got != 8 {
+		t.Errorf("%d are ticked, want sesame and the seven with meat or fish", got)
+	}
+	s.tap(`[data-hook=vegetarian]`)
+	s.eventually("and again lets them go", s.shows(`[data-hook=vegetarian]:not([aria-current])`))
+	if got := s.count(`input[name=without]:checked`); got != 1 {
+		t.Errorf("%d are ticked, want sesame alone", got)
+	}
+}

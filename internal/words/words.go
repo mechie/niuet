@@ -93,7 +93,10 @@ var endings = []struct{ plural, singular string }{
 	{"ves", "f"},   // leaves
 }
 
-// singulars is w and what it may be the plural of.
+// Singulars is a word and what it may be the plural of: two words are the
+// same but for number if they share one.
+func Singulars(w string) []string { return singulars(w) }
+
 func singulars(w string) []string {
 	out := []string{w}
 	if len(w) < 4 && w != "ous" || strings.HasSuffix(w, "ss") {

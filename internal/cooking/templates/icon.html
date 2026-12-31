@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="/cooking/icons/own" class="stack">
+  <input type="hidden" name="key" value="{{$d.Key}}">
+  {{with $d.Icon.Code}}<input type="hidden" name="icon" value="{{.}}">{{end}}
+  <label class="field">{{t "cooking.icon_name"}}<input type="text" name="name" value="{{$d.Icon.Name}}" required autocomplete="off"></label>
+  <fieldset class="field picks">
+    <legend>{{t "cooking.drawing"}}</legend>
+    <div>{{range $d.Drawings}}<label><input type="radio" name="drawing" value="{{.Code}}" aria-label="{{.Label}}"{{if .On}} checked{{end}}>{{iconArt .Code}}</label>
+      {{end}}</div>
+  </fieldset>
+  <label class="field">{{t "cooking.icon_words"}}<input type="text" name="words" value="{{$d.Words}}" autocomplete="off" aria-describedby="words">
+    <span class="meta" id="words">{{t "cooking.icon_words.how"}}</span></label>
+  <button class="primary">{{t "action.save"}}</button>
+</form>
+{{with $d.Icon.Code}}<form method="post" action="/cooking/icons/own/remove" class="away">
+  <input type="hidden" name="icon" value="{{.}}"><button class="remove">{{t "cooking.icon_remove"}}</button>
+</form>{{end}}
+{{end}}

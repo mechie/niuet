@@ -27,6 +27,9 @@ func (s *Store) Recipe(ctx context.Context, id int64, version int) (Recipe, erro
 		if r.Photos, err = pictures(ctx, tx, `p.recipe_id = ? AND p.cook_id IS NULL`, id); err != nil {
 			return r, err
 		}
+		if r.Contents, err = contents(ctx, tx, id, r.Version); err != nil {
+			return r, err
+		}
 		r.Cooks, err = cooks(ctx, tx, `v.recipe_id = ?`, id)
 		return r, err
 	})

@@ -34,8 +34,11 @@ var tourSkip = []string{"/healthz", "/manifest.webmanifest", "/sw.js", "/static/
 // tourExtra are pages the crawl wouldn't reach from links alone, visited
 // last.
 var tourExtra = []string{
-	"/offline",                     // the service worker's fallback
-	"/cooking?q=rhubarb",           // nothing found
+	"/offline",           // the service worker's fallback
+	"/cooking?q=rhubarb", // nothing found
+	"/cooking?without=nuts&without=sesame",
+	"/cooking?without=gluten&without=milk&q=rhubarb",
+	"/cooking/icons/own",
 	"/cooking/r/2?for=9&version=1", // an old version, scaled
 	"/cooking/r/2/edit",            // with everything in it
 	"/cooking/r/2/send?for=9",

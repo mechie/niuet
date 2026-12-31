@@ -77,6 +77,7 @@ func (sd *seeder) run(login string) {
 	sd.sam = sd.person(Partner, "Sam")
 	sd.recipes()
 	sd.kitchen()
+	sd.icons()
 	sd.toDo()
 	sd.write()
 	sd.assistants()

@@ -93,6 +93,11 @@ func kitchenMarkdown(k Kitchen) string {
 	}
 	part("Equipment", by)
 	by = newGroups()
+	for _, i := range k.Icons {
+		by.add("", md(noted(i.Name, strings.Join(i.Words, ", "))))
+	}
+	part("Icons of ours for recipes", by)
+	by = newGroups()
 	for _, n := range k.Notes {
 		by.add(md(n.Topic), indent(md(n.Text), 2))
 	}
@@ -111,6 +116,9 @@ func recipeMarkdown(r Recipe, versions []Version, zone *time.Location) string {
 	}
 	if len(r.Tags) > 0 {
 		fmt.Fprintf(&b, "- Tags: %s\n", md(tagNames(r.Tags)))
+	}
+	if s := r.Contents.text(); s != "" {
+		fmt.Fprintf(&b, "- In it: %s\n", md(s))
 	}
 	shots(&b, "", r.Photos)
 	for _, v := range versions {

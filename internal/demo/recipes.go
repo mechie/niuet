@@ -22,6 +22,9 @@ var (
 )
 
 func (sd *seeder) recipes() {
+	if sd.err == nil {
+		_, sd.err = sd.cooking.SaveIcon(sd.ctx, house.By{User: sd.sam.ID}, cooking.Icon{Name: "Cinnamon", Drawing: "spice", Words: []string{"canyella", "garam masala"}})
+	}
 	waffles := sd.recipe(sd.alex, cooking.Details{
 		Title: "Sunday waffles", Status: cooking.Archived, Source: "The back of the flour bag",
 		Dish: dish("plate bake gold berries"), Tags: tags("meal:Breakfast"),
@@ -61,6 +64,7 @@ func (sd *seeder) recipes() {
 		}
 		c.Ingredients = append(c.Ingredients, cooking.Ingredient{Section: "Pot", Name: "dark chocolate", Amount: amount.Parse("20 g")})
 	})
+	sd.check(sd.sam, chili)
 	sd.note(sd.sam, chili, "Alex's sister makes it with chickpeas. Worth a try.")
 
 	noodles := sd.recipe(sd.sam, cooking.Details{
@@ -79,6 +83,7 @@ func (sd *seeder) recipes() {
 	sd.cook(sd.alex, noodles, cooking.CookLog{On: sd.day(-9), By: []int64{sd.alex.ID}, Notes: "Peanut was better.",
 		Ratings: []cooking.Rating{{User: sd.alex.ID, Score: 4}}})
 	sd.restore(sd.alex, noodles, 1)
+	sd.check(sd.alex, noodles)
 	sd.shots(sd.alex, noodles, sd.photo(1000, 1000, green, cream))
 
 	bread := sd.recipe(sd.alex, cooking.Details{
@@ -105,7 +110,7 @@ func (sd *seeder) recipes() {
 		Dish: dish("plate rice cream mushroom peas egg"), Tags: tags("meal:Dinner", "other:Fast"),
 	}, cooking.Content{
 		Yield: cooking.Yield{Low: 2}, Active: 15, Total: 15,
-		Ingredients: list("3 cups cooked rice, cold", "250 g mushrooms", "2 eggs", "1/2 cup frozen peas", "1 tbsp soy sauce", "White pepper"),
+		Ingredients: list("3 cups cooked rice, cold", "250 g mushrooms", "2 eggs", "1/2 cup frozen peas", "1 tbsp soy sauce", "100 g prawns (optional)", "White pepper"),
 		Steps:       []string{"Brown the mushrooms without moving them.", "Push them aside and scramble the eggs.", "Add the rice and peas, and fry until it jumps in the pan."},
 	})
 	sd.recipe(sd.sam, cooking.Details{
@@ -177,6 +182,22 @@ func (sd *seeder) cook(by house.User, recipe int64, l cooking.CookLog) {
 	if sd.err == nil {
 		_, _, sd.err = sd.cooking.LogCook(sd.ctx, house.By{User: by.ID}, recipe, l)
 	}
+}
+
+// check says that a recipe has what it seems to.
+func (sd *seeder) check(by house.User, recipe int64) {
+	if sd.err != nil {
+		return
+	}
+	r, err := sd.cooking.Recipe(sd.ctx, recipe, 0)
+	if sd.err = err; err != nil {
+		return
+	}
+	var has []string
+	for _, i := range r.Has {
+		has = append(has, i.Code)
+	}
+	_, sd.err = sd.cooking.Check(sd.ctx, house.By{User: by.ID}, recipe, r.Current, has, has)
 }
 
 func (sd *seeder) note(by house.User, recipe int64, text string) {

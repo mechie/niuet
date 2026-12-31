@@ -31,6 +31,7 @@ const instructions = `Cooking: recipes with every version kept and how each cook
 - If they're cooking somewhere else, or say to ignore the kitchen, leave its stock and equipment out of it for this conversation, and don't save that. Tastes and limits still hold.
 - Search the recipes before you make up a new one, and look at how past cooks went.
 - Recipes go by number: "R4" is recipe 4. Ratings are stars, from 0.5 to 5 in halves.
+- Recipes have icons for allergens and meats, from their ingredients. For someone who can't have some, search with leave_out. Tell them which recipes nobody has checked, and never that one is safe: traces, and what's inside a stock cube or a sauce, are on the packet.
 - "We're out of miso" is update_kitchen with out: true. It doesn't change how often it's usually there. Then offer to put it on a shopping list, if there is one, they haven't asked for that, and get_lists doesn't show it still to do on a list.
 - After a cook: log_cook what they say, on the version they made; then edit_recipe if they want it different next time.`
 
@@ -87,6 +88,10 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 			},
 		},
 	}
+	recipe["contains"] = list("What's in it that someone may not eat, for a person to check in the app: always give it for a new recipe or new ingredients. Say too what's likely inside something bought. What a person has already checked stays.", mcp.Schema(map[string]any{
+		"icon":    str(iconWords),
+		"because": str(`The ingredient: "prawns", or "stock cube, read the packet".`),
+	}, "icon", "because"))
 	with := func(more map[string]any) map[string]any {
 		all := map[string]any{}
 		for _, m := range []map[string]any{recipe, more} {
@@ -118,6 +123,7 @@ func Tools(h *house.House, c web.Caller) []mcp.Tool {
 				"text":             str("Words in the title, ingredients, tags or source."),
 				"with":             list(`Ingredients it has, one each: "chicken".`, plain),
 				"without":          list("Ingredients it doesn't have, or can do without.", plain),
+				"leave_out":        list("Icons for what mustn't be in it, for allergies and diets: what's only suggested counts as in it. "+iconWords, plain),
 				"tags":             list("Tags it has, all of them.", plain),
 				"min_stars":        map[string]any{"type": "number", "description": "Rated this or more, from 0.5 to 5."},
 				"status":           list("Any of these.", enum("", statuses)),
@@ -284,6 +290,12 @@ func (k Kitchen) Text() string {
 		}
 		by.write(&b)
 	}
+	if len(k.Icons) > 0 {
+		head("Icons of their own for what's in a recipe, besides the allergens and meats")
+		for _, i := range k.Icons {
+			fmt.Fprintf(&b, "- %s\n", noted(i.Name, strings.Join(i.Words, ", ")))
+		}
+	}
 	if len(k.Notes) > 0 {
 		head("How this house does things")
 		for _, n := range k.Notes {
@@ -376,6 +388,7 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 		Text      string
 		With      []string
 		Without   []string
+		LeaveOut  []string `json:"leave_out"`
 		Tags      []string
 		MinStars  float64 `json:"min_stars"`
 		Status    []Status
@@ -396,6 +409,9 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 			return "", err
 		}
 	}
+	if q.LeaveOut, err = t.codes(ctx, in.LeaveOut); err != nil {
+		return "", err
+	}
 	if q.NotSince, err = fuzzy.Parse(in.NotCooked); err != nil {
 		return "", invalid("not_cooked_since", "cooking.error.date")
 	}
@@ -407,7 +423,13 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 		return "No recipes match." + t.limits(ctx), nil
 	}
 	var b strings.Builder
-	for _, r := range found {
+	if len(q.LeaveOut) > 0 { // checked ones first
+		slices.SortStableFunc(found, func(a, b Summary) int { return yesFirst(a.Checked, b.Checked) })
+	}
+	for i, r := range found {
+		if len(q.LeaveOut) > 0 && (i == 0 || r.Checked != found[i-1].Checked) {
+			b.WriteString(map[bool]string{true: "What's in these, a person has checked:\n", false: "Not checked by anyone. It goes by their ingredients' names, so say so:\n"}[r.Checked])
+		}
 		parts := []string{fmt.Sprintf("R%d %s", r.ID, r.Title), statusText(r.Status)}
 		if r.Cooks == 0 {
 			parts = append(parts, "never cooked")
@@ -434,6 +456,62 @@ func (t *tools) search(ctx context.Context, raw json.RawMessage) (string, error)
 		b.WriteString(strings.Join(parts, " | ") + "\n")
 	}
 	return b.String() + t.limits(ctx), nil
+}
+
+// iconWords says how the tools name an icon.
+var iconWords = "One of " + strings.Join(Icons, ", ") + ", or the name of one of the house's own, which kitchen_context lists."
+
+// codes are the icons an assistant names.
+func (t *tools) codes(ctx context.Context, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	own, _, err := t.OwnIcons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, name := range names {
+		i, ok := iconSet{own: own}.named(name)
+		if !ok {
+			return nil, invalid("leave_out", "cooking.error.icon", name)
+		}
+		out = append(out, i.Code)
+	}
+	return out, nil
+}
+
+func yesFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
+// text says what's in a recipe, and whether a person has checked it.
+func (c Contents) text() string {
+	var all []string
+	for _, i := range c.Has {
+		s := cmp.Or(i.Name, i.Code)
+		if i.From != "" {
+			s += " (" + i.From + ")"
+		}
+		if !i.Sure {
+			s += "?"
+		}
+		all = append(all, s)
+	}
+	s := strings.Join(all, ", ")
+	switch {
+	case c.Checked:
+		return cmp.Or(s, "none of the allergens and meats there are icons for") + ". A person has checked."
+	case s != "":
+		return s + ". Nobody has checked those with a ?."
+	}
+	return ""
 }
 
 func statusText(s Status) string { return strings.ReplaceAll(string(s), "_", " ") }
@@ -480,6 +558,9 @@ func (t *tools) text(r Recipe) string {
 		if f.value != "" {
 			fmt.Fprintf(&b, "%s: %s\n", f.name, f.value)
 		}
+	}
+	if s := r.Contents.text(); s != "" {
+		fmt.Fprintf(&b, "In it: %s\n", s)
 	}
 	section := ""
 	if len(v.Ingredients) > 0 {
@@ -747,7 +828,8 @@ func ParseYield(s string) (y Yield, ok bool) {
 func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	var in struct {
 		recipeArgs
-		Again bool
+		Again    bool
+		Contains []Suggestion
 	}
 	if err := mcp.DecodeArgs(raw, &in); err != nil {
 		return "", err
@@ -756,7 +838,7 @@ func (t *tools) add(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := in.onto(&d, &c); err != nil {
 		return "", err
 	}
-	saved, r, err := t.Store.add(ctx, t.c.By, d, c, func(Named) bool { return in.Again })
+	saved, r, err := t.Store.add(ctx, t.c.By, d, c, func(Named) bool { return in.Again }, in.Contains)
 	var dup *DuplicateError
 	if errors.As(err, &dup) {
 		return "", fmt.Errorf("not saved: there's already %s. Ask whether to change that one instead, or save this too with again: true", namedText(dup.Like))
@@ -806,9 +888,10 @@ const unchanged = "Nothing changed: it was already so."
 func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 	var in struct {
 		recipeArgs
-		Recipe  int64
-		Version int
-		Reason  string
+		Recipe   int64
+		Version  int
+		Reason   string
+		Contains []Suggestion
 	}
 	if err := mcp.DecodeArgs(raw, &in); err != nil {
 		return "", err
@@ -819,7 +902,7 @@ func (t *tools) edit(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err := in.onto(&Details{}, &Content{}); err != nil {
 		return "", err
 	}
-	saved, was, r, err := t.Store.edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, in.recipeArgs.onto)
+	saved, was, r, err := t.Store.edit(ctx, t.c.By, in.Recipe, in.Version, in.Reason, in.recipeArgs.onto, in.Contains)
 	if errors.Is(err, house.ErrChanged) {
 		return "", fmt.Errorf("refused: R%d is at version %d now, not %d. Read it again with get_recipe, and make the change on that", in.Recipe, was.Current, in.Version)
 	}

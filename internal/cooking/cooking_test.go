@@ -891,10 +891,10 @@ func TestAddKnown(t *testing.T) {
 	pie := Details{Title: "Pie", Status: Queued}
 	first := add(t, s, pie, Content{})
 	known := func(n Named) bool { return n.ID == first }
-	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); err != nil {
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known); !errors.As(err, new(*DuplicateError)) {
+	if _, _, err := s.add(t.Context(), alex, pie, Content{}, known, nil); !errors.As(err, new(*DuplicateError)) {
 		t.Errorf("with one more there: %v", err)
 	}
 }

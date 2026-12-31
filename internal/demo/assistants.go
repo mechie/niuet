@@ -6,6 +6,7 @@ import (
 	"github.com/mechie/niuet/internal/cooking"
 	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
+	"github.com/mechie/niuet/internal/web"
 )
 
 // assistants connects Alex's Claude, which has changed something, and
@@ -29,4 +30,9 @@ func (sd *seeder) assistants() {
 	}
 	_, _, sd.err = sd.cooking.UpdateKitchen(sd.ctx, house.By{User: sd.alex.ID, Grant: 1},
 		cooking.SetStock{Name: "Berries", Out: new(true)})
+	for _, tool := range cooking.Tools(sd.h, web.Caller{By: house.By{User: sd.alex.ID, Grant: 1}, Name: "Alex"}) {
+		if tool.Name == "edit_recipe" && sd.err == nil {
+			_, sd.err = tool.Call(sd.ctx, []byte(`{"recipe": 9, "contains": [{"icon": "gluten", "because": "the crust"}, {"icon": "milk", "because": "butter in the crust"}]}`))
+		}
+	}
 }
