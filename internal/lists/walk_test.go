@@ -62,40 +62,74 @@ func TestShopOrder(t *testing.T) {
 
 func TestTrips(t *testing.T) {
 	t.Parallel()
-	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	// Steps are "thing person seconds", the last first; now is seconds too.
+	for _, tc := range []struct{ steps, want string }{
+		{"b 1 60, a 1 0", "[[a] [b]]"},
+		{"b 1 59, a 1 0", ""}, // too short
+		{"c 1 70, b 1 65, a 1 0", "[[a] [c b]]"},
+		{"c 1 71, b 1 65, a 1 0", "[[a] [b] [c]]"},
+		{"d 1 7258, c 1 7198, b 1 3599, a 1 0", "[[a] [b] [c] [d]]"},
+		{"d 1 3720, c 1 3660, b 1 60, a 1 0", "[[c] [d]] [[a] [b]]"},
+		// Each person has their own way round.
+		{"d 2 90, c 1 80, b 2 20, a 1 0", "[[b] [d]] [[a] [c]]"},
+		{"a 1 0", ""},
+		{"", ""},
+	} {
+		if got := strings.Trim(fmt.Sprint(trips(steps(t, tc.steps))), "[]"); got != strings.Trim(tc.want, "[]") {
+			t.Errorf("%s: %s, want %s", tc.steps, got, tc.want)
+		}
+	}
+}
+
+var walkStart = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+// steps reads "thing person seconds", or "thing person seconds seen", the
+// last first.
+func steps(t *testing.T, all string) (out []step) {
+	t.Helper()
+	for _, one := range strings.Split(all, ", ") {
+		var st step
+		var at, seen int
+		switch n, _ := fmt.Sscan(one, &st.thing, &st.user, &at, &seen); n {
+		case 0:
+			continue
+		case 3:
+			seen = at
+		}
+		st.at, st.seen = walkStart.Add(time.Duration(at)*time.Second), walkStart.Add(time.Duration(seen)*time.Second)
+		out = append(out, st)
+	}
+	return out
+}
+
+func TestSettled(t *testing.T) {
+	t.Parallel()
+	const days = 24 * 3600
 	for _, tc := range []struct {
 		steps string
 		now   int
 		want  string
 	}{
-		{"b 1 60, a 1 0", 3660, "[[a] [b]]"},
 		{"b 1 60, a 1 0", 3659, ""}, // still going on
-		{"b 1 59, a 1 0", 9999, ""}, // too short
-		{"c 1 70, b 1 65, a 1 0", 9999, "[[a] [c b]]"},
-		{"c 1 71, b 1 65, a 1 0", 9999, "[[a] [b] [c]]"},
-		{"d 1 7258, c 1 7198, b 1 3599, a 1 0", 99999, "[[a] [b] [c] [d]]"},
-		{"d 1 3720, c 1 3660, b 1 60, a 1 0", 99999, "[[c] [d]] [[a] [b]]"},
-		// Each person has their own way round.
-		{"d 2 90, c 1 80, b 2 20, a 1 0", 9999, "[[b] [d]] [[a] [c]]"},
+		{"b 1 60, a 1 0", 3660, "b a"},
 		// While one is at it, nobody's since the shopping started counts.
 		{"c 2 3000, b 1 60, a 1 0", 6599, ""},
-		{"c 2 3000, b 1 60, a 1 0", 6600, "[[a] [b]]"},
-		{"e 3 7200, d 2 6000, c 2 3660, b 1 60, a 1 0", 10799, "[[a] [b]]"},
-		{"a 1 0", 9999, ""},
+		{"c 2 3000, b 1 60, a 1 0", 6600, "c b a"},
+		{"e 3 7200, d 2 6000, c 2 3660, b 1 60, a 1 0", 10799, "b a"},
+		// One that gets here late doesn't count yet, nor take what did.
+		{"c 2 5400, x 2 2700 5500, b 1 60, a 1 0", 5600, "b a"},
+		{"b 1 60 9000, a 1 0", 12599, "a"},
+		{"b 1 60 9000, a 1 0", 12600, "b a"},
+		// Nor does any stop counting meanwhile.
+		{fmt.Sprintf("c 1 %d, b 1 0, a 1 -1", 400*days), 400*days + 3599, "b"},
+		{fmt.Sprintf("c 1 %d, b 1 3600, a 1 3599", 400*days), 400*days + 3600, "c b"},
 		{"", 0, ""},
 	} {
-		var steps []step
-		for _, s := range strings.Split(tc.steps, ", ") {
-			var st step
-			var at int
-			if _, err := fmt.Sscan(s, &st.thing, &st.user, &at); err == nil {
-				st.at = start.Add(time.Duration(at) * time.Second)
-				steps = append(steps, st)
-			}
+		var got []string
+		for _, s := range settled(steps(t, tc.steps), walkStart.Add(time.Duration(tc.now)*time.Second)) {
+			got = append(got, s.thing)
 		}
-		if got := strings.Trim(fmt.Sprint(trips(steps, start.Add(time.Duration(tc.now)*time.Second))), "[]"); got != strings.Trim(tc.want, "[]") {
-			t.Errorf("%s: %s, want %s", tc.steps, got, tc.want)
+		if got := strings.Join(got, " "); got != tc.want {
+			t.Errorf("%s at %d: %q, want %q", tc.steps, tc.now, got, tc.want)
 		}
 	}
 }
@@ -195,9 +229,9 @@ func TestWalkedKept(t *testing.T) {
 	now = now.Add(2 * time.Hour)
 	tick(id, "Milk", false)
 	tick(id, "Eggs", false)
-	now = start.AddDate(0, 0, 400).Add(11 * time.Hour)
+	now = start.AddDate(0, 0, 400)
 	s.want(t, id, "Figs Alex, Milk Alex, Eggs Alex |")
-	now = now.Add(time.Hour)
+	now = now.Add(time.Second)
 	s.want(t, id, "Eggs Alex, Milk Alex, Figs Alex |") // as added
 
 	// However old its ticks, a deleted list that can come back does so as it was.
@@ -324,7 +358,7 @@ func TestOrderHoldsForEveryone(t *testing.T) {
 	s := newStore(t)
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	s.House.Now = func() time.Time { return now }
-	id := s.with(t, "Market", "Beans", "Apples", "Corn")
+	id := s.with(t, "Market", "Beans", "Apples", "Corn", "Dates")
 	did(t)(s.InShopOrder(t.Context(), alex, id, true))
 	tick := func(by house.By, text string, on bool) {
 		t.Helper()
@@ -350,7 +384,13 @@ func TestOrderHoldsForEveryone(t *testing.T) {
 	now = now.Add(30 * time.Minute)
 	tick(sam, "Corn", true)
 	now = now.Add(31 * time.Minute)
-	s.want(t, id, "Apples Alex, Beans Alex | Corn Alex")
+	s.want(t, id, "Dates Alex, Apples Alex, Beans Alex | Corn Alex")
 	now = now.Add(29 * time.Minute)
-	s.want(t, id, "Beans Alex, Apples Alex | Corn Alex")
+	s.want(t, id, "Dates Alex, Beans Alex, Apples Alex | Corn Alex")
+
+	// Nor does what was ticked in between without signal, and gets here now.
+	tick(sam, "Corn", false)
+	tick(sam, "Corn", true)
+	did(t)(s.LateTick(t.Context(), sam, id, s.find(t, id, "Dates"), true, 40*time.Minute))
+	s.want(t, id, "Beans Alex, Apples Alex | Corn Alex, Dates Alex")
 }

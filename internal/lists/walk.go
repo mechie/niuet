@@ -27,7 +27,7 @@ const (
 	// the last ones both were on.
 	pairTrips = 8
 	// walked is for how many days a tick counts. Migration 0012 keeps them
-	// a while longer, so that none goes in the middle of a trip.
+	// a while longer, so that none goes while someone is shopping.
 	walked = 400
 )
 
@@ -36,6 +36,7 @@ type step struct {
 	thing string // its words.Key
 	user  int64
 	at    time.Time
+	seen  time.Time // when it got here, if later
 }
 
 // A trip is what one person ticked on it, stop by stop.
@@ -68,32 +69,57 @@ func arranged(ctx context.Context, q db.Querier, l List, all []Item, now func() 
 		return all, nil
 	}
 	steps, err := db.Collect(ctx, q, func(r *sql.Rows, s *step) (err error) {
-		var at string
-		if err = r.Scan(&s.thing, &s.user, &at); err == nil {
-			s.at, err = time.Parse(time.RFC3339, at)
+		var at, seen string
+		if err = r.Scan(&s.thing, &s.user, &at, &seen); err != nil {
+			return err
 		}
+		if s.at, err = time.Parse(time.RFC3339, at); err != nil {
+			return err
+		}
+		s.seen, err = time.Parse(time.RFC3339, seen)
 		return err
 	},
-		`SELECT folded, coalesce(user_id, 0), at FROM lists_walked WHERE list_id = ? AND at >= ? ORDER BY at DESC, item_id`,
-		l.ID, now().UTC().AddDate(0, 0, -walked).Format(time.DateOnly)) // from midnight, when nobody is in a shop
+		`SELECT folded, coalesce(user_id, 0), at, seen FROM lists_walked WHERE list_id = ? ORDER BY at DESC, item_id`, l.ID)
 	if err != nil {
 		return nil, err
 	}
 	place := map[string]int{}
-	for i, thing := range shopOrder(trips(steps, now())) {
+	for i, thing := range shopOrder(trips(settled(steps, now()))) {
 		place[thing] = i + 1
 	}
 	slices.SortStableFunc(open, func(a, b Item) int { return place[words.Key(a.Text)] - place[words.Key(b.Text)] })
 	return all, nil
 }
 
-// trips are the trips some steps were made on, the last ones first, as the
-// steps are. While someone may still be shopping, none since anyone started
-// is among them: the list would change under whoever is in the shop.
-func trips(steps []step, now time.Time) []trip {
-	for last := now; len(steps) > 0 && last.Sub(steps[0].at) < tripGap; steps = steps[1:] {
-		last = steps[0].at
+// settled are the steps that count. While someone may still be shopping,
+// they are those that did when the first tick of it got here: the list
+// would change under whoever is in the shop.
+func settled(steps []step, now time.Time) []step {
+	var seen []time.Time
+	for _, t := range steps {
+		seen = append(seen, t.seen)
 	}
+	slices.SortFunc(seen, func(a, b time.Time) int { return b.Compare(a) })
+	started := now
+	for _, at := range seen {
+		if started.Sub(at) >= tripGap {
+			break
+		}
+		started = at
+	}
+	oldest := started.AddDate(0, 0, -walked)
+	var out []step
+	for _, t := range steps {
+		if t.seen.Before(started) && !t.at.Before(oldest) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// trips are the trips some steps were made on, the last ones first, as the
+// steps are.
+func trips(steps []step) []trip {
 	type walk struct {
 		trip
 		first, last time.Time // of its steps

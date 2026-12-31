@@ -9,6 +9,7 @@ CREATE TABLE lists_walked (
     folded  TEXT NOT NULL, -- what the item said, as its words.Key
     user_id INTEGER, -- NULL: the app itself
     at      TEXT NOT NULL, -- the item's ticked_at
+    seen    TEXT NOT NULL, -- when that got here: later, if it was ticked without signal
     PRIMARY KEY (item_id, at)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX lists_walked_list ON lists_walked(list_id, at);
@@ -17,8 +18,9 @@ CREATE INDEX lists_walked_list ON lists_walked(list_id, at);
 -- once it's too old to count (walked in internal/lists/walk.go), and a
 -- deleted list's are once nothing can bring the list back.
 CREATE TRIGGER lists_walk AFTER UPDATE OF ticked_at ON lists_items WHEN OLD.ticked_at IS NULL AND NEW.ticked_at IS NOT NULL BEGIN
-    INSERT INTO lists_walked (item_id, list_id, folded, user_id, at) VALUES (NEW.id, NEW.list_id, NEW.folded, NEW.ticked_by, NEW.ticked_at)
-        ON CONFLICT DO NOTHING;
+    INSERT INTO lists_walked (item_id, list_id, folded, user_id, at, seen)
+        SELECT NEW.id, NEW.list_id, NEW.folded, NEW.ticked_by, NEW.ticked_at, a.at FROM current_action c JOIN actions a ON a.id = c.id
+        WHERE true ON CONFLICT DO NOTHING;
     DELETE FROM lists_walked WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', NEW.ticked_at, '-500 days')
         OR list_id NOT IN (SELECT id FROM lists_lists)
             AND NOT EXISTS (SELECT 1 FROM change_log WHERE table_name = 'lists_lists' AND row_id = list_id AND op = 'delete');
