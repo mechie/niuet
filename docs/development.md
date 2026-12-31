@@ -62,6 +62,7 @@ in `internal/db/audit.go` (a test checks).
 | `internal/house` | what sections share: people, actions, history, undo |
 | `internal/cooking` | the cooking section: recipes, their versions, cooks and ratings, finding them, the kitchen, and an assistant's tools for them |
 | `internal/cooking/amount` | reads, scales, converts and shows amounts: "1½ cups" |
+| `internal/lists` | the lists section, with its tools |
 | `internal/words` | matches what someone types: accents, capitals, plurals |
 | `internal/web` | the shell: identity, headers, layout, components, Settings, history, the installable app |
 | `internal/web/webtest` | runs the app for tests, and checks every page's templates against their data (`CheckPages`) |

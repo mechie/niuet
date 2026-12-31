@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
 )
 
@@ -15,7 +16,7 @@ func (s *Store) Recipe(ctx context.Context, id int64, version int) (Recipe, erro
 		if err != nil {
 			return r, err
 		}
-		if r.Notes, err = collect(ctx, tx, func(r *sql.Rows, n *Note) error {
+		if r.Notes, err = db.Collect(ctx, tx, func(r *sql.Rows, n *Note) error {
 			var at string
 			err := r.Scan(&n.ID, &n.Who, &n.Text, &at)
 			n.At = parseTime(at)
@@ -39,7 +40,7 @@ func (s *Store) Versions(ctx context.Context, recipe int64) ([]Version, error) {
 }
 
 // load reads a recipe without its notes and cooks.
-func load(ctx context.Context, q querier, id int64, version int) (Recipe, error) {
+func load(ctx context.Context, q db.Querier, id int64, version int) (Recipe, error) {
 	r := Recipe{ID: id}
 	var toppings string
 	if err := one(q.QueryRowContext(ctx, `SELECT title, status, source, coalesce(dish_vessel, ''), coalesce(dish_food, ''), coalesce(dish_colour, ''), coalesce(dish_toppings, '[]'),
@@ -76,16 +77,16 @@ func (s *Store) Note(ctx context.Context, id int64) (n Note, on Named, err error
 	return n, on, err
 }
 
-func tags(ctx context.Context, q querier, recipe int64) ([]Tag, error) {
-	return collect(ctx, q, func(r *sql.Rows, t *Tag) error { return r.Scan(&t.Kind, &t.Name) },
+func tags(ctx context.Context, q db.Querier, recipe int64) ([]Tag, error) {
+	return db.Collect(ctx, q, func(r *sql.Rows, t *Tag) error { return r.Scan(&t.Kind, &t.Name) },
 		`SELECT kind, name FROM cooking_tags WHERE recipe_id = ? ORDER BY id`, recipe)
 }
 
 // versions reads the versions a condition on v picks, newest first. It
 // takes more than one query, so q is a transaction.
-func versions(ctx context.Context, q querier, where string, args ...any) ([]Version, error) {
+func versions(ctx context.Context, q db.Querier, where string, args ...any) ([]Version, error) {
 	ids := map[int64]int{}
-	out, err := collect(ctx, q, func(r *sql.Rows, v *Version) error {
+	out, err := db.Collect(ctx, q, func(r *sql.Rows, v *Version) error {
 		var id int64
 		var steps, at string
 		if err := r.Scan(&id, &v.Number, &v.Yield.Low, &v.Yield.High, &v.Yield.Unit, &v.Active, &v.Total, &steps, &v.Tips, &v.Author, &v.Reason, &v.Restores, &at); err != nil {
@@ -101,7 +102,7 @@ func versions(ctx context.Context, q querier, where string, args ...any) ([]Vers
 	if err != nil {
 		return nil, err
 	}
-	_, err = collect(ctx, q, func(r *sql.Rows, g *Ingredient) error {
+	_, err = db.Collect(ctx, q, func(r *sql.Rows, g *Ingredient) error {
 		var id int64
 		if err := r.Scan(&id, &g.Section, &g.Name, &g.Amount.Text, &g.Amount.Low, &g.Amount.High, &g.Amount.Unit, &g.Note, &g.Optional, &g.Fixed, &g.WhyFixed); err != nil {
 			return err
@@ -117,10 +118,10 @@ func versions(ctx context.Context, q querier, where string, args ...any) ([]Vers
 // cooks reads the cooks a condition on c (a cook) and v (its version)
 // picks, latest first and those with no date last. q is a transaction, as
 // for versions.
-func cooks(ctx context.Context, q querier, where string, args ...any) ([]Cook, error) {
+func cooks(ctx context.Context, q db.Querier, where string, args ...any) ([]Cook, error) {
 	const from = ` FROM cooking_cooks c JOIN cooking_revisions v ON v.id = c.revision_id `
 	at := map[int64]int{}
-	out, err := collect(ctx, q, func(r *sql.Rows, c *Cook) error {
+	out, err := db.Collect(ctx, q, func(r *sql.Rows, c *Cook) error {
 		err := r.Scan(&c.ID, &c.Recipe, &c.Version, &c.On, &c.Changes, &c.Notes)
 		at[c.ID] = len(at)
 		return err
@@ -128,7 +129,7 @@ func cooks(ctx context.Context, q querier, where string, args ...any) ([]Cook, e
 	if err != nil {
 		return nil, err
 	}
-	if _, err := collect(ctx, q, func(r *sql.Rows, u *house.User) error {
+	if _, err := db.Collect(ctx, q, func(r *sql.Rows, u *house.User) error {
 		var cook int64
 		if err := r.Scan(&cook, &u.ID, &u.Name); err != nil {
 			return err
@@ -139,7 +140,7 @@ func cooks(ctx context.Context, q querier, where string, args ...any) ([]Cook, e
 	}, `SELECT c.id, u.id, u.display_name`+from+`JOIN cooking_cook_people p ON p.cook_id = c.id JOIN users u ON u.id = p.user_id WHERE `+where+` ORDER BY u.id`, args...); err != nil { // #nosec G202 -- as above
 		return nil, err
 	}
-	_, err = collect(ctx, q, func(r *sql.Rows, v *Rating) error {
+	_, err = db.Collect(ctx, q, func(r *sql.Rows, v *Rating) error {
 		var cook int64
 		if err := r.Scan(&cook, &v.User, &v.Who, &v.Score); err != nil {
 			return err

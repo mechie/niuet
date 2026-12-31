@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mechie/niuet/internal/db"
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/words"
 )
@@ -81,8 +82,8 @@ func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, know
 }
 
 // like finds the recipes d could be a second copy of.
-func like(ctx context.Context, q querier, d Details) ([]Named, error) {
-	all, err := collect(ctx, q, func(r *sql.Rows, v *struct {
+func like(ctx context.Context, q db.Querier, d Details) ([]Named, error) {
+	all, err := db.Collect(ctx, q, func(r *sql.Rows, v *struct {
 		Named
 		source string
 	}) error {
@@ -256,7 +257,7 @@ func (s *Store) Delete(ctx context.Context, by house.By, recipe int64) (action i
 			}
 		}
 		// Each version points at the one before.
-		ids, err := collect(ctx, a, func(r *sql.Rows, id *int64) error { return r.Scan(id) },
+		ids, err := db.Collect(ctx, a, func(r *sql.Rows, id *int64) error { return r.Scan(id) },
 			`SELECT id FROM cooking_revisions WHERE recipe_id = ? ORDER BY number DESC`, recipe)
 		if err != nil {
 			return err
@@ -317,7 +318,7 @@ func one(row *sql.Row, dest ...any) error {
 	return err
 }
 
-func title(ctx context.Context, q querier, recipe int64) (string, error) {
+func title(ctx context.Context, q db.Querier, recipe int64) (string, error) {
 	var t string
 	return t, one(q.QueryRowContext(ctx, `SELECT title FROM cooking_recipes WHERE id = ?`, recipe), &t)
 }
@@ -330,7 +331,7 @@ func sameTags(ctx context.Context, a *house.Act, recipe int64, had, want []Tag) 
 		id int64
 		Tag
 	}
-	others, err := collect(ctx, a, func(r *sql.Rows, t *tag) error { return r.Scan(&t.id, &t.Kind, &t.Name) },
+	others, err := db.Collect(ctx, a, func(r *sql.Rows, t *tag) error { return r.Scan(&t.id, &t.Kind, &t.Name) },
 		`SELECT id, kind, name FROM cooking_tags WHERE recipe_id <> ? ORDER BY id`, recipe)
 	if err != nil {
 		return nil, err

@@ -59,6 +59,7 @@ type App struct {
 	tabs     []Tab
 	kinds    map[string]bool
 	mux      *http.ServeMux // every page, once it's known who asks
+	quiet    []string
 	grants   *oauth.Grants
 	handler  http.Handler
 }
@@ -71,6 +72,7 @@ func New(cfg Config) (*App, error) {
 	for _, s := range cfg.Sections {
 		catalogs = append(catalogs, s.Messages)
 		a.tabs = append(a.tabs, s.Tabs...)
+		a.quiet = append(a.quiet, s.Quiet...)
 		for _, k := range s.Kinds {
 			a.kinds[k] = true
 		}

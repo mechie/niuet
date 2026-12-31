@@ -38,7 +38,7 @@ type historyAction struct {
 
 func (a *App) history(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	acts, err := a.House.History(r.Context(), max(before, 0), historyBatch+1)
+	acts, err := a.House.History(r.Context(), max(before, 0), historyBatch+1, a.quiet...)
 	if err != nil {
 		a.Fail(w, r, err)
 		return
@@ -99,12 +99,7 @@ func (a *App) undo(w http.ResponseWriter, r *http.Request) {
 		a.Fail(w, r, err)
 		return
 	}
-	act, err := a.House.Action(r.Context(), done)
-	if err != nil {
-		a.Fail(w, r, err)
-		return
-	}
-	a.Toast(w, done, act.Kind, act.Subject)
+	a.Did(w, r, done)
 	SeeOther(w, r, a.standing(r, r.PostFormValue("back")))
 }
 

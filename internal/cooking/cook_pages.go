@@ -203,7 +203,7 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 	sent.Lock()
 	defer sent.Unlock()
 	if sent.saved {
-		s.toast(w, r, sent.action)
+		s.Did(w, r, sent.action)
 		web.Redirect(w, r, Path(rec.ID, rec.Title))
 		return
 	}
@@ -218,7 +218,7 @@ func (s *pages) cookLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent.saved, sent.action = true, action
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }
 
@@ -260,7 +260,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 	sent.Lock()
 	defer sent.Unlock()
 	if sent.saved {
-		s.toast(w, r, sent.action)
+		s.Did(w, r, sent.action)
 		web.Redirect(w, r, Path(rec.ID, rec.Title))
 		return
 	}
@@ -295,7 +295,7 @@ func (s *pages) cookSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent.saved, sent.action = true, action
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.Redirect(w, r, Path(rec.ID, rec.Title))
 }
 
@@ -310,7 +310,7 @@ func (s *pages) cookDelete(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	s.toast(w, r, action)
+	s.Did(w, r, action)
 	web.SeeOther(w, r, Path(rec.ID, rec.Title))
 }
 
