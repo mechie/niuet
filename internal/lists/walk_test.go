@@ -28,10 +28,16 @@ func TestShopOrder(t *testing.T) {
 		{"b a, a b, a b", "a b"},
 		{"b a, a b", "b a"},
 		{"c a b, a b c, a b c", "a b c"},
-		{"a c, b a, a b", "b a c"},              // also the last one that both were on
-		{"a b c d, d a, d b, d c", "a b c d"},   // a trip each
-		{"a c d, b c d a, a b, a b", "a b c d"}, // and one more outweighs all of the last ones
+		{"a c, b a, a b", "b a c"},                                               // also the last one that both were on
+		{"a c, b a, a b, a b, b a", "b a c"},                                     // whatever came before it
+		{"a b c d, d a, d b, d c", "a b c d"},                                    // a trip each
+		{"a c d, b c d a, a b, a b", "a b c d"},                                  // and one more outweighs all of the last ones
 		{strings.Repeat("b a, ", 5) + strings.Repeat("a b, ", 5) + "a b", "b a"}, // what's long past doesn't count
+		{"a b c, " + strings.Repeat("a+b c, ", 7) + strings.Repeat("b a c, ", 6) + "b a c", "a b c"}, // nor behind trips that don't say
+		{"b+a, a b", "a b"},
+		// A thing ticked again on a trip says where it is once.
+		{"a a a b, b a, b a", "b a"},
+		{"a b a, b a, a b", "a b"},
 		{"m a b c, a m b, a b m, a b m", "a m b c"},
 		// Around things that aren't on both.
 		{"a b, b c, c d", "a b c d"},
@@ -271,10 +277,12 @@ func TestUnlearned(t *testing.T) {
 	now = now.Add(3 * time.Hour)
 	did(t)(s.LateTick(t.Context(), alex, id, milk, false, 2*time.Hour+time.Second))
 	learned("eggs")
-	redo := undo(ticked)
-	learned("")
-	undo(redo)
-	learned("eggs")
+	for last := ticked; last < ticked+8; { // undone and redone, over and over
+		last = undo(last)
+		learned("")
+		last = undo(last)
+		learned("eggs")
+	}
 	// What's undone here is that it was put back.
 	did(t)(s.Tick(t.Context(), alex, id, milk, true))
 	now = now.Add(time.Hour)

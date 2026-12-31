@@ -141,27 +141,37 @@ func shopOrder(trips []trip) []string {
 			last = len(things)
 		}
 	}
-	// before is on how many trips one came before the other, and lately
-	// whether it did on the last one.
-	before, lately := make([][]int, len(things)), make([][]int, len(things))
+	// both is how many of the last trips had one and the other, before on how
+	// many of those the one came first, and lately whether it did on the last
+	// that says.
+	both, before, lately := make([][]int, len(things)), make([][]int, len(things)), make([][]int, len(things))
 	for i := range things {
-		before[i], lately[i] = make([]int, len(things)), make([]int, len(things))
+		both[i], before[i], lately[i] = make([]int, len(things)), make([]int, len(things)), make([]int, len(things))
 	}
 	for _, t := range trips {
-		for i, stop := range t {
-			for _, later := range t[i+1:] {
-				for _, a := range stop {
-					for _, b := range later {
-						a, b := number[a], number[b]
-						switch before[a][b] + before[b][a] {
-						case 0:
-							lately[a][b] = 1
-						case pairTrips:
-							continue
-						}
-						before[a][b]++
-					}
+		at := map[int]int{} // the stop each thing was first ticked at
+		for i, stop := range slices.Backward(t) {
+			for _, thing := range stop {
+				at[number[thing]] = i
+			}
+		}
+		for a, i := range at {
+			for b, j := range at {
+				if a >= b || both[a][b] == pairTrips {
+					continue
 				}
+				both[a][b]++
+				first, second := a, b
+				switch {
+				case i == j:
+					continue
+				case i > j:
+					first, second = b, a
+				}
+				if before[a][b]+before[b][a] == 0 {
+					lately[first][second] = 1
+				}
+				before[first][second]++
 			}
 		}
 	}
