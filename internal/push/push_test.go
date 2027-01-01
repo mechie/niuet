@@ -533,30 +533,43 @@ func TestLater(t *testing.T) {
 	if got, next := s.send(); len(got) != 0 || next != time.Minute {
 		t.Errorf("%d sent early, the next in %v", len(got), next)
 	}
-	if err := s.CallOff(ctx, 1, at, "x"); err != nil {
+	if err := s.CallOff(ctx, 1, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CallOff(ctx, 1, at, "never"); err != nil {
+	if err := s.CallOff(ctx, 1, "never"); err != nil {
 		t.Errorf("one there isn't: %v", err)
 	}
 	if got, next := s.send(); len(got) != 0 || next != 2*time.Minute {
 		t.Errorf("%d sent, the next in %v", len(got), next)
 	}
-	for _, err := range []error{s.Later(ctx, 2, at, Message{Tag: "x", Title: "X"}), s.CallOff(ctx, 2, at, "y"), s.CallOff(ctx, 1, at+"b", "y")} {
-		if !errors.Is(err, house.ErrNotFound) {
-			t.Errorf("another's: %v", err)
-		}
+	if err := s.Later(ctx, 2, at, Message{Tag: "x", Title: "X"}); !errors.Is(err, house.ErrNotFound) {
+		t.Errorf("to another's: %v", err)
+	}
+	if err := s.CallOff(ctx, 2, "y"); err != nil { // which is another's
+		t.Error(err)
 	}
 	s.clock = s.clock.Add(2 * time.Minute)
 	if got, _ := s.send(); len(got) != 1 || b.read(t, got[0].body).Notification.Title != "y" {
 		t.Errorf("%d sent", len(got))
 	}
+	// Wherever the device is by then.
+	later("z", time.Minute)
+	if err := errors.Join(s.Renew(ctx, at, b.device(1, at+"b")), s.CallOff(ctx, 1, "z")); err != nil {
+		t.Fatal(err)
+	}
+	if got, next := s.send(); len(got) != 0 || next != 0 {
+		t.Errorf("%d sent, the next in %v", len(got), next)
+	}
+	at += "b"
 	s.DB.Exec(`DROP TABLE push_messages`)
-	if err := s.CallOff(ctx, 1, at, "y"); err == nil {
+	if err := s.CallOff(ctx, 1, "y"); err == nil {
 		t.Error("it says it was called off")
 	}
+	if err := s.Later(ctx, 1, at, Message{Tag: "x", Title: "X"}); err == nil {
+		t.Error("it says it's queued")
+	}
 	s.DB.Exec(`DROP TABLE push_devices`)
-	if err := s.CallOff(ctx, 1, at, "y"); err == nil || errors.Is(err, house.ErrNotFound) {
+	if err := s.Later(ctx, 1, at, Message{}); err == nil || errors.Is(err, house.ErrNotFound) {
 		t.Errorf("with no database: %v", err)
 	}
 }

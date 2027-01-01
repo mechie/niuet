@@ -152,34 +152,45 @@ func TestNotLetInSince(t *testing.T) {
 func TestTimers(t *testing.T) {
 	t.Parallel()
 	c := newPush(t, nil)
+	const path = "/cooking/r/1/steps?step=2"
 	timer := func(changes ...string) url.Values {
-		f := url.Values{"endpoint": phone("a")["endpoint"], "tag": {"timer-1"}, "title": {" Simmer "}, "path": {"/cooking/r/1/steps?step=2"}, "in": {"300"}}
+		f := url.Values{"endpoint": phone("a")["endpoint"], "title": {" Simmer "}, "path": {path}, "in": {"300"}}
 		for i := 0; i < len(changes); i += 2 {
 			f.Set(changes[i], changes[i+1])
 		}
 		return f
 	}
-	c.Post("/notifications", timer()).OK(404)
+	c.Post("/notifications/timer-1", timer()).OK(404)
 	c.Post("/settings/devices", phone("a")).OK(204)
 	c.Exec(`DELETE FROM push_messages`)
-	c.Post("/notifications", timer()).OK(204)
-	c.Post("/notifications", timer("tag", "timer-"+strings.Repeat("9", 94), "title", "Rest", "in", "86400")).OK(204)
-	c.Post("/notifications", timer("tag", "timer-3", "in", "1")).OK(204)
-	c.Post("/notifications/off", timer("tag", "timer-3")).OK(204)
-	const want = "/a: Simmer / Time's up /cooking/r/1/steps?step=2, /a: Rest / Time's up /cooking/r/1/steps?step=2"
+	c.Headers["Niuet-Go"] = "1"
+	if r := c.Post("/notifications/timer-1", timer("ago", "0")).OK(204); r.Header().Get("Niuet-Go") != path {
+		t.Error("waiting.js can't tell that the app has it")
+	}
+	c.Post("/notifications/timer-"+strings.Repeat("9", 94), timer("title", "Rest", "in", "86400", "ago", "60")).OK(204)
+	c.Post("/notifications/timer-3", timer("in", "1", "ago", "9999999999")).OK(204) // long over
+	c.Post("/notifications/timer-4", timer()).OK(204)
+	c.Post("/notifications/timer-4", url.Values{"off": {"yes"}, "ago": {"5"}}).OK(204)
+	const want = "/a: Simmer / Time's up " + path + ", /a: Rest / Time's up " + path + ", /a: Simmer / Time's up " + path
 	if got := queued(t, c); got != want {
 		t.Errorf("queued %q", got)
 	}
-	var at, until string
-	if err := c.House.DB.QueryRow(`SELECT at, until FROM push_messages WHERE tag = 'timer-1'`).Scan(&at, &until); err != nil || !strings.HasPrefix(at, "2026-03-01T12:05:03") || !strings.HasPrefix(until, "2026-03-01T12:35:03") {
-		t.Errorf("it goes at %s, until %s: %v", at, until, err)
+	for tag, want := range map[string][2]string{"timer-1": {"2026-03-01T12:05:03", "2026-03-01T12:35:03"}, "timer-3": {"2026-02-28T12:00:04", "2026-02-28T12:30:04"}, "timer-999%": {"2026-03-02T11:59:03", "2026-03-02T12:29:03"}} {
+		var at, until string
+		if err := c.House.DB.QueryRow(`SELECT at, until FROM push_messages WHERE tag LIKE ?`, tag).Scan(&at, &until); err != nil || !strings.HasPrefix(at, want[0]) || !strings.HasPrefix(until, want[1]) {
+			t.Errorf("%s goes at %s, until %s: %v", tag, at, until, err)
+		}
 	}
-	for _, bad := range [][]string{{"in", "0"}, {"in", "-1"}, {"in", "86401"}, {"in", "x"}, {"title", " "}, {"tag", "item-1"}, {"tag", "timer-" + strings.Repeat("9", 95)}, {"path", "https://evil.example"}} {
-		c.Post("/notifications", timer(bad...)).OK(422)
+	for _, bad := range [][]string{{"in", "0"}, {"in", "-1"}, {"in", "86401"}, {"in", "x"}, {"ago", "-1"}, {"title", " "}, {"path", "https://evil.example"}} {
+		c.Post("/notifications/timer-1", timer(bad...)).OK(422)
+	}
+	for _, bad := range []string{"item-1", "timer-" + strings.Repeat("9", 95)} {
+		c.Post("/notifications/"+bad, timer()).OK(422)
 	}
 	sam := c.As(webtest.Sam)
-	sam.Post("/notifications", timer()).OK(404)
-	sam.Post("/notifications/off", timer()).OK(404)
+	sam.Post("/notifications/timer-1", timer()).OK(404)
+	sam.Headers["Niuet-Go"] = "1"
+	sam.Post("/notifications/timer-1", url.Values{"off": {"yes"}}).OK(204)
 	if got := queued(t, c); got != want {
 		t.Errorf("after those refused, queued %q", got)
 	}
@@ -191,8 +202,7 @@ func TestNoPush(t *testing.T) {
 	c.Get("/settings").OK(200).Lacks(`id="notifications"`, "data-push")
 	c.Post("/settings/devices", phone("a")).OK(404)
 	c.Post("/settings/devices/1/off", nil).OK(404)
-	c.Post("/notifications", nil).OK(404)
-	c.Post("/notifications/off", nil).OK(404)
+	c.Post("/notifications/timer-1", nil).OK(404)
 }
 
 func TestDue(t *testing.T) {

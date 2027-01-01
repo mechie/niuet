@@ -545,6 +545,11 @@ func TestTimersApart(t *testing.T) {
 	if n := s.count(`.timer`); n != 0 {
 		t.Errorf("%d old timers ring", n)
 	}
+	// One from the version before.
+	step(s, "have another", chromedp.Evaluate[bool](`localStorage.setItem("timer c", JSON.stringify({ id: "c", ends: Date.now() + 60000, step: "Step 2 of 4", stop: "Stop", done: "Done" })), true`))
+	s.open("/cooking")
+	s.wantText(`.timer a[href="/"]`, "Step 2 of 4")
+	s.tap(`.timer button`)
 	if left := step(s, "which are kept", chromedp.Evaluate[string](`Object.keys(localStorage).filter((k) => k.startsWith("timer ")).join()`)); left != "timer a" {
 		t.Errorf("kept: %q", left)
 	}

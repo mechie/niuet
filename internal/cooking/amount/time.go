@@ -166,44 +166,42 @@ func Times(text string) []Time {
 // What ends a sentence, and what may come around a time in one.
 var (
 	sentenceRE = regexp.MustCompile(`[.!?…]["”»)]?\s+|[\n;:]`)
-	leadsToRE  = regexp.MustCompile(`(?i)(?:^|[\s,(–—-]+)(?:for|about|around|another|roughly|approximately|approx\.?|at least|at most|up to|some|after|within|during|over|a further|the|a|an|` +
+	// abbreviationRE is a word whose full stop ends none.
+	abbreviationRE = regexp.MustCompile(`(?i)\b(?:approx|aprox|ca)$`) // typos:ignore-line
+	leadsToRE      = regexp.MustCompile(`(?i)(?:(?:^|[\s,(–—~≈-]+)(?:for|about|around|another|roughly|approximately|approx\.?|at least|at most|up to|some|after|within|during|over|a further|the|a|an|` +
 		`durant|uns|unes|un|una|aproximadament|almenys|com a mínim|com a màxim|fins a|d[’']aquí a|després de|al cap de|ca\.?|` +
-		`durante|unos|unas|aproximadamente|al menos|como mínimo|como máximo|hasta|después de|otros|otras|de)$`)
-	afterRE = regexp.MustCompile(`(?i)^(?:(?:more|longer|or so|or until|per side|més|más|and|then|or|i|o|y|e|u|després|llavors|luego|después|entonces)\b)?[\s,.)–—-]*`)
+		`durante|unos|unas|aproximadamente|aprox\.?|al menos|como mínimo|como máximo|hasta|después de|otros|otras|de))+$`) // typos:ignore-line
+	afterRE = regexp.MustCompile(`(?i)^(?:(?:approx|aprox|more|longer|or so|or until|per side|més|más|and|then|or|i|o|y|e|u|després|llavors|luego|después|entonces)\b|[\s,.)–—-])+`) // typos:ignore-line
 )
 
 // what is done for a time: the words before it in its sentence, of those
 // since the time before. With none, the words after it, up to the next.
 func what(before, after string) string {
-	if all := sentenceRE.FindAllStringIndex(before, -1); all != nil {
+	if all := sentenceEnds(before); len(all) > 0 {
 		before = before[all[len(all)-1][1]:]
 	}
-	for {
-		short := leadsToRE.ReplaceAllString(strings.TrimRight(before, " ,(–—-~≈"), "")
-		if short == before {
-			break
-		}
-		before = short
-	}
-	if w := plainly(before); w != "" {
+	const around = " ,(–—-~≈"
+	before = leadsToRE.ReplaceAllString(strings.TrimRight(before, around), "")
+	if w := plainly(strings.TrimRight(before, around)); w != "" {
 		return w
 	}
-	if m := sentenceRE.FindStringIndex(after); m != nil {
-		after = after[:m[0]]
+	if all := sentenceEnds(after); len(all) > 0 {
+		after = after[:all[0][0]]
 	}
 	return plainly(after)
+}
+
+// sentenceEnds are where a text's sentences end, and the next begin.
+func sentenceEnds(text string) [][]int {
+	return slices.DeleteFunc(sentenceRE.FindAllStringIndex(text, -1), func(m []int) bool {
+		return text[m[0]] == '.' && abbreviationRE.MatchString(text[max(0, m[0]-len(" approx")):m[0]])
+	})
 }
 
 // plainly is a part of a sentence as one of its own; "" if there are no
 // words in it.
 func plainly(part string) string {
-	for {
-		short := afterRE.ReplaceAllString(part, "")
-		if short == part {
-			break
-		}
-		part = short
-	}
+	part = afterRE.ReplaceAllString(part, "")
 	part = strings.Join(strings.Fields(strings.TrimRight(part, " ,.(–—-")), " ")
 	first, n := utf8.DecodeRuneInString(part)
 	if strings.IndexFunc(part, unicode.IsLetter) < 0 {

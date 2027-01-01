@@ -127,18 +127,22 @@ const (
 	timerFor = 30 * time.Minute
 )
 
-// notifyLater has a notification go to the device that asks, for when a
-// timer of its own ends and nobody is looking.
-func (a *App) notifyLater(w http.ResponseWriter, r *http.Request) {
+// notify has a notification go to the device that asks, for when a timer
+// of its own ends and nobody is looking, or with "off" not go after all.
+// It may have waited for signal to be sent (waiting.js).
+func (a *App) notify(w http.ResponseWriter, r *http.Request) {
 	if a.Push == nil {
 		a.NotFound(w, r)
 		return
 	}
-	f := r.PostForm
+	f, tag := r.PostForm, r.PathValue("tag")
 	in, err := strconv.Atoi(f.Get("in"))
-	left, title, tag, path := time.Duration(in)*time.Second, words.Line(f.Get("title")), f.Get("tag"), f.Get("path")
+	ago, _ := strconv.Atoi(f.Get("ago"))
+	title, path := words.Line(f.Get("title")), f.Get("path")
 	switch {
-	case err != nil || in <= 0 || in > int(longestTimer/time.Second):
+	case f.Get("off") != "":
+		err = a.Push.CallOff(r.Context(), a.User(r).ID, tag)
+	case err != nil || in <= 0 || in > int(longestTimer/time.Second) || ago < 0:
 		err = house.Invalid("in", "error.choice")
 	case title == "":
 		err = house.Invalid("title", "error.choice")
@@ -147,21 +151,16 @@ func (a *App) notifyLater(w http.ResponseWriter, r *http.Request) {
 	case !localPath(path):
 		err = house.Invalid("path", "error.choice")
 	default:
-		at := a.now().Add(left + grace)
+		at := a.now().Add(time.Duration(in-min(ago, int(longestTimer/time.Second)))*time.Second + grace)
 		err = a.Push.Later(r.Context(), a.User(r).ID, f.Get("endpoint"), push.Message{
 			Tag: tag, Title: title, Body: a.Printer(r).T("timer.done"), Path: path, At: at, Until: at.Add(timerFor),
 		})
 	}
-	a.answer(w, err)
-}
-
-// notifyOff has it not go after all.
-func (a *App) notifyOff(w http.ResponseWriter, r *http.Request) {
-	if a.Push == nil {
-		a.NotFound(w, r)
+	if err != nil {
+		a.answer(w, err)
 		return
 	}
-	a.answer(w, a.Push.CallOff(r.Context(), a.User(r).ID, r.PostForm.Get("endpoint"), r.PostForm.Get("tag")))
+	SeeOther(w, r, path)
 }
 
 // welcome adds a device, and sends it the first one, which shows that they

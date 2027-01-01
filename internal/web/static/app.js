@@ -495,6 +495,17 @@
     });
   });
 
+  // What's done without signal is sent when it can be (waiting.js), from
+  // whatever page is open then.
+  var storage;
+  try {
+    storage = window.localStorage;
+  } catch (e) {} // not allowed
+  var waiting = window.niuetSends || (window.niuetSends = niuetWaiting({
+    storage: storage, locks: navigator.locks,
+    fetch: function (url, how) { return fetch(url, how); }, now: function () { return Date.now(); },
+  }));
+
   // Timers live outside what's swapped, so they go on from step to step,
   // and are kept, so they do on every other page too. The sound they make
   // may need a tap first: the one that starts it, or any later one.
@@ -526,7 +537,10 @@
     try {
       Object.keys(localStorage).forEach(function (k) {
         var t = k.indexOf("timer ") === 0 && localStorage.getItem(k);
-        if (t) list.push(JSON.parse(t));
+        if (!t) return;
+        t = JSON.parse(t);
+        // One from the version before this says only its step.
+        list.push(Object.assign({ what: t.step, page: "/" }, t));
       });
     } catch (e) {}
     return list.sort(function (a, b) { return a.ends - b.ends; });
@@ -552,14 +566,21 @@
   up.setAttribute("role", "alert");
   document.body.append(up);
   // The server sends this phone a notification when it ends, unless it's
-  // stopped, or rings here in sight. told: it's been asked to.
-  var toServer = function (path, form) { return fetch(path, { method: "POST", credentials: "same-origin", body: new URLSearchParams(form) }); };
+  // stopped, or rings here in sight. told: it's been asked to, which is in
+  // what's kept, for other tabs. Asked and called off go as one thing, so
+  // the last of them counts, whenever there's signal for it.
+  var notify = function (t, body) {
+    waiting.put("/notifications/timer-" + t.id, body);
+    if (send) send(); // else it's about to
+  };
   var callOff = function (t) {
-    if (!t.told) return;
-    toServer("/notifications/off", { endpoint: t.told, tag: "timer-" + t.id }).catch(function () {});
+    var kept = running().find(same(t)) || t;
+    if (!kept.told) return;
+    kept.told = false;
+    keep(kept);
+    notify(t, { off: "yes" });
     navigator.serviceWorker.ready.then(function (r) { return r.getNotifications({ tag: "timer-" + t.id }); })
       .then(function (all) { each(all, function (n) { n.close(); }); }).catch(function () {});
-    t.told = "";
   };
   var announce = function (t) {
     var at, left = t.ends - Date.now();
@@ -567,13 +588,9 @@
       at = JSON.parse(localStorage.getItem("push")).at;
     } catch (e) {}
     if (!at || t.told || left <= 0) return;
-    t.told = at;
-    toServer("/notifications", { endpoint: at, tag: "timer-" + t.id, title: t.what, path: t.page, in: Math.ceil(left / 1000) }).then(function (r) {
-      if (!r.ok) return;
-      if (running().some(same(t))) return keep(t);
-      t.told = at; // it was stopped meanwhile, maybe before the server knew of it
-      callOff(t);
-    }, function () { t.told = ""; }); // when there's signal
+    t.told = true;
+    keep(t);
+    notify(t, { endpoint: at, title: t.what, path: t.page, in: Math.ceil(left / 1000) });
   };
   var run = function (t) {
     var rang = 0, box = document.querySelector("[data-timers]");
@@ -606,15 +623,12 @@
       if (rang++ % 8 === 0) beep(); // every two seconds
     }
     stop.addEventListener("click", function () {
-      drop(t);
       callOff(t);
+      drop(t);
       tick();
     });
     tick();
   };
-  window.addEventListener("online", function () {
-    each(document.querySelectorAll(".timer"), function (row) { announce(row.timer); });
-  });
   // One that ended long ago doesn't start ringing on a page opened now, but
   // goes on where it does until it's stopped there, or a day has gone by.
   var since = function (hours) { return function (t) { return t.ends > Date.now() - hours * 3600000; }; };
@@ -643,16 +657,7 @@
     run(t);
   });
 
-  // What's ticked shows at once and is sent when it can be (waiting.js),
-  // from whatever page is open then.
-  var storage;
-  try {
-    storage = window.localStorage;
-  } catch (e) {} // not allowed
-  var waiting = window.niuetSends || (window.niuetSends = niuetWaiting({
-    storage: storage, locks: navigator.locks,
-    fetch: function (url, how) { return fetch(url, how); }, now: function () { return Date.now(); },
-  }));
+  // What's ticked shows at once.
   var there = true; // whether there's signal, as far as is known
   var showWaiting = function () {
     each(document.querySelectorAll("form[data-tick]"), function (f) {
@@ -1115,7 +1120,7 @@
     var form = { endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, origin: location.origin };
     if (was) form.was = was;
     if (tablet) form.kind = "ipad";
-    return toServer("/settings/devices", form).then(function (r) {
+    return fetch("/settings/devices", { method: "POST", credentials: "same-origin", body: new URLSearchParams(form) }).then(function (r) {
       if (r.status === 404 && was) {
         localStorage.removeItem("push");
         return sub.unsubscribe().then(function () { return false; });
@@ -1138,22 +1143,28 @@
       each(e.querySelectorAll("[data-push-says]"), function (p) { p.hidden = p !== shows; });
     });
   };
+  // learn finds out how it stands, where that can be known. Once: the first
+  // page that offers them may have been swapped in.
+  var learn = function () {};
   var offerBells = function (within) {
-    if (within.querySelector("[data-push]")) bell(stands);
+    if (!within.querySelector("[data-push]")) return;
+    bell(stands);
+    learn();
   };
   if ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window) {
     var known = {};
     try {
       known = JSON.parse(localStorage.getItem("push")) || {};
     } catch (e) {}
-    var offered = document.querySelector("[data-push]");
-    if (offered || known.at && known.on !== new Date().toDateString()) {
+    learn = function () {
+      learn = function () {};
       navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
         if (Notification.permission === "denied") return bell("denied");
         if (!sub || !known.at) return bell("button");
         return tell(sub, known.at).then(function (on) { bell(on ? "" : "button"); });
       }).catch(function () {}); // without signal: it's told later
-    }
+    };
+    if (document.querySelector("[data-push]") || known.at && known.on !== new Date().toDateString()) learn();
     document.addEventListener("click", function (ev) {
       var button = ev.target.closest && ev.target.closest("[data-push] button");
       if (!button) return;
@@ -1165,7 +1176,10 @@
           return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: button.closest("[data-push]").dataset.push });
         }).then(function (sub) { return tell(sub); }).then(function () {
           bell("");
-          each(document.querySelectorAll(".timer"), function (row) { announce(row.timer); });
+          each(document.querySelectorAll(".timer"), function (row) {
+            row.timer.told = false; // it was for another address
+            announce(row.timer);
+          });
           if (document.querySelector("#notifications")) location.reload(); // which lists it
         });
       }).catch(function () { bell("failed"); }).then(function () { busy(button, false); });

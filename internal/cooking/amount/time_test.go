@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTimes(t *testing.T) {
@@ -73,6 +74,20 @@ func TestTimes(t *testing.T) {
 	}
 }
 
+// A step as long as anyone could send is read as soon as any other.
+func TestWhatLong(t *testing.T) {
+	t.Parallel()
+	began := time.Now()
+	for _, text := range []string{"Cook " + strings.Repeat("for ", 20000) + "10 min", "10 min " + strings.Repeat("and ", 20000) + "cook"} {
+		if got := Times(text); len(got) != 1 || got[0].What != "Cook" {
+			t.Errorf("read as %d", len(got))
+		}
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}
+
 func TestWhat(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
@@ -93,6 +108,9 @@ func TestWhat(t *testing.T) {
 		"Hornea durante 40 minutos y deja enfriar otros 10 min":         "Hornea | Deja enfriar", // typos:ignore-line
 		"èpica, 10 min":                                                 "Èpica",                 // typos:ignore-line
 		"Bake at 180 °C for 40 min":                                     "Bake at 180 °C",
+		"Cook for approx. 10 min; 5 min approx. covered":                "Cook | Covered",
+		"Toast, ca. 10 min. Fry aprox. 3 min":                           "Toast | Fry", // typos:ignore-line
+		"Whisk, ~ 5 min, and then, or so, bake 10 min":                  "Whisk | Bake",
 		"Mix. (For 3 min.) Rest":                                        "",
 		"Marinate the   ribs, 2 h":                                      "Marinate the ribs",
 	} {
