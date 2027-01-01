@@ -161,7 +161,7 @@ func TestTimerNotifies(t *testing.T) {
 			var real = window.fetch;
 			window.fetch = function (url, how) {
 				if (String(url).indexOf("/notifications/timer-") !== 0) return real(url, how);
-				if (window.noSignal) return Promise.reject(new TypeError("no signal"));
+				if (window.noSignal || localStorage.noSignal) return Promise.reject(new TypeError("no signal"));
 				if (window.broken) return Promise.resolve(new Response("", { status: 500 }));
 				var late = how.body.get("in") && window.slow || 0;
 				return new Promise(function (go) { setTimeout(go, late); }).then(function () { return real(url, how); }).then(function (r) {
@@ -249,6 +249,34 @@ func TestTimerNotifies(t *testing.T) {
 	s.tap(`[data-timer]`)
 	s.tap(`.timer button`)
 	asked(what + " 600 204;" + off)
+
+	// Rung with nobody looking, until somebody is.
+	clear()
+	step(s, "out of sight", chromedp.Evaluate[any](`window.slow = 0;
+		Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+		document.querySelector("[data-timer]").dataset.timer = 1; 0`))
+	s.tap(`[data-timer]`)
+	s.eventually("it rings", s.shows(`.timer.done`))
+	asked(what + " 1 204;")
+	step(s, "in sight", chromedp.Evaluate[any](`delete document.visibilityState; 0`))
+	asked(what + " 1 204;" + off)
+	s.tap(`.timer button`)
+
+	// The phone's address changes before the app hears of the timer.
+	clear()
+	step(s, "without signal once more", chromedp.Evaluate[any](`localStorage.noSignal = "yes"; document.querySelector("[data-timer]").dataset.timer = 600; 0`))
+	s.tap(`[data-timer]`)
+	step(s, "another address", chromedp.Evaluate[any](`localStorage.sub = "https://web.push.apple.com/moved"; 0`))
+	s.open("/cooking/r/2/steps?step=2")
+	s.eventually("the app has the new address", func(ctx context.Context) bool {
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.push || ""`))
+		return err == nil && strings.Contains(got, "/moved")
+	})
+	step(s, "with signal once more", chromedp.Evaluate[any](`delete localStorage.noSignal; window.dispatchEvent(new Event("online")); 0`))
+	s.eventually("the app is asked with the new address", func(ctx context.Context) bool {
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.asked || ""`))
+		return err == nil && strings.HasPrefix(got, what+" ") && strings.HasSuffix(got, " 204;")
+	})
 }
 
 // They're offered too after coming in at a step with no time in it.

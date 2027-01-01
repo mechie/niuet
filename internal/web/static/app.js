@@ -592,6 +592,14 @@
     keep(t);
     notify(t, { endpoint: at, title: t.what, path: t.page, in: Math.ceil(left / 1000) });
   };
+  // For when this phone's address is another: what was asked may not have
+  // found it.
+  var announceAgain = function () {
+    running().forEach(function (t) {
+      t.told = false;
+      announce(t);
+    });
+  };
   var run = function (t) {
     var rang = 0, box = document.querySelector("[data-timers]");
     var row = box.querySelector("template").content.firstElementChild.cloneNode(true);
@@ -618,8 +626,8 @@
         row.classList.add("done");
         left.textContent = box.dataset.done;
         up.textContent = box.dataset.done + ": " + t.what;
-        if (document.visibilityState === "visible") callOff(t);
       }
+      if (document.visibilityState === "visible") callOff(t); // maybe only now
       if (rang++ % 8 === 0) beep(); // every two seconds
     }
     stop.addEventListener("click", function () {
@@ -1161,7 +1169,10 @@
       navigator.serviceWorker.ready.then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
         if (Notification.permission === "denied") return bell("denied");
         if (!sub || !known.at) return bell("button");
-        return tell(sub, known.at).then(function (on) { bell(on ? "" : "button"); });
+        return tell(sub, known.at).then(function (on) {
+          bell(on ? "" : "button");
+          if (on && sub.endpoint !== known.at) announceAgain();
+        });
       }).catch(function () {}); // without signal: it's told later
     };
     if (document.querySelector("[data-push]") || known.at && known.on !== new Date().toDateString()) learn();
@@ -1176,10 +1187,7 @@
           return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: button.closest("[data-push]").dataset.push });
         }).then(function (sub) { return tell(sub); }).then(function () {
           bell("");
-          each(document.querySelectorAll(".timer"), function (row) {
-            row.timer.told = false; // it was for another address
-            announce(row.timer);
-          });
+          announceAgain();
           if (document.querySelector("#notifications")) location.reload(); // which lists it
         });
       }).catch(function () { bell("failed"); }).then(function () { busy(button, false); });
