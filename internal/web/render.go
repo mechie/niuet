@@ -37,6 +37,9 @@ type Page struct {
 	// TZ is the time zone Today was computed in, for app.js to check on
 	// pages it may redraw (GETs); empty otherwise.
 	TZ string
+	// Push is the key a browser turns notifications on with; "": there are
+	// none.
+	Push string
 }
 
 // A Link is a place to go and what it's called, already translated.
@@ -75,6 +78,12 @@ func (a *App) writePage(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	if p.Form == nil && r.Method == http.MethodPost {
 		p.Form = r.PostForm
+	}
+	if a.Push != nil {
+		var err error
+		if p.Push, err = a.Push.PublicKey(r.Context()); err != nil {
+			return err
+		}
 	}
 	var buf bytes.Buffer
 	if err := a.pages[p.Lang][name].ExecuteTemplate(&buf, "layout", p); err != nil {

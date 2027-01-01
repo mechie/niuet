@@ -16,7 +16,16 @@ import (
 type Update struct {
 	Create                    []string // lists; those that exist stay as they are
 	Add, Tick, Untick, Remove []On
+	Remind                    []ToRemind
+	Forget                    []On // reminders, and not the items
 	Move                      []Move
+}
+
+// ToRemind is a reminder for some items, for whoever has the name For.
+type ToRemind struct {
+	On
+	Reminder
+	For string
 }
 
 // On is some items of a list.
@@ -37,6 +46,7 @@ type Done struct {
 	Kind string // of action; "": it was so already
 	Item string // as it's written; "": the list itself
 	From string // the list a moved one was on
+	When string // when it's to do, if that's what was done
 	Like []string
 	// Thing is what's in the kitchen's stock again with a tick, or out
 	// again without it; "": nothing.
@@ -173,6 +183,28 @@ func (s *Store) apply(ctx context.Context, a *house.Act, u Update) (did []Done, 
 	if err := each(u.Untick, "item.untick", ticked(false)); err != nil {
 		return nil, err
 	}
+	for _, r := range u.Remind {
+		if r.User, err = called(ctx, a, a.By, r.For); err != nil {
+			return nil, err
+		}
+		if err := each([]On{r.On}, "item.remind", func(i Item) (bool, string, error) { return true, "", remind(ctx, a, i, r.Reminder) }); err != nil {
+			return nil, err
+		}
+		for i := len(did) - len(r.Items); i < len(did); i++ {
+			l, err := known(ctx, a, r.List)
+			if err != nil {
+				return nil, err
+			}
+			it, err := knownItem(ctx, a, l, did[i].Item)
+			if err != nil {
+				return nil, err
+			}
+			did[i].When = it.Reminder.plain(it.Ticked)
+		}
+	}
+	if err := each(u.Forget, "item.unremind", func(i Item) (bool, string, error) { return i.Reminder != nil, "", forgetReminder(ctx, a, i.ID) }); err != nil {
+		return nil, err
+	}
 	for _, m := range u.Move {
 		moved, err := m.apply(ctx, a)
 		if err != nil {
@@ -222,11 +254,17 @@ func (m Move) apply(ctx context.Context, a *house.Act) (did []Done, err error) {
 // merge moves an item to a list that has it too. That one stays, since a
 // phone may have a tick for it that's still to be sent, and is to do if
 // either was, for whoever wanted the item if only that one was. It's what
-// was last put there, if the item was.
+// was last put there, if the item was, and has the item's reminder if it has
+// none.
 func merge(ctx context.Context, a *house.Act, i, other Item, to int64) error {
 	var put, by sql.NullInt64
 	if err := a.QueryRowContext(ctx, `SELECT put, added_by FROM lists_items WHERE id = ?`, i.ID).Scan(&put, &by); err != nil {
 		return err
+	}
+	if i.Reminder != nil && i.Reminder.Day != "" && other.Reminder == nil {
+		if _, err := a.ExecContext(ctx, `UPDATE lists_reminders SET item_id = ? WHERE item_id = ?`, other.ID, i.ID); err != nil {
+			return err
+		}
 	}
 	if err := removeItem(ctx, a, i); err != nil {
 		return err

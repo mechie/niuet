@@ -7,7 +7,29 @@
     <div class="chips wrap">{{range $d.Lists}}<label class="chip"><input type="radio" name="list" value="{{.ID}}"{{if eq .ID $d.On}} checked{{end}}>{{.Name}}</label>
       {{end}}</div>
   </fieldset>{{end}}
+  <input type="hidden" name="was" value="{{$d.Was}}">
+  <details class="card reminder" data-hook="reminder"{{if or $d.Day (eq $.Field "day")}} open{{end}}>
+    <summary>{{icon "bell"}}{{t "lists.remind"}}{{icon "chevron"}}</summary>
+    <div class="stack">
+      <div class="fields"><label class="field">{{t "lists.when"}}<input type="date" name="day" value="{{$d.Day}}"></label>
+        <label class="field">{{t "lists.time"}}<input type="time" name="time" value="{{$d.Time}}"></label></div>
+      <fieldset class="field">
+        <legend>{{t "lists.repeat"}}</legend>
+        <span class="seg">{{range $r := list "no" "tick" "fixed"}}<label><input type="radio" name="repeat" value="{{$r}}"{{if eq $r $d.Repeat}} checked{{end}}><span>{{t (printf "lists.repeat_%s" $r)}}</span></label>
+          {{end}}</span>
+      </fieldset>
+      <div class="fields often"><label class="field">{{t "lists.every"}}<input type="text" name="every" value="{{$d.Every}}" maxlength="2" inputmode="numeric" autocomplete="off"></label>
+        <label class="field"><span class="unseen">{{t "lists.unit"}}</span><select name="unit">{{range $d.Units}}<option value="{{.}}"{{if eq . $d.Unit}} selected{{end}}>{{t (printf "lists.unit_%s" .)}}</option>{{end}}</select></label></div>
+      {{if gt (len $d.People) 1}}<fieldset class="field">
+        <legend>{{t "lists.tell"}}</legend>
+        <span class="seg">{{range $d.People}}{{$id := print .ID}}<label><input type="radio" name="who" value="{{$id}}"{{if eq $id $d.Who}} checked{{end}}><span class="clip">{{.Name}}</span></label>
+          {{end}}<label><input type="radio" name="who" value="0"{{if eq $d.Who "0"}} checked{{end}}><span>{{if eq (len $d.People) 2}}{{t "lists.both"}}{{else}}{{t "lists.all"}}{{end}}</span></label></span>
+      </fieldset>{{else}}<input type="hidden" name="who" value="{{$d.Who}}">{{end}}
+      {{template "push" $}}
+    </div>
+  </details>
   <button class="primary">{{t "action.save"}}</button>
 </form>
+{{if $d.Was}}<form method="post" action="{{$d.URL}}/unremind" class="away"><button class="remove">{{t "lists.unremind"}}</button></form>{{end}}
 <form method="post" action="{{$d.URL}}/remove" class="away"><button class="remove">{{t "lists.remove"}}</button></form>
 {{end}}

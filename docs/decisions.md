@@ -173,6 +173,49 @@ two changes came first. "Ago" is off by the seconds a request takes, which
 only matters if someone changed the same item twice within them, shows at
 once and is one tap to put right.
 
+### A reminder is a thing on a list (2026-12-31)
+"Descale the kettle every 3 months" is something to do with a day on it, so
+it's an item of a list, with a reminder, rather than a section or a calendar
+of its own.
+- **What repeats comes back by itself.** Ticked, it waits among what's
+  done, says when it's again, and goes back on the list then. It counts
+  from the day it's ticked, as a kettle does, or stays on its days, as the
+  bins do. Clearing what's ticked leaves it.
+- **Everyone's phones are told by default**, or one person's, and once
+  someone ticks it, it's done for all. It's said once; one on fixed days
+  that nobody ticks, on each of them. Later it only shows on its list.
+- **The time is the clock's where it was set**, and with none it's 9:00.
+  Months too short for its day use their last, without losing the day.
+- **Its row is apart from the item's**, so that a tick made without signal
+  stands though the reminder was changed since.
+- **A form saves the reminder only if it was changed in it**, or saving a
+  new name would put back what the other person had changed.
+- The app looks at the start of each minute. After being off for a day or
+  more it doesn't tell of what has passed.
+
+No snoozing, places or calendars: ticking, changing the day and the list
+itself cover them.
+
+### Notifications are web push, sent by the app itself (2026-12-31)
+They reach an iPhone with the app closed, with no app store or account, by
+the browsers' own services (`docs/self-hosting.md` lists them).
+- **The standard library does the encryption** (RFC 8291 and 8292: ECDH,
+  HKDF, AES-GCM and ES256), in one file checked against the RFC's example,
+  so there's no dependency to trust with what they say.
+- **What's to send is in the database**, in the transaction of what it's
+  about, so a restart loses nothing, and one about the same thing takes the
+  last one's place.
+- **Safari's declarative form**: it shows them by itself, and `sw.js` does
+  in other browsers from the same text.
+- **They're turned on with a button**, as browsers ask, one device at a
+  time, and the first one arrives right then, to show that they do. A phone
+  tells the app its address again each day, since browsers change it.
+- They can't have buttons ("Done", "Later") on an iPhone, so none do.
+
+This is the app's only traffic of its own. Rejected: a notification service
+or app (ntfy, Pushover), another account and app for each person; and email,
+which needs a sender and isn't seen in time.
+
 ### The recipe being cooked is on the phone (2026-12-23)
 A kitchen may have no signal, and flour on one's hands is no time to wait.
 So opening a recipe step by step reads all its steps onto the phone, for

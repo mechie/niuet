@@ -40,6 +40,7 @@ var audited = map[string]bool{
 	"cooking_contains":     true,
 	"lists_lists":          true,
 	"lists_items":          true,
+	"lists_reminders":      true,
 	"notes_notes":          true,
 	"notes_versions":       true,
 	"notes_photos":         true,
@@ -56,6 +57,10 @@ var unaudited = map[string]bool{
 	"lists_said":        true, // changes nothing anyone sees
 	"lists_received":    true, // nor this
 	"lists_walked":      true, // learned from the ticks, and follows their undos
+	"lists_told":        true, // what was sent can't be undone
+	"push_key":          true, // a secret
+	"push_devices":      true, // each person's own, with secrets
+	"push_messages":     true, // gone once they're sent
 	"version_numbers":   true, // outlives what's undone, on purpose
 	"oauth_clients":     true, // credentials (kit/oauth): hashes and their bookkeeping
 	"oauth_grants":      true,

@@ -103,6 +103,7 @@ func Open(ctx context.Context, snapshot []byte, cfg Config) (*Server, error) {
 	if err != nil {
 		return fail(err)
 	}
+	app.Due(ctx) // once: nothing here outlives the page for long
 	return newServer(d, name, app), nil
 }
 

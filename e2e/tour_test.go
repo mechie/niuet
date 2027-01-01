@@ -53,8 +53,9 @@ var tourExtra = []string{
 	"/cooking/kitchen/tastes/item?who=g:",
 	"/cooking/kitchen/guests/item",
 	"/cooking/kitchen/notes/item",
-	"/notes?q=rhubarb", // nothing found
-	consent,            // where an assistant sends someone
+	"/notes?q=rhubarb",  // nothing found
+	"/lists/5/items/20", // a reminder that repeats
+	consent,             // where an assistant sends someone
 }
 
 // tourEvery are routes the tour visits at every URL it finds, not only

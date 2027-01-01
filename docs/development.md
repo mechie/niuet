@@ -111,6 +111,7 @@ owner makes it public in the package's settings on GitHub.
 | `internal/lists` | the lists section, with its tools |
 | `internal/notes` | the notes section, with its tools |
 | `internal/photos` | the photos people add, for any section: made small, saved, served, copied for backups |
+| `internal/push` | notifications: the devices that get them, and sending them (web push) |
 | `internal/words` | matches what someone types: accents, capitals, plurals |
 | `internal/web` | the shell: identity, headers, layout, components, Settings, history, the installable app |
 | `internal/web/webtest` | runs the app for tests, and checks every page's templates against their data (`CheckPages`) |

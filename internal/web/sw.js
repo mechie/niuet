@@ -31,6 +31,50 @@ self.addEventListener("message", (e) => {
   if (e.data.ahead) e.waitUntil(readAhead(e.data.ahead, e.data.again).catch(() => {}));
 });
 
+// A notification, as internal/push writes it. Safari takes back leave to
+// show them from an app that's sent one and doesn't.
+self.addEventListener("push", (e) => {
+  const n = e.data.json().notification;
+  e.waitUntil(self.registration.showNotification(n.title, {
+    body: n.body, lang: n.lang, tag: n.tag, renotify: true, data: n.navigate,
+    icon: "/static/icon-192.png", badge: "/static/icon-mono-512.png",
+  }));
+});
+
+// It opens in the app if that's open somewhere.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data || "/", location);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then(async (all) => {
+    for (const c of all) {
+      try {
+        await c.focus();
+        return await c.navigate(url.href);
+      } catch { /* another may */ }
+    }
+    return self.clients.openWindow(url.href);
+  }));
+});
+
+// The browser may move this device to another address, with the app closed.
+// The server may be starting again just then: it's told a few times.
+self.addEventListener("pushsubscriptionchange", (e) => {
+  const was = e.oldSubscription;
+  if (!was) return; // app.js says so when it's next open
+  e.waitUntil((async () => {
+    const now = e.newSubscription || await self.registration.pushManager.subscribe(was.options);
+    const { p256dh, auth } = now.toJSON().keys;
+    for (const wait of [0, 5, 20, 60]) {
+      await new Promise((done) => setTimeout(done, wait * 1000));
+      const res = await fetch("/settings/devices", {
+        method: "POST", body: new URLSearchParams({ endpoint: now.endpoint, p256dh, auth, origin: location.origin, was: was.endpoint }),
+      }).catch(() => null);
+      if (res && res.status < 500) return;
+    }
+  })());
+});
+
 // readAhead keeps the pages with these addresses, in place of others with
 // the same paths once it has all of a path's (without signal for them, the
 // others are what there is), and lets go of what was read too long ago to

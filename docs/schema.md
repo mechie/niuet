@@ -16,6 +16,9 @@ another, so a deleted one can come back.
 | `users` | the people, by Tailscale login, with their language and theme |
 | `actions` | everything someone did: who, through which assistant (`grant_id`), what (`kind`, `subject`), when (`made_at` too, if it waited on a phone without signal), and what undid it |
 | `change_log` | the rows each action wrote, as JSON before and after, for as long as it can be undone (`NIUET_UNDO_DAYS`) |
+| `push_devices` | the browsers that get notifications, each with the address its maker's service gave it |
+| `push_messages` | notifications to send at `at`, or to try again then, until `until`; one with a `tag` takes the place of the last |
+| `push_key` | the app's key, with which it signs what it sends; every device was signed up with it |
 | `version_numbers` | the highest number given to a version of a recipe or a note, also if it was undone |
 | `current_action` | the action being written; empty between transactions |
 | `oauth_clients`, `oauth_grants`, `oauth_codes`, `oauth_tokens` | assistants' connections; tokens and codes only as hashes |
@@ -85,6 +88,8 @@ WHERE v.recipe_id = 4 ORDER BY v.number, c.cooked_on;
 | `lists_said` | when an item was last said to be needed or done though it was already, so that what a phone without signal did before that, and sends later, doesn't change it |
 | `lists_walked` | when things were ticked, for some 500 days, also of items cleared since. Triggers keep it, so undoing a tick unlearns it, and what a deleted list taught goes once the deletion can't be undone |
 | `lists_received` | the keys phones gave what they've added, so that one sent again because its answer was lost isn't added twice |
+| `lists_reminders` | when an item is to be done: `day`, the next, at `time` where `zone` is (empty: the server's). With `every` of `unit` it's again after that long, counted from the day it's ticked, or on its own days if `fixed`; a ticked item's `day` is when it goes back on the list. `user_id` is who's told, empty for everyone |
+| `lists_told` | the last moment each reminder was told of |
 
 ```sql
 -- What's still to do, list by list

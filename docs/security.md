@@ -14,7 +14,8 @@ nothing but Serve can reach the app, so:
 - Serve runs in a Tailscale sidecar container that is its own tailnet
   node, and talks to Niuet over a Unix socket in a volume only the two
   containers mount.
-- Niuet's container has no network, and the app refuses to listen on
+- Niuet's container has a network that no other joins, for sending
+  notifications, and publishes no port. The app refuses to listen on
   anything but a socket or loopback unless `NIUET_INSECURE_TCP` is set.
   What you still trust is the Docker engine and anyone who can run
   `docker` on the host.
@@ -66,6 +67,18 @@ capabilities, and writes only to its volumes. Logs are rotated.
   inline script or style, and `Cross-Origin-Resource-Policy: same-origin`,
   so other sites can't load anything from it. The policy requires Trusted
   Types: scripts build elements rather than HTML text.
+
+## Notifications
+
+- A phone's address comes from its browser, so the app only sends to the
+  services that make them (Apple's, Google's, Mozilla's and Microsoft's),
+  over HTTPS, and follows no redirect.
+- **What one says is encrypted for the phone** (RFC 8291). The service that
+  carries it sees when, how long it is, the phone's address and the app's
+  public key.
+- The app's key and the phones' addresses are in the database, and so in
+  its snapshots: whoever has one could send those phones notifications.
+- Whoever is taken off `NIUET_ALLOWED_LOGINS` gets no more reminders.
 
 ## Photos
 

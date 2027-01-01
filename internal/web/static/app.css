@@ -407,7 +407,14 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .todo button[value="yes"] svg { visibility: hidden; }
 .todo button[value="no"] > span { background: var(--accent); color: var(--accent-fg); }
 .todo li:has(button[value="no"]) a { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.todo li:has(button[value="no"]) a:has(.due) { text-decoration: none; }
+.todo li:has(button[value="no"]) .says { text-decoration: line-through; }
 #adding { display: contents; }
+.todo .due { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--muted); font-size: 0.9375rem; font-weight: 500; }
+.todo .due svg { flex: none; width: 16px; height: 16px; }
+.todo .due.late { color: var(--out); font-weight: 700; }
+.todo .due.today { color: var(--accent); font-weight: 700; }
+.todo li:target { background: var(--track); }
 .todo li .wait { width: 32px; height: 32px; margin: 14px; border: 2.5px dashed var(--muted); border-radius: 50%; }
 .todo li [data-text] { flex: 1; min-width: 0; color: var(--muted); font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
 .todo li[data-late] button { width: 44px; height: 44px; }
@@ -441,7 +448,7 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 /* What someone fills in: a name over a box. */
 .field { display: grid; gap: var(--s-2); font-size: 0.9375rem; font-weight: 700; }
 .field legend { margin-bottom: var(--s-2); }
-.field :is(input[type=text], input[type=date], input[type=url], textarea, select) {
+.field :is(input[type=text], input[type=date], input[type=time], input[type=number], input[type=url], textarea, select) {
   width: 100%; min-width: 0; min-height: 50px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--card); color: var(--fg); font-size: 1.0625rem; font-weight: 500; line-height: 1.4;
 }
@@ -452,6 +459,18 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 .chip input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .field .meta { font-weight: 500; }
 .field textarea.long { min-height: 12rem; }
+/* A reminder, folded away until there is one. */
+.reminder summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
+.reminder summary::-webkit-details-marker { display: none; }
+.reminder summary svg { width: 20px; height: 20px; }
+.reminder summary svg:last-child { margin-left: auto; color: var(--muted); }
+.reminder[open] summary svg:last-child { rotate: 90deg; }
+.reminder > div { padding: var(--s-2) 14px 14px; }
+.reminder .fields { align-items: end; }
+.reminder:has([name="repeat"][value="no"]:checked) .often { display: none; }
+.push .button { width: 100%; }
+.push p { margin: 0; }
+.group > .push { margin-top: var(--s-3); }
 .notes > details { margin-top: var(--s-3); }
 .notes details[open] summary { display: none; }
 

@@ -7,8 +7,8 @@
 # to Niuet over a Unix socket in a volume only these two containers mount.
 # Niuet listens on no TCP port and publishes none, so neither the host nor
 # any other container can connect to it and forge the header. The
-# containers share nothing else, not even a network, so each can restart on
-# its own.
+# containers share nothing else: Niuet's network is its own, for sending
+# notifications, and each can restart on its own.
 
 # Docker keeps logs forever unless told.
 x-logging: &logging
@@ -30,7 +30,10 @@ services:
       - niuet-data:/data # the live database: named volume, not a host folder
       - <backups dir>:/backups # snapshots, readable by uid 65532 only; covered by the host's backup tool
       - niuet-sock:/run/niuet # the socket Serve connects to
-    network_mode: none # it calls no other service, and Serve reaches it by the socket
+    # Only for notifications to go out (docs/self-hosting.md): Serve reaches
+    # it by the socket. Without them, network_mode: none.
+    networks:
+      - niuet-out
     # It writes only to the volumes above; nothing else in the container
     # can change, and it runs with no capabilities.
     read_only: true
@@ -88,4 +91,5 @@ volumes:
   niuet-sock:
 
 networks:
+  niuet-out:
   niuet-ts:

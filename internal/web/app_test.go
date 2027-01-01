@@ -55,6 +55,9 @@ func shelves() web.Section {
 					rows.Scan(&n)
 					names = append(names, n)
 				}
+				if err := rows.Err(); err != nil {
+					panic(err)
+				}
 				return &web.Page{Title: a.Printer(r).T("store.title"), Tab: "/shelves", Data: names}
 			}
 			mux.HandleFunc("GET /shelves", func(w http.ResponseWriter, r *http.Request) {

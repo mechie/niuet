@@ -43,6 +43,26 @@ Someone on another tailnet can come in too: share the `niuet` node with
 them, add their login to `NIUET_ALLOWED_LOGINS`, and run `docker compose
 up -d niuet`.
 
+## Notifications
+
+Reminders reach each phone that turns them on in Settings. On an iPhone or
+iPad that takes iOS 16.4 and the app on the Home Screen. Niuet sends them
+itself, with no account anywhere, so its container has to reach the service
+of each phone's browser over HTTPS:
+
+| Phone's browser | Host |
+| --- | --- |
+| Safari, and any on an iPhone or iPad | `*.push.apple.com` |
+| Chrome and most others on Android | `fcm.googleapis.com` |
+| Firefox | `*.push.services.mozilla.com` |
+| Edge | `*.notify.windows.com` |
+
+The compose file gives it a network of its own for that. With
+`network_mode: none` instead everything else works, and reminders only show
+on their lists. One that can't be sent is tried again for hours, and the
+log says why. If the database is lost for good, each phone has to turn them
+on again.
+
 ## Connecting Claude
 
 Assistants reach Niuet at a public address of its own, which answers

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -52,6 +53,9 @@ type Section struct {
 	// Stock is told what's bought; the zero Stock: it keeps none. One
 	// section can.
 	Stock Stock
+	// Due does what it's time for, as each minute begins, and tells people;
+	// nil: nothing ever is.
+	Due func(context.Context, *house.House, Tell) error
 	// Funcs are the section's own template functions; nil: none.
 	Funcs  func(*i18n.Printer) template.FuncMap
 	Routes func(*App, Router)
@@ -73,6 +77,17 @@ type Shopping struct {
 	// none.
 	On func(thing string) Link
 }
+
+// A Notice is a notification.
+type Notice struct {
+	Tag         string // of what it's about: a later one takes its place
+	Title, Body string
+	Path        string // of the page a tap opens
+}
+
+// Tell has a notice go to a person's devices, or with 0 everyone's, once
+// what's done in tx is saved. say writes it in each one's language.
+type Tell func(ctx context.Context, tx *sql.Tx, user int64, say func(*i18n.Printer) Notice) error
 
 // Stock knows what the house has run out of. Another section tells it what
 // was bought, by its name, within the action that says so, so that they're

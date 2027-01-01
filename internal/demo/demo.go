@@ -79,6 +79,8 @@ func (sd *seeder) run(login string) {
 	sd.kitchen()
 	sd.icons()
 	sd.toDo()
+	sd.chores()
+	sd.device()
 	sd.write()
 	sd.assistants()
 }
