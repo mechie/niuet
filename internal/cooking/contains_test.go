@@ -30,6 +30,10 @@ func TestRead(t *testing.T) {
 		"milk and vegan cream": "milk", "vegan cream and milk": "milk", "milk chocolate with dairy-free cream": "milk", "llet i nata vegana": "milk",
 		"beef, vegan mince": "beef", "butter, vegan": "", "gluten-free flour, or rice flour": "", "xocolata amb llet": "milk", "vegan sausage + bacon": "pork",
 		"milk, without cream": "milk", "milk, cream-free": "milk", "milk without cream": "milk", "llet, sense nata": "milk", "without cream": "", "mince, no pork": "beef",
+		"non-vegan butter": "milk", "mantega no vegana": "milk", "butter, non-vegan": "milk", "mantega, no és vegana": "milk", "non-vegetarian sausage": "pork",
+		"flour, non-gluten-free": "gluten", "non-dairy cream": "", "cream, non-dairy": "", "bread, no milk": "gluten", "vegan butter, no nuts": "",
+		"vegan mince plus beef": "beef", "carn vegana més xai": "lamb", "butter instead of vegan butter": "milk", "mantega en lloc de mantega vegana": "milk", "butter rather than vegan butter": "milk",
+		"butter (isn't vegan)": "milk", "butter, mostly vegan": "milk", "vegà però amb nata": "milk",
 		"butter, milk free": "", "mantega sense lactis": "", "sausage, meat-free": "", "cream (dairy free)": "", "bread (vegan butter)": "gluten",
 		"milk free": "", "free milk": "milk", "without": "", "no": "", "tuna steak": "fish",
 	} {

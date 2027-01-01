@@ -137,8 +137,10 @@ func readClause(in []string) (has, not []string) {
 			n = len(m.name)
 			switch {
 			case m.not:
-				not = append(not, m.icons...)
-			case i > 0 && slices.Contains(without, in[i-1]), i+n < len(in) && slices.Contains(free, in[i+n]):
+				if !slices.ContainsFunc(in[:i], func(w string) bool { return slices.Contains(without, w) }) { // "non-vegan"
+					not = append(not, m.icons...)
+				}
+			case (i > 0 && slices.Contains(without, in[i-1])) != (i+n < len(in) && slices.Contains(free, in[i+n])): // both: "non-gluten-free"
 				if m.kind {
 					not = append(not, m.icons...)
 				}
@@ -151,14 +153,14 @@ func readClause(in []string) (has, not []string) {
 	return has, not
 }
 
-// "Without milk", "gluten-free".
+// "Without milk", "non-dairy", "gluten-free".
 var (
-	without = []string{"without", "sense", "no"}
+	without = []string{"without", "sense", "no", "non"}
 	free    = []string{"free", "lliure"}
-	// joins come between two foods.
-	joins = []string{"or", "o", "and", "i", "with", "amb"}
+	// joins come between two foods. Here and below, words are as words.Of has them.
+	joins = []string{"or", "o", "and", "i", "with", "amb", "plus", "mes", "but", "pero", "instead", "rather", "lloc"}
 	// "Gluten-free if needed", "not vegan": what it hasn't isn't sure.
-	maybe = []string{"if", "si", "not", "for", "per", "can", "pot", "optional", "optionally", "opcional"}
+	maybe = []string{"if", "si", "not", "for", "per", "can", "pot", "optional", "optionally", "opcional", "isn", "aren", "almost", "mostly", "quasi"}
 )
 
 // meaningAt is the longest name that in starts with, or nil.
