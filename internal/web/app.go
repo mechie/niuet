@@ -136,6 +136,9 @@ func New(cfg Config) (*App, error) {
 		return nil, err
 	}
 
+	if a.Push != nil {
+		a.Push.Allowed = func(login string) bool { return allows(a.AllowedLogins, login) }
+	}
 	a.grants = oauth.NewGrants(cfg.House.DB, cfg.Now, cfg.Log)
 	mux := http.NewServeMux()
 	a.mux = mux

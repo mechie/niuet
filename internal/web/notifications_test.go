@@ -8,9 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/mechie/niuet/internal/house"
 	"github.com/mechie/niuet/internal/i18n"
@@ -90,6 +91,7 @@ func TestDevices(t *testing.T) {
 
 	c.Exec(`DROP TABLE push_messages`)
 	c.Post("/settings/devices", phone("d")).OK(500)
+	c.Get("/settings").Lacks(`data-hook="device"`) // and a second try sends the first one
 	c.Exec(`DROP TABLE push_devices`)
 	c.Post("/settings/devices", phone("d")).OK(500)
 	c.Get("/settings").OK(500)
@@ -102,31 +104,47 @@ func (f sendFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(
 // The first one goes at once, and not when the next minute begins.
 func TestWelcomeAtOnce(t *testing.T) {
 	t.Parallel()
-	sent := make(chan string, 1)
+	var sent []string
 	var sender *push.Sender
 	c := newPush(t, func(c *web.Config) {
 		sender = c.Push
 		sender.Client = &http.Client{Transport: sendFunc(func(r *http.Request) (*http.Response, error) {
-			sent <- r.URL.Path
+			sent = append(sent, r.URL.Path)
 			return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody}, nil
 		})}
 	})
-	ctx, stop := context.WithCancel(t.Context())
-	looks, ended := make(chan struct{}, 1), make(chan struct{})
-	go func() {
-		defer close(ended)
-		sender.Run(ctx, func(context.Context) { looks <- struct{}{} })
-	}()
-	defer func() { stop(); <-ended }()
-	<-looks
-	c.Post("/settings/devices", phone("a")).OK(204)
-	select {
-	case at := <-sent:
-		if at != "/a" {
-			t.Errorf("sent to %q", at)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		go sender.Run(ctx, func(context.Context) {})
+		synctest.Wait() // it has looked, and waits for the minute to end
+		c.Post("/settings/devices", phone("a")).OK(204)
+		synctest.Wait()
+		if !slices.Equal(sent, []string{"/a"}) {
+			t.Errorf("sent to %q", sent)
 		}
-	case <-time.After(20 * time.Second):
-		t.Error("it waits")
+		stop()
+		synctest.Wait()
+	})
+}
+
+// What's queued for someone who isn't let in by now isn't sent.
+func TestNotLetInSince(t *testing.T) {
+	t.Parallel()
+	allowed := []string{webtest.Alex, webtest.Sam}
+	var sent []string
+	var sender *push.Sender
+	c := newPush(t, func(c *web.Config) {
+		c.AllowedLogins, sender = allowed, c.Push
+		sender.Client = &http.Client{Transport: sendFunc(func(r *http.Request) (*http.Response, error) {
+			sent = append(sent, r.URL.Path)
+			return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody}, nil
+		})}
+	})
+	c.Post("/settings/devices", phone("a")).OK(204)
+	c.As(webtest.Sam).Post("/settings/devices", phone("s")).OK(204)
+	allowed[0] = "other@example.com"
+	if next, err := sender.Send(t.Context()); err != nil || !next.IsZero() || !slices.Equal(sent, []string{"/s"}) {
+		t.Errorf("sent to %q, the next at %v: %v", sent, next, err)
 	}
 }
 

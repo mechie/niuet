@@ -373,6 +373,22 @@ func TestListsAddWithTickWaiting(t *testing.T) {
 	}
 }
 
+// One that was added and the page already has isn't shown twice, also when
+// it says more than its name there.
+func TestListsAddReminded(t *testing.T) {
+	s := start(t, seeded)
+	s.open("/lists/5")
+	twice := step(s, "what waits", chromedp.Evaluate[int](`(() => {
+		const text = document.querySelector("#open li:has(.due) .says").textContent, key = "waiting:1:x";
+		localStorage.setItem(key, JSON.stringify({ url: "/lists/5/items", body: { text }, about: niuetSends.fold(text), page: "/lists/5", at: 1, done: true }));
+		dispatchEvent(new StorageEvent("storage", { key }));
+		return document.querySelectorAll("#open [data-late]").length;
+	})()`))
+	if twice != 0 {
+		t.Error("what was added is there twice")
+	}
+}
+
 // In the shop, without signal: the lists open, and what's ticked is sent
 // when there's signal again, even if the app was closed meanwhile.
 func TestListsOffline(t *testing.T) {

@@ -18,7 +18,7 @@
         <span class="seg">{{range $r := list "no" "tick" "fixed"}}<label><input type="radio" name="repeat" value="{{$r}}"{{if eq $r $d.Repeat}} checked{{end}}><span>{{t (printf "lists.repeat_%s" $r)}}</span></label>
           {{end}}</span>
       </fieldset>
-      <div class="fields often"><label class="field">{{t "lists.every"}}<input type="number" name="every" value="{{$d.Every}}" min="1" max="99" inputmode="numeric"></label>
+      <div class="fields often"><label class="field">{{t "lists.every"}}<input type="text" name="every" value="{{$d.Every}}" maxlength="2" inputmode="numeric" autocomplete="off"></label>
         <label class="field"><span class="unseen">{{t "lists.unit"}}</span><select name="unit">{{range $d.Units}}<option value="{{.}}"{{if eq . $d.Unit}} selected{{end}}>{{t (printf "lists.unit_%s" .)}}</option>{{end}}</select></label></div>
       {{if gt (len $d.People) 1}}<fieldset class="field">
         <legend>{{t "lists.tell"}}</legend>

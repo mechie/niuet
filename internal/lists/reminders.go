@@ -183,20 +183,37 @@ func remind(ctx context.Context, a *house.Act, i Item, r Reminder) error {
 	if err := r.clean(ctx, a, i.Reminder); err != nil {
 		return err
 	}
-	if r.User != 0 {
-		var there bool
-		if err := a.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)`, r.User).Scan(&there); err != nil {
-			return err
-		}
-		if !there {
-			return house.Invalid("who", "error.choice")
-		}
+	if err := person(ctx, a, r.User); err != nil {
+		return err
 	}
 	_, err := a.ExecContext(ctx, `INSERT INTO lists_reminders (item_id, day, time, zone, every, unit, fixed, since, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0))
 		ON CONFLICT DO UPDATE SET day = excluded.day, ticked_day = CASE WHEN day = excluded.day THEN ticked_day END, time = excluded.time, zone = excluded.zone,
 			every = excluded.every, unit = excluded.unit, fixed = excluded.fixed, since = excluded.since, user_id = excluded.user_id`,
 		i.ID, r.Day, r.Time, r.Zone, r.Every, r.Unit, r.Fixed, r.since, r.User)
 	return err
+}
+
+// person refuses whoever isn't there to be told; 0 is everyone.
+func person(ctx context.Context, q db.Querier, user int64) error {
+	var there bool
+	if err := q.QueryRowContext(ctx, `SELECT ?1 = 0 OR EXISTS (SELECT 1 FROM users WHERE id = ?1)`, user).Scan(&there); err != nil {
+		return err
+	}
+	if !there {
+		return house.Invalid("who", "error.choice")
+	}
+	return nil
+}
+
+// tellOnly has another told of the reminder an item has.
+func tellOnly(user int64) Remind {
+	return func(ctx context.Context, a *house.Act, i Item) (string, error) {
+		if err := person(ctx, a, user); err != nil {
+			return "", err
+		}
+		_, err := a.ExecContext(ctx, `UPDATE lists_reminders SET user_id = nullif(?, 0) WHERE item_id = ?`, user, i.ID)
+		return "item.remind", err
+	}
 }
 
 func forgetReminder(ctx context.Context, a *house.Act, item int64) error {

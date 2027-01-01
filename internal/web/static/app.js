@@ -645,7 +645,7 @@
       // was opened since may be already.
       var has = Array.from(list.querySelectorAll("li:not([data-late])")).filter(function (l) {
         return l.querySelector("button").value === "yes";
-      }).map(function (l) { return waiting.fold(l.querySelector("a").textContent); });
+      }).map(function (l) { return waiting.fold(l.querySelector(".says").textContent); });
       var late = waiting.behind().filter(function (e) { return has.indexOf(e.about) < 0; }).concat(waiting.all())
         .filter(function (e) { return e.url === f.getAttribute("action"); });
       var is = Array.from(list.querySelectorAll("[data-late]"));
@@ -814,7 +814,7 @@
     if (form.dataset.tick !== undefined) {
       ev.preventDefault();
       waiting.put(form.getAttribute("action"), { on: form.querySelector("button").value }, document.querySelector("[data-poll]").dataset.poll,
-        form.parentNode.querySelector("a").textContent);
+        form.parentNode.querySelector(".says").textContent);
       showWaiting();
       send();
       return;
@@ -1099,7 +1099,9 @@
         return sub.unsubscribe().then(function () { return false; });
       }
       if (!r.ok) throw new Error(r.status);
-      localStorage.setItem("push", JSON.stringify({ at: sub.endpoint, on: new Date().toDateString() }));
+      try {
+        localStorage.setItem("push", JSON.stringify({ at: sub.endpoint, on: new Date().toDateString() }));
+      } catch (e) {} // full: they're on, and offered again
       return true;
     });
   };

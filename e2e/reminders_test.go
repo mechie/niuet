@@ -20,12 +20,18 @@ func TestReminder(t *testing.T) {
 			if s.count(`.often`) != 1 || step(s, "how often", chromedp.Evaluate[bool](`document.querySelector(".often").checkVisibility()`)) {
 				t.Error("it asks how often before it's to repeat")
 			}
-			day := time.Now().AddDate(0, 0, 1).Format(time.DateOnly)
+			day := time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
 			step(s, "pick a day", chromedp.SetValue(chromedp.CSS(`[name=day]`), day))
 			s.tap(`[name=repeat][value=tick]`)
 			step(s, "every two", chromedp.SetValue(chromedp.CSS(`[name=every]`), "2"))
 			s.tapToLoad(`form[action="/lists/5/items/23"] button.primary`)
 			s.wantText(`#i23 .due`, "Tomorrow, every 2 weeks")
+			// What it doesn't ask any more can't keep it from being saved.
+			s.tapToLoad(`#i23 a`)
+			step(s, "every none", chromedp.SetValue(chromedp.CSS(`[name=every]`), "0"))
+			s.tap(`[name=repeat][value=no]`)
+			s.tapToLoad(`form[action="/lists/5/items/23"] button.primary`)
+			s.wantText(`#i23 .due`, "Tomorrow")
 			s.tapToLoad(`#i23 a`)
 			s.tapToLoad(`form[action$="/unremind"] button`)
 			if s.count(`#i23 .due`) != 0 {
@@ -113,6 +119,25 @@ func TestNotifications(t *testing.T) {
 	set("will", "denied")
 	s.tap(button)
 	s.eventually("it says they're blocked", s.shows(`[data-push-says=denied]:not([hidden])`))
+}
+
+// They're on once the app knows, also if the browser keeps nothing.
+func TestNotificationsNothingKept(t *testing.T) {
+	s := start(t, seeded)
+	s.onEach(pushService)
+	s.onEach(`(function () {
+		var set = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key === "push") throw new Error("full");
+			set.call(this, key, value);
+		};
+	})();`)
+	s.open("/settings")
+	devices := s.count(`[data-hook=device]`)
+	s.tapToLoad(`[data-push] button:not([hidden])`)
+	if n := s.count(`[data-hook=device]`); n != devices+1 {
+		t.Errorf("%d devices, there were %d", n, devices)
+	}
 }
 
 // An iPhone's browser has none until the app is on the Home Screen.

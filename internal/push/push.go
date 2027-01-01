@@ -66,6 +66,9 @@ type Sender struct {
 	// Services is another set of hosts to send to, for tests; nil: the
 	// known ones.
 	Services []string
+	// Allowed reports whether someone with this login still gets what's for
+	// them; nil: all do.
+	Allowed func(login string) bool
 	// Client is what sends; nil: one that follows no redirects.
 	Client *http.Client
 
@@ -131,7 +134,7 @@ func (s *Sender) check(d Device) error {
 	if err != nil || len(d.Endpoint) > 2048 || u.Scheme != "https" || u.User != nil || !s.known(u.Host) {
 		return house.Invalid("endpoint", "error.choice")
 	}
-	if at, err := url.Parse(d.Origin); err != nil || (at.Scheme != "https" && at.Scheme != "http") || at.Host == "" || d.Origin != at.Scheme+"://"+at.Host {
+	if at, err := url.Parse(d.Origin); err != nil || (at.Scheme != "https" && at.Scheme != "http") || at.Host == "" || len(d.Origin) > 300 || d.Origin != at.Scheme+"://"+at.Host {
 		return house.Invalid("origin", "error.choice")
 	}
 	public, err := b64.DecodeString(d.P256dh)
@@ -161,8 +164,9 @@ func (s *Sender) known(host string) bool {
 }
 
 // Add has a device get what's for its user from now on, and returns its
-// ID. One there is already is brought up to date.
-func (s *Sender) Add(ctx context.Context, d Device) (id int64, isNew bool, err error) {
+// ID. A new one is sent first, if that says anything; one there is already
+// is brought up to date.
+func (s *Sender) Add(ctx context.Context, d Device, first Message) (id int64, isNew bool, err error) {
 	if err := s.check(d); err != nil {
 		return 0, false, err
 	}
@@ -185,7 +189,16 @@ func (s *Sender) Add(ctx context.Context, d Device) (id int64, isNew bool, err e
 	if err != nil {
 		return 0, false, err
 	}
-	return id, isNew, tx.Commit()
+	if isNew && first.Title != "" {
+		if err := Queue(ctx, tx, id, first); err != nil {
+			return 0, false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	s.Wake()
+	return id, isNew, nil
 }
 
 // Renew brings up to date the device a user had at the address was, whose
@@ -195,14 +208,21 @@ func (s *Sender) Renew(ctx context.Context, was string, d Device) error {
 	if err := s.check(d); err != nil {
 		return err
 	}
+	tx, err := s.DB.BeginTx(ctx, nil) // or something is sent in between, sealed for its old key
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	if was != d.Endpoint { // it may have been told already
-		if _, err := s.DB.ExecContext(ctx, `UPDATE OR REPLACE push_devices SET endpoint = ? WHERE endpoint = ? AND user_id = ?`, d.Endpoint, was, d.User); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE push_devices SET endpoint = ? WHERE endpoint = ? AND user_id = ?`, d.Endpoint, was, d.User); err != nil {
 			return err
 		}
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE push_devices SET p256dh = ?, auth = ?, origin = ?, lang = ? WHERE endpoint = ? AND user_id = ?`,
-		d.P256dh, d.Auth, d.Origin, d.Lang, d.Endpoint, d.User)
-	return found(res, err)
+	if err := found(tx.ExecContext(ctx, `UPDATE push_devices SET p256dh = ?, auth = ?, origin = ?, lang = ? WHERE endpoint = ? AND user_id = ?`,
+		d.P256dh, d.Auth, d.Origin, d.Lang, d.Endpoint, d.User)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Remove has one of a user's devices get nothing more.
@@ -285,6 +305,7 @@ type queued struct {
 	Message
 	id, tries int64
 	device    Device
+	login     string
 }
 
 // Send sends what it's time for, and returns when there's something next;
@@ -293,12 +314,12 @@ func (s *Sender) Send(ctx context.Context) (next time.Time, err error) {
 	now := s.now()
 	due, err := db.Collect(ctx, s.DB, func(r *sql.Rows, q *queued) (err error) {
 		var until string
-		if err = r.Scan(&q.id, &q.Tag, &q.Title, &q.Body, &q.Path, &until, &q.tries, &q.device.ID, &q.device.Endpoint, &q.device.P256dh, &q.device.Auth, &q.device.Origin, &q.device.Lang); err == nil {
+		if err = r.Scan(&q.id, &q.Tag, &q.Title, &q.Body, &q.Path, &until, &q.tries, &q.device.ID, &q.device.Endpoint, &q.device.P256dh, &q.device.Auth, &q.device.Origin, &q.device.Lang, &q.login); err == nil {
 			q.Until, err = time.Parse(db.TimeLayout, until)
 		}
 		return err
-	}, `SELECT m.id, m.tag, m.title, m.body, m.path, m.until, m.tries, d.id, d.endpoint, d.p256dh, d.auth, d.origin, d.lang
-		FROM push_messages m JOIN push_devices d ON d.id = m.device_id WHERE m.at <= ? ORDER BY m.at, m.id`, db.Time(now))
+	}, `SELECT m.id, m.tag, m.title, m.body, m.path, m.until, m.tries, d.id, d.endpoint, d.p256dh, d.auth, d.origin, d.lang, u.auth_subject
+		FROM push_messages m JOIN push_devices d ON d.id = m.device_id JOIN users u ON u.id = d.user_id WHERE m.at <= ? ORDER BY m.at, m.id`, db.Time(now))
 	if err != nil {
 		return next, err
 	}
@@ -329,13 +350,17 @@ func (s *Sender) deliver(ctx context.Context, q queued, now time.Time) error {
 		s.Log.Warn("a notification is for a service that isn't known", "device", q.device.ID)
 		return s.done(ctx, q)
 	}
+	if s.Allowed != nil && !s.Allowed(q.login) { // since it was queued
+		return s.done(ctx, q)
+	}
 	status, err := s.post(ctx, q, left)
 	switch {
 	case err == nil && status < 300:
 		return s.done(ctx, q)
 	case status == http.StatusNotFound || status == http.StatusGone: // the app was removed, or can't notify any more
 		s.Log.Info("a device gets no more notifications", "status", status)
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM push_devices WHERE id = ?`, q.device.ID)
+		// Unless it has another address since.
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM push_devices WHERE id = ? AND endpoint = ?`, q.device.ID, q.device.Endpoint)
 		return err
 	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge: // as it would be again
 		s.Log.Error("a notification was refused", "err", err)
@@ -357,19 +382,20 @@ func (s *Sender) done(ctx context.Context, q queued) error {
 	return err
 }
 
-// post gives one to its device's service. The status is 0 if it has none.
+// post gives one to its device's service. The status is its answer, 0 if
+// there was none, and 400 for one that can't be sealed.
 func (s *Sender) post(ctx context.Context, q queued, left time.Duration) (status int, err error) {
 	public, err := b64.DecodeString(q.device.P256dh)
 	if err != nil {
-		return 0, err
+		return http.StatusBadRequest, err
 	}
 	secret, err := b64.DecodeString(q.device.Auth)
 	if err != nil {
-		return 0, err
+		return http.StatusBadRequest, err
 	}
 	body, err := encrypt(q.payload(), public, secret)
 	if err != nil {
-		return 0, err
+		return http.StatusBadRequest, err
 	}
 	who, err := s.authorization(ctx, q.device.Endpoint)
 	if err != nil {
@@ -411,7 +437,7 @@ func (s *Sender) post(ctx context.Context, q queued, left time.Duration) (status
 }
 
 // payload is what the device reads: Safari shows it by itself, since iOS
-// 18.4, and elsewhere sw.js does.
+// 18.4, and elsewhere sw.js does. What it says is cut to fit.
 func (q queued) payload() []byte {
 	make := func(title, body string) []byte {
 		b, _ := json.Marshal(map[string]any{
@@ -423,7 +449,7 @@ func (q queued) payload() []byte {
 		return b
 	}
 	b := make(q.Title, q.Body)
-	for title, body := []rune(q.Title), []rune(q.Body); len(b) > mostText; b = make(string(title), string(body)) {
+	for title, body := []rune(q.Title), []rune(q.Body); len(b) > mostText && len(title) > 0; b = make(string(title), string(body)) {
 		if len(body) > 0 {
 			body = body[:len(body)/2]
 		} else {

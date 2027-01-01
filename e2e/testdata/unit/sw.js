@@ -629,17 +629,35 @@ swTest("tapped, it opens in the app if that's open, and in a new one if not", as
 });
 
 swTest("a new address from the browser is passed on", async () => {
-  const sent = [];
-  const real = window.fetch;
-  window.fetch = async (url, how) => { sent.push([url, how.method, how.body.get("was"), how.body.get("endpoint"), how.body.get("auth")]); };
+  const sent = [], waits = [];
+  const real = window.fetch, later = window.setTimeout;
+  let answers = [];
+  window.setTimeout = (f, ms) => { waits.push(ms); return later(f, 0); };
+  window.fetch = async (url, how) => {
+    sent.push([url, how.method, how.body.get("was"), how.body.get("endpoint"), how.body.get("auth")]);
+    const status = answers.shift() || 204;
+    if (status === "no signal") throw new TypeError(status);
+    return { status };
+  };
   const sub = (endpoint) => ({ endpoint, options: { key: endpoint }, toJSON: () => ({ keys: { p256dh: "p", auth: "a" } }) });
   self.registration.pushManager = { subscribe: async (o) => sub("again after " + o.key) };
   try {
     await happens("pushsubscriptionchange", { oldSubscription: sub("old"), newSubscription: sub("new") });
     await happens("pushsubscriptionchange", { oldSubscription: sub("old") });
     await happens("pushsubscriptionchange", {});
+    equal(sent, [["/settings/devices", "POST", "old", "new", "a"], ["/settings/devices", "POST", "old", "again after old", "a"]], "sent");
+    const tries = async (...all) => {
+      answers = all;
+      sent.length = waits.length = 0;
+      await happens("pushsubscriptionchange", { oldSubscription: sub("old"), newSubscription: sub("new") });
+      return waits;
+    };
+    equal(await tries("no signal", 503), [0, 5000, 20000], "until the server answers");
+    equal(await tries(404), [0], "turned off");
+    equal(await tries(500, 500, 500, 500, 500), [0, 5000, 20000, 60000], "no more than four times");
+    equal(sent.length, 4, "sent");
   } finally {
     window.fetch = real;
+    window.setTimeout = later;
   }
-  equal(sent, [["/settings/devices", "POST", "old", "new", "a"], ["/settings/devices", "POST", "old", "again after old", "a"]], "sent");
 });

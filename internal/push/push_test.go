@@ -149,7 +149,7 @@ func newService(t *testing.T) *service {
 
 func (s *service) add(d Device) int64 {
 	s.t.Helper()
-	id, isNew, err := s.Add(s.t.Context(), d)
+	id, isNew, err := s.Add(s.t.Context(), d, Message{})
 	if err != nil || !isNew {
 		s.t.Fatalf("%t, %v", isNew, err)
 	}
@@ -356,6 +356,70 @@ func TestSendFails(t *testing.T) {
 	}
 }
 
+// What can't be sealed isn't tried again, nor keeps others from being sent.
+func TestSendUnsealed(t *testing.T) {
+	t.Parallel()
+	s, b := newService(t), newBrowser(t)
+	s.queue(s.add(b.device(1, s.url+"/a")), Message{Tag: "x", Title: "X", Path: "/" + strings.Repeat("a", mostText)})
+	s.queue(s.add(b.device(1, s.url+"/b")), Message{Tag: "x", Title: "X"})
+	for i, column := range []string{"p256dh", "auth"} {
+		id := s.add(b.device(1, fmt.Sprint(s.url, "/", i)))
+		if _, err := s.DB.Exec(`UPDATE push_devices SET `+column+` = '%' WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		s.queue(id, Message{Tag: "x", Title: "X"})
+	}
+	if got, next := s.send(); len(got) != 1 || got[0].path != "/b" || next != 0 {
+		t.Errorf("%d sent, the next in %v", len(got), next)
+	}
+}
+
+// A device that gets another address while something goes to its old one
+// keeps what's for it, and is sent it there.
+func TestSendMoved(t *testing.T) {
+	t.Parallel()
+	s, b := newService(t), newBrowser(t)
+	s.queue(s.add(b.device(1, s.url+"/a")), Message{Tag: "x", Title: "X"})
+	client := s.Client
+	s.Client = &http.Client{Transport: moves(func() {
+		if err := s.Renew(t.Context(), s.url+"/a", b.device(1, s.url+"/b")); err != nil {
+			t.Error(err)
+		}
+	})}
+	if _, next := s.send(); next != 0 {
+		t.Errorf("the next in %v", next)
+	}
+	s.Client = client
+	if got, _ := s.send(); len(got) != 1 || got[0].path != "/b" {
+		t.Errorf("%d sent", len(got))
+	}
+}
+
+// moves is a service whose answer is that the address is gone, once it's
+// been called.
+type moves func()
+
+func (m moves) RoundTrip(*http.Request) (*http.Response, error) {
+	m()
+	return &http.Response{StatusCode: http.StatusGone, Body: http.NoBody}, nil
+}
+
+// A device that can't be brought up to date whole stays as it was.
+func TestRenewWhole(t *testing.T) {
+	t.Parallel()
+	s, b := newService(t), newBrowser(t)
+	s.add(b.device(1, s.url+"/a"))
+	if _, err := s.DB.Exec(`CREATE TRIGGER fails BEFORE UPDATE OF auth ON push_devices BEGIN SELECT raise(ABORT, 'no'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Renew(t.Context(), s.url+"/a", b.device(1, s.url+"/b")); err == nil {
+		t.Error("renewed")
+	}
+	if all, err := Devices(t.Context(), s.DB, 1); err != nil || len(all) != 1 || all[0].Endpoint != s.url+"/a" {
+		t.Errorf("it's %+v: %v", all, err)
+	}
+}
+
 type broken struct{}
 
 func (broken) RoundTrip(*http.Request) (*http.Response, error) { return nil, errors.New("no signal") }
@@ -367,12 +431,12 @@ func TestDevices(t *testing.T) {
 	for name, spoil := range map[string]func(*Device){
 		"endpoint": func(d *Device) { d.Endpoint = strings.Replace(d.Endpoint, "https", "http", 1) }, "endpoint ": func(d *Device) { d.Endpoint = "https://evil.example/a" },
 		"endpoint  ": func(d *Device) { d.Endpoint = strings.Replace(d.Endpoint, "://", "://me@", 1) }, "endpoint   ": func(d *Device) { d.Endpoint += strings.Repeat("a", 2048) },
-		"endpoint    ": func(d *Device) { d.Endpoint = "%" }, "origin": func(d *Device) { d.Origin += "/x" }, "origin ": func(d *Device) { d.Origin = "ftp://a.example" }, "origin  ": func(d *Device) { d.Origin = "https://" },
+		"endpoint    ": func(d *Device) { d.Endpoint = "%" }, "origin": func(d *Device) { d.Origin += "/x" }, "origin ": func(d *Device) { d.Origin = "ftp://a.example" }, "origin  ": func(d *Device) { d.Origin = "https://" }, "origin   ": func(d *Device) { d.Origin = "https://" + strings.Repeat("a", 293) },
 		"p256dh": func(d *Device) { d.P256dh = d.Auth }, "p256dh ": func(d *Device) { d.P256dh = "%" }, "auth": func(d *Device) { d.Auth = d.P256dh }, "auth ": func(d *Device) { d.Auth = "%" },
 	} {
 		d := good
 		spoil(&d)
-		_, _, err := s.Add(ctx, d)
+		_, _, err := s.Add(ctx, d, Message{})
 		var v *house.ValidationError
 		if field := strings.TrimSpace(name); !errors.As(err, &v) || v.Field != field {
 			t.Errorf("added with a bad %s: %v", field, err)
@@ -388,9 +452,12 @@ func TestDevices(t *testing.T) {
 	}
 
 	id := s.add(good)
+	if got, next := s.send(); len(got) != 0 || next != 0 {
+		t.Errorf("with nothing to say, %d sent", len(got))
+	}
 	changed := good
 	changed.Lang = "en"
-	if again, isNew, err := s.Add(ctx, changed); err != nil || isNew || again != id {
+	if again, isNew, err := s.Add(ctx, changed, Message{Title: "X"}); err != nil || isNew || again != id {
 		t.Errorf("added again: %d %t %v", again, isNew, err)
 	}
 	reads := func(user int64, want string) {
@@ -413,6 +480,7 @@ func TestDevices(t *testing.T) {
 	}
 	longest := good
 	longest.Endpoint += strings.Repeat("a", 2048-len(good.Endpoint))
+	longest.Origin = "https://" + strings.Repeat("a", 292)
 	if err := s.Remove(ctx, 1, s.add(longest)); err != nil {
 		t.Error(err)
 	}

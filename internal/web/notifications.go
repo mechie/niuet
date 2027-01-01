@@ -113,26 +113,11 @@ func (a *App) deviceSave(w http.ResponseWriter, r *http.Request) {
 // welcome adds a device, and sends it the first one, which shows that they
 // arrive.
 func (a *App) welcome(ctx context.Context, p *i18n.Printer, d push.Device) error {
-	id, isNew, err := a.Push.Add(ctx, d)
-	if err != nil || !isNew {
-		return err
-	}
-	tx, err := a.House.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	now := a.now()
-	if err := push.Queue(ctx, tx, id, push.Message{
+	_, _, err := a.Push.Add(ctx, d, push.Message{
 		Tag: "welcome", Title: p.T("push.welcome"), Body: p.T("push.welcome_why"), Path: "/settings#notifications", At: now, Until: now.Add(time.Hour),
-	}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	a.Push.Wake()
-	return nil
+	})
+	return err
 }
 
 // deviceOff has one of the person's devices get nothing more.

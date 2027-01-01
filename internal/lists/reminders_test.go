@@ -495,6 +495,28 @@ func TestReminderPages(t *testing.T) {
 	b.Post("/lists/1/items/9/unremind", nil).OK(404)
 	b.Get("/lists/1").Lacks(`class="due`)
 
+	// Another to tell changes nothing else of one that's late, and was set
+	// in another time zone: the 31st stays.
+	b.Cookies["tz"] = "Asia/Tokyo"
+	save("was", "", "day", "2026-03-31", "repeat", "fixed", "unit", "month").To("/lists/1")
+	did(t)(b.House.Do(t.Context(), house.By{}, "item.remind", "", func(a *house.Act) error {
+		_, err := a.ExecContext(t.Context(), `UPDATE lists_reminders SET day = '2026-02-28', time = '09:00', zone = 'America/New_York', since = '2026-01-31'`)
+		return err
+	}))
+	b.Get("/lists/1/items/1").Has(`name="was" value="2026-02-28 23:00 fixed 1 month 0"`)
+	late := []string{"was", "2026-02-28 23:00 fixed 1 month 0", "day", "2026-02-28", "time", "23:00", "repeat", "fixed", "unit", "month"}
+	save(append(late, "who", "9")...).OK(422).Has("Pick one of the options.")
+	save(append(late, "who", "2")...).To("/lists/1")
+	var is string
+	if err := b.House.DB.QueryRow(`SELECT concat_ws(' ', day, time, zone, since, user_id) FROM lists_reminders`).Scan(&is); err != nil || is != "2026-02-28 09:00 America/New_York 2026-01-31 2" {
+		t.Errorf("it's %s: %v", is, err)
+	}
+	save(append(late, "who", "0", "was", "2026-02-28 23:00 fixed 1 month 2")...).To("/lists/1")
+	b.Get("/lists/1/items/1").Has(`name="who" value="0" checked`)
+	save(append(late, "who", "2", "every", "2")...).OK(422).Has("in the past")
+	b.Post("/lists/1/items/1/unremind", nil).To("/lists/1")
+	delete(b.Cookies, "tz")
+
 	// What's ticked and to do again isn't cleared, so nothing offers it.
 	save("was", "", "repeat", "tick").To("/lists/1")
 	b.Post("/lists/1/items/1/tick", url.Values{"on": {"yes"}})

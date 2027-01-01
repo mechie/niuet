@@ -348,6 +348,12 @@ func (f remindForm) String() string {
 	return strings.Join([]string{f.Day, f.Time, f.Repeat, f.Every, f.Unit, f.Who}, " ")
 }
 
+// schedule is String up to who's told.
+func (f remindForm) schedule() string {
+	f.Who = ""
+	return f.String()
+}
+
 // formOf fills the form in, in the time zone of who's to see it.
 func formOf(r *Reminder, zone *time.Location) remindForm {
 	f := remindForm{Time: morning, Repeat: "no", Every: "1", Unit: "week", Who: "0"}
@@ -370,7 +376,9 @@ func sentReminder(v url.Values) remindForm {
 }
 
 // remind is what a form has done to the item's reminder: nothing, if it's
-// as the form was given, whatever has become of it since.
+// as the form was given, whatever has become of it since. With another to
+// tell and no more, its days stay as they are: the form may have them in
+// another time zone.
 func (f remindForm) remind(was string, zone *time.Location) Remind {
 	if f.String() == was {
 		return Leave
@@ -378,13 +386,16 @@ func (f remindForm) remind(was string, zone *time.Location) Remind {
 	if f.Day == "" {
 		return Forget
 	}
-	r := Reminder{Day: f.Day, Time: f.Time, Fixed: f.Repeat == "fixed"}
+	user, err := strconv.ParseInt(f.Who, 10, 64)
+	if err != nil && f.Who != "" {
+		user = -1 // nobody's
+	}
+	if was != "" && f.schedule() == was[:strings.LastIndex(was, " ")+1] {
+		return tellOnly(user)
+	}
+	r := Reminder{Day: f.Day, Time: f.Time, Fixed: f.Repeat == "fixed", User: user}
 	if zone != time.Local {
 		r.Zone = zone.String()
-	}
-	var err error
-	if r.User, err = strconv.ParseInt(f.Who, 10, 64); err != nil && f.Who != "" {
-		r.User = -1 // nobody's
 	}
 	if f.Repeat == "tick" || f.Repeat == "fixed" {
 		r.Unit = f.Unit

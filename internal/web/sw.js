@@ -58,15 +58,20 @@ self.addEventListener("notificationclick", (e) => {
 });
 
 // The browser may move this device to another address, with the app closed.
+// The server may be starting again just then: it's told a few times.
 self.addEventListener("pushsubscriptionchange", (e) => {
   const was = e.oldSubscription;
   if (!was) return; // app.js says so when it's next open
   e.waitUntil((async () => {
     const now = e.newSubscription || await self.registration.pushManager.subscribe(was.options);
     const { p256dh, auth } = now.toJSON().keys;
-    await fetch("/settings/devices", {
-      method: "POST", body: new URLSearchParams({ endpoint: now.endpoint, p256dh, auth, origin: location.origin, was: was.endpoint }),
-    });
+    for (const wait of [0, 5, 20, 60]) {
+      await new Promise((done) => setTimeout(done, wait * 1000));
+      const res = await fetch("/settings/devices", {
+        method: "POST", body: new URLSearchParams({ endpoint: now.endpoint, p256dh, auth, origin: location.origin, was: was.endpoint }),
+      }).catch(() => null);
+      if (res && res.status < 500) return;
+    }
   })());
 });
 

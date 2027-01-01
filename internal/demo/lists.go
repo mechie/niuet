@@ -71,7 +71,7 @@ func (sd *seeder) device() {
 		User: sd.alex.ID, Endpoint: "https://push.example.com/alex", Origin: "https://niuet.example.com", Lang: "en", Kind: "iphone",
 		// The key in RFC 8291's example.
 		P256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", Auth: "AAAAAAAAAAAAAAAAAAAAAA",
-	})
+	}, push.Message{})
 }
 
 func (sd *seeder) byShop(name string) {
