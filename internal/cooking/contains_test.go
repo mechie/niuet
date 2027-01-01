@@ -32,6 +32,7 @@ func TestRead(t *testing.T) {
 		"milk, without cream": "milk", "milk, cream-free": "milk", "milk without cream": "milk", "llet, sense nata": "milk", "without cream": "", "mince, no pork": "beef",
 		"non-vegan butter": "milk", "mantega no vegana": "milk", "butter, non-vegan": "milk", "mantega, no és vegana": "milk", "non-vegetarian sausage": "pork",
 		"flour, non-gluten-free": "gluten", "non-dairy cream": "", "cream, non-dairy": "", "bread, no milk": "gluten", "vegan butter, no nuts": "",
+		"swordfish": "fish", "scampi": "crustaceans", "gouda": "milk", "stilton": "milk", "wholewheat": "gluten", "rice vermicelli": "", "burger buns": "gluten",
 		"vegan mince plus beef": "beef", "carn vegana més xai": "lamb", "butter instead of vegan butter": "milk", "mantega en lloc de mantega vegana": "milk", "butter rather than vegan butter": "milk",
 		"butter (isn't vegan)": "milk", "butter, mostly vegan": "milk", "vegà però amb nata": "milk",
 		"butter, milk free": "", "mantega sense lactis": "", "sausage, meat-free": "", "cream (dairy free)": "", "bread (vegan butter)": "gluten",
@@ -213,6 +214,39 @@ func TestCheckedReading(t *testing.T) {
 		}
 		if got := in(t, s, id, 0); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A reason is as an assistant writes it, so what it was of is there while
+// an ingredient is that it may mean.
+func TestCarriedReason(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	saved, _, err := s.add(t.Context(), alex, Details{Title: "Curry", Status: Queued}, Content{Ingredients: ingredients("1 tbsp green curry paste", "1 tin llet de coco")}, func(Named) bool { return true },
+		[]Suggestion{{"crustaceans", "curry paste, often has shrimp"}, {"celery", "read the packet"}, {"fish", "curry paste"}, {"nuts", "llet de coco"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Check(t.Context(), alex, saved.Recipe, 1, []string{"crustaceans"}, []string{"crustaceans"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ to, want string }{
+		{"green curry paste, llet de coco, lime", "nuts(llet de coco) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"green curry paste, oli de coco", "nuts(llet de coco) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"green curry paste, fulla de llorer", "fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"lime", "celery(read the packet)"},
+	} {
+		if _, err := s.Edit(t.Context(), alex, saved.Recipe, i+1, "", func(_ *Details, c *Content) {
+			c.Ingredients = nil
+			for name := range strings.SplitSeq(tc.to, ", ") {
+				c.Ingredients = append(c.Ingredients, Ingredient{Name: name})
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := in(t, s, saved.Recipe, 0); got != tc.want {
+			t.Errorf("with %s it has\n%s\nwant\n%s", tc.to, got, tc.want)
 		}
 	}
 }

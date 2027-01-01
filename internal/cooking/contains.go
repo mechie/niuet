@@ -243,7 +243,7 @@ func decided(ctx context.Context, q db.Querier, recipe int64, version int) (says
 // carry gives a new version what was said of the one it's made from, which
 // was number was: all of it if its ingredients are the same, but for the
 // amounts. If not, a person has to look again, and what they said it had
-// is a suggestion while that ingredient is there.
+// is a suggestion, unless what it was in has gone.
 func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Content) error {
 	old, err := load(ctx, a, recipe, was)
 	if err != nil {
@@ -257,8 +257,7 @@ func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Cont
 	for _, code := range slices.Sorted(maps.Keys(says)) {
 		s := says[code]
 		if !same {
-			there := s.because == "" || slices.ContainsFunc(c.Ingredients, func(g Ingredient) bool { return words.Named(g.Name, words.Of(s.because)) })
-			if s.says == "no" || !there {
+			if s.says == "no" || speaks(s.because, old.Version.Ingredients) && !speaks(s.because, c.Ingredients) {
 				continue
 			}
 			s.says = "maybe"
@@ -272,6 +271,19 @@ func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Cont
 	}
 	return err
 }
+
+// speaks is whether a reason has a word of any of these ingredients. An
+// assistant writes it as it likes: "curry paste, often has shrimp" is of the
+// green curry paste.
+func speaks(because string, of []Ingredient) bool {
+	said := words.Of(because)
+	return slices.ContainsFunc(of, func(g Ingredient) bool {
+		return slices.ContainsFunc(words.Of(g.Name), func(w string) bool { return !slices.Contains(small, w) && words.Named(w, said) })
+	})
+}
+
+// small words say nothing of which ingredient it is.
+var small = []string{"a", "al", "amb", "and", "d", "de", "del", "el", "en", "for", "i", "in", "l", "la", "of", "per", "the", "with"}
 
 // reads are what's read of ingredients to tell what's in them, whatever
 // their order.
