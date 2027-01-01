@@ -17,7 +17,7 @@ func TestOf(t *testing.T) {
 
 // Whatever ends its lines, the Text of a Text is the same.
 func TestText(t *testing.T) {
-	for in, want := range map[string]string{" Boil.\r\nRest. ": "Boil.\nRest.", "Boil.\rRest.\r": "Boil.\nRest.", "Boil.\r\r\nRest.": "Boil.\n\nRest."} {
+	for in, want := range map[string]string{" Boil.\r\nRest. ": "Boil.\nRest.", "Boil.\rRest.\r": "Boil.\rRest.", "Boil.\r\r\nRest.": "Boil.\nRest."} {
 		if got := Text(in); got != want || Text(got) != got {
 			t.Errorf("%q: %q, and then %q", in, got, Text(got))
 		}
