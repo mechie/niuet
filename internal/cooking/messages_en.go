@@ -267,9 +267,8 @@ var en = map[string]string{
 	"cooking.next":                "Next step",
 	"cooking.done":                "Done",
 	"cooking.sec":                 "%d s",
+	"cooking.ring_locked":         "Ring when locked too",
 	"cooking.timer":               "Set a timer: %s",
-	"cooking.timer_stop":          "Stop the timer",
-	"cooking.timer_done":          "Time's up",
 
 	"cooking.error.title":      "A recipe needs a title.",
 	"cooking.error.tag":        "A tag can't have a comma in it.",

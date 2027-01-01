@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,4 +150,151 @@ func TestNotificationsNeedHomeScreen(t *testing.T) {
 	if s.count(`[data-push] button:not([hidden])`) != 0 {
 		t.Error("there's a button that can't work")
 	}
+}
+
+// The app is to notify the phone that starts a timer when it ends, and not
+// if it's stopped, or rings with the page in sight.
+func TestTimerNotifies(t *testing.T) {
+	s := start(t, seeded)
+	s.onEach(pushService + `
+		(function () {
+			var real = window.fetch;
+			window.fetch = function (url, how) {
+				if (String(url).indexOf("/notifications/timer-") !== 0) return real(url, how);
+				if (window.noSignal || localStorage.noSignal) return Promise.reject(new TypeError("no signal"));
+				if (window.broken) return Promise.resolve(new Response("", { status: 500 }));
+				var late = how.body.get("in") && window.slow || 0;
+				return new Promise(function (go) { setTimeout(go, late); }).then(function () { return real(url, how); }).then(function (r) {
+					localStorage.asked = (localStorage.asked || "") + (how.body.get("title") || "off") + " " + (how.body.get("in") || "") + " " + r.status + ";";
+					return r;
+				});
+			};
+		})();`)
+	asked := func(want string) {
+		t.Helper()
+		s.eventually("the app to be asked: "+want, func(ctx context.Context) bool {
+			got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.asked || ""`))
+			return err == nil && got == want
+		})
+	}
+	s.open("/cooking/r/2/steps?step=2")
+	const button = `[data-push] button:not([hidden])`
+	s.eventually("it offers to ring when locked", s.shows(button))
+	s.tap(`[data-key=next]`)
+	s.eventually("the third step", s.shows(`.at .past:nth-of-type(3)`))
+	s.tap(`[data-key=previous]`)
+	s.eventually("it still offers it", s.shows(button))
+	step(s, "a short time", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 60`))
+	s.tap(`[data-timer]`)
+	what := s.text(`.timer a`)
+	s.tap(button) // with one going, which counts too
+	const off = "off  204;"
+	s.eventually("the app is asked", func(ctx context.Context) bool {
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.asked || ""`))
+		return err == nil && strings.HasPrefix(got, what+" ") && strings.HasSuffix(got, " 204;")
+	})
+	clear := func() { step(s, "forget what was asked", chromedp.Evaluate[bool](`delete localStorage.asked`)) }
+	clear()
+	s.open("/cooking") // it's asked once
+	s.tapToLoad(`.timer a`)
+	if !strings.Contains(s.path(), "step=2") {
+		t.Errorf("the timer leads to %s", s.path())
+	}
+	s.tap(`.timer button`)
+	asked(off)
+
+	clear()
+	s.open("/cooking/r/2/steps?step=2")
+	step(s, "a time that ends", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 1`))
+	s.tap(`[data-timer]`)
+	s.eventually("it rings", s.shows(`.timer.done`))
+	asked(what + " 1 204;" + off)
+	s.tap(`.timer button`)
+
+	// What can't be sent is when it can: that one started, or only that it
+	// was stopped.
+	clear()
+	step(s, "without signal", chromedp.Evaluate[any](`window.noSignal = true; document.querySelector("[data-timer]").dataset.timer = 600; 0`))
+	s.tap(`[data-timer]`)
+	step(s, "with signal", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.noSignal = false; window.dispatchEvent(new Event("online")); r(true); }, 100))`, chromedp.EvalAwaitPromise))
+	asked(what + " 600 204;")
+	step(s, "without signal again", chromedp.Evaluate[any](`window.noSignal = true; 0`))
+	s.tap(`.timer button`)
+	s.open("/cooking")
+	asked(what + " 600 204;" + off)
+
+	// Nor is it forgotten if the app can't take it at first.
+	clear()
+	s.open("/cooking/r/2/steps?step=2")
+	step(s, "a broken server", chromedp.Evaluate[any](`window.broken = true; document.querySelector("[data-timer]").dataset.timer = 600; 0`))
+	s.tap(`[data-timer]`)
+	step(s, "mend it", chromedp.Evaluate[bool](`new Promise((r) => setTimeout(() => { window.broken = false; window.dispatchEvent(new Event("online")); r(true); }, 100))`, chromedp.EvalAwaitPromise))
+	asked(what + " 600 204;")
+
+	// Stopped in a tab that was there before it was asked to.
+	clear()
+	step(s, "as that tab has it", chromedp.Evaluate[any](`document.querySelector(".timer").timer.told = false; 0`))
+	s.tap(`.timer button`)
+	asked(off)
+
+	// Rung, or stopped, before the app has heard that it started.
+	clear()
+	step(s, "a slow line", chromedp.Evaluate[any](`window.slow = 1500; document.querySelector("[data-timer]").dataset.timer = 1; 0`))
+	s.tap(`[data-timer]`)
+	s.eventually("it rings", s.shows(`.timer.done`))
+	asked(what + " 1 204;" + off)
+	s.tap(`.timer button`)
+	clear()
+	step(s, "a longer one", chromedp.Evaluate[any](`document.querySelector("[data-timer]").dataset.timer = 600; 0`))
+	s.tap(`[data-timer]`)
+	s.tap(`.timer button`)
+	asked(what + " 600 204;" + off)
+
+	// Rung with nobody looking, until somebody is.
+	clear()
+	step(s, "out of sight", chromedp.Evaluate[any](`window.slow = 0;
+		Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+		document.querySelector("[data-timer]").dataset.timer = 1; 0`))
+	s.tap(`[data-timer]`)
+	s.eventually("it rings", s.shows(`.timer.done`))
+	asked(what + " 1 204;")
+	step(s, "in sight", chromedp.Evaluate[any](`delete document.visibilityState; 0`))
+	asked(what + " 1 204;" + off)
+	step(s, "the notification comes now", chromedp.Evaluate[any](`window.putAway = "";
+		ServiceWorkerRegistration.prototype.getNotifications = function (which) {
+			return Promise.resolve([{ close: function () { window.putAway += which.tag; } }]);
+		}; window.tag = "timer-" + document.querySelector(".timer").timer.id; 0`))
+	s.tap(`.timer button`)
+	s.eventually("it's closed", func(ctx context.Context) bool {
+		closed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.putAway === window.tag`))
+		return err == nil && closed
+	})
+
+	// The phone's address changes before the app hears of the timer.
+	clear()
+	step(s, "without signal once more", chromedp.Evaluate[any](`localStorage.noSignal = "yes"; document.querySelector("[data-timer]").dataset.timer = 600; 0`))
+	s.tap(`[data-timer]`)
+	step(s, "another address", chromedp.Evaluate[any](`localStorage.sub = "https://web.push.apple.com/moved"; 0`))
+	s.open("/cooking/r/2/steps?step=2")
+	s.eventually("the app has the new address", func(ctx context.Context) bool {
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.push || ""`))
+		return err == nil && strings.Contains(got, "/moved")
+	})
+	step(s, "with signal once more", chromedp.Evaluate[any](`delete localStorage.noSignal; window.dispatchEvent(new Event("online")); 0`))
+	s.eventually("the app is asked with the new address", func(ctx context.Context) bool {
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`localStorage.asked || ""`))
+		return err == nil && strings.HasPrefix(got, what+" ") && strings.HasSuffix(got, " 204;")
+	})
+}
+
+// They're offered too after coming in at a step with no time in it.
+func TestOfferedLater(t *testing.T) {
+	s := start(t, seeded)
+	s.onEach(pushService)
+	s.open("/cooking/r/2/steps?step=4")
+	if s.count(`[data-push]`) != 0 {
+		t.Fatal("the last step offers them already")
+	}
+	s.tap(`[data-key=previous]`)
+	s.eventually("they're offered", s.shows(`[data-push] button:not([hidden])`))
 }

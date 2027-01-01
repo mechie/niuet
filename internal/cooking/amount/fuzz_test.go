@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mechie/niuet/internal/i18n"
 )
@@ -92,8 +93,8 @@ func FuzzStep(f *testing.F) {
 			t.Fatalf("%q became %q", step, all.String())
 		}
 		for _, s := range Times(step) {
-			if s <= 0 || s > longest {
-				t.Fatalf("%d seconds", s)
+			if s.Seconds <= 0 || s.Seconds > longest || !utf8.ValidString(s.What) && utf8.ValidString(step) {
+				t.Fatalf("%+v", s)
 			}
 		}
 	})

@@ -28,6 +28,7 @@
 </header>
 {{end}}
 <main>
+<div class="timers" data-timers data-stop="{{t "timer.stop"}}" data-done="{{t "timer.done"}}"><template><div class="timer">{{icon "timer"}}<a></a><span class="left"></span><button type="button" class="icon-button">{{icon "close"}}</button></div></template></div>
 {{block "heading" .}}{{with .Title}}<h1>{{.}}</h1>{{end}}{{end}}
 {{with .Toast}}<div class="toast{{if .Thing}} offers{{end}}" role="status" data-toast data-hook="toast">
   <span>{{.Text}}</span>

@@ -383,6 +383,20 @@ new amounts where the old ones were, keeping the other system wherever one
 was tapped. Amounts that can't be split sensibly in steps ("mash a
 ladleful") are why the steps' text isn't scaled.
 
+### Timers are the phone's, and it rings when it's away (2026-12-31)
+Each time in a step starts a timer of its own, called what the step says is
+done meanwhile ("Simmer"), and it's in sight on every page until stopped.
+- **They're kept on the phone that starts them**, and only it rings: the
+  one in the kitchen.
+- **A page can't ring with the phone locked**, so the server is asked to
+  send that phone a notification for when it ends, and not to if it's
+  stopped. One that ends with the page in sight rings there and calls it
+  off: notifications go three seconds late for that.
+- It's a notification's sound, not an alarm, and may be a little late: the
+  oven's own timer is for what burns in a minute.
+- **The name is read from the words**, like the time, and at worst is
+  "Step 2 of 4".
+
 ### Dishes are drawn, not photographed (2026-12-22)
 A recipe's picture comes from four stored words (what it's served in, the
 food, its colour, up to three toppings), as SVG written into the page by

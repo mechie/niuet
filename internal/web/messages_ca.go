@@ -108,4 +108,7 @@ var ca = map[string]string{
 	"push.failed":      "No ha funcionat. Torna-ho a provar d'aquí a un moment.",
 	"push.welcome":     "Notificacions activades",
 	"push.welcome_why": "Així arriben els recordatoris.",
+
+	"timer.stop": "Atura el temporitzador",
+	"timer.done": "S'ha acabat el temps",
 }

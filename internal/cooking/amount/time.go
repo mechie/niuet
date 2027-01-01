@@ -31,10 +31,15 @@ var (
 // longest is the longest time worth a timer, in seconds.
 const longest = 4 * 3600
 
-// Times are the times in a step, in seconds, to set timers by: the
-// shorter end of a range, when to look first. Those over a few hours are
-// left out.
-func Times(text string) []int {
+// A Time is one in a step, to set a timer by.
+type Time struct {
+	Seconds int
+	What    string // is done meanwhile, in the step's words: "Simmer"; "" if it doesn't say
+}
+
+// Times are the times in a step: the shorter end of a range, when to look
+// first. Those over a few hours are left out.
+func Times(text string) []Time {
 	text = bareRE.ReplaceAllStringFunc(text, func(s string) string {
 		m := bareRE.FindStringSubmatch(s)
 		m[1] = strings.Replace(m[1], ".", "", 1) // "1 h. 30"
@@ -135,18 +140,72 @@ func Times(text string) []int {
 		}
 		whole = append(whole, f)
 	}
-	var out []int
+	var out []Time
+	from := 0 // the end of the time before
 	for i, f := range whole {
 		if i > 0 && f.seconds > whole[i-1].seconds {
 			last := whole[i-1]
 			before := betweenAtRE.FindString(text[max(0, last.at-10):last.at])
 			if toRE.MatchString(text[last.end:f.at]) || before != "" && andRE.MatchString(text[last.end:f.at]) {
+				from = f.end
 				continue // "1 h 30 min - 2 h"
 			}
 		}
-		if f.seconds > 0 && f.seconds <= longest && !slices.Contains(out, f.seconds) {
-			out = append(out, f.seconds)
+		if f.seconds > 0 && f.seconds <= longest && !slices.ContainsFunc(out, func(t Time) bool { return t.Seconds == f.seconds }) {
+			to := len(text)
+			if i+1 < len(whole) {
+				to = whole[i+1].at
+			}
+			out = append(out, Time{f.seconds, what(text[from:f.at], text[f.end:to])})
 		}
+		from = f.end
 	}
 	return out
+}
+
+// What ends a sentence, and what may come around a time in one.
+var (
+	sentenceRE = regexp.MustCompile(`[.!?…]["”»)]?\s+|[\n;:]`)
+	// abbreviationRE is a word whose full stop ends none.
+	abbreviationRE = regexp.MustCompile(`(?i)\b(?:approx|aprox|ca)$`) // typos:ignore-line
+	leadsToRE      = regexp.MustCompile(`(?i)(?:(?:^|[\s,(–—~≈-]+)(?:for|about|around|another|roughly|approximately|approx\.?|at least|at most|up to|some|after|within|during|over|a further|the|a|an|` +
+		`durant|uns|unes|un|una|aproximadament|almenys|com a mínim|com a màxim|fins a|d[’']aquí a|després de|al cap de|ca\.?|` +
+		`durante|unos|unas|aproximadamente|aprox\.?|al menos|como mínimo|como máximo|hasta|después de|otros|otras|de))+$`) // typos:ignore-line
+	afterRE = regexp.MustCompile(`(?i)^(?:(?:approx|aprox|more|longer|or so|or until|per side|més|más|and|then|or|i|o|y|e|u|després|llavors|luego|después|entonces)\b|[\s,.)–—-])+`) // typos:ignore-line
+)
+
+// what is done for a time: the words before it in its sentence, of those
+// since the time before. With none, the words after it, up to the next.
+func what(before, after string) string {
+	if all := sentenceEnds(before); len(all) > 0 {
+		before = before[all[len(all)-1][1]:]
+	}
+	const around = " ,(–—-~≈"
+	before = leadsToRE.ReplaceAllString(strings.TrimRight(before, around), "")
+	if w := plainly(strings.TrimRight(before, around)); w != "" {
+		return w
+	}
+	if all := sentenceEnds(after); len(all) > 0 {
+		after = after[:all[0][0]]
+	}
+	return plainly(after)
+}
+
+// sentenceEnds are where a text's sentences end, and the next begin.
+func sentenceEnds(text string) [][]int {
+	return slices.DeleteFunc(sentenceRE.FindAllStringIndex(text, -1), func(m []int) bool {
+		return text[m[0]] == '.' && abbreviationRE.MatchString(text[max(0, m[0]-len(" approx")):m[0]])
+	})
+}
+
+// plainly is a part of a sentence as one of its own; "" if there are no
+// words in it.
+func plainly(part string) string {
+	part = afterRE.ReplaceAllString(part, "")
+	part = strings.Join(strings.Fields(strings.TrimRight(part, " ,.(–—-")), " ")
+	first, n := utf8.DecodeRuneInString(part)
+	if strings.IndexFunc(part, unicode.IsLetter) < 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(first)) + part[n:]
 }

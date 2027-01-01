@@ -108,4 +108,7 @@ var en = map[string]string{
 	"push.failed":      "That didn't work. Try again in a moment.",
 	"push.welcome":     "Notifications are on",
 	"push.welcome_why": "This is how a reminder arrives.",
+
+	"timer.stop": "Stop the timer",
+	"timer.done": "Time's up",
 }

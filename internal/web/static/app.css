@@ -360,13 +360,25 @@ button.other { min-height: 0; padding: 0; border: 0; border-radius: 4px; color: 
 .now button.other { position: relative; }
 .timing { display: flex; flex-wrap: wrap; gap: 10px; }
 .timing button { min-height: 48px; padding: 0 18px; border: 0; background: var(--accent-soft); color: var(--accent-soft-fg); font-size: 1.0625rem; font-weight: 700; }
-.timers { position: fixed; z-index: 4; left: var(--s-4); right: var(--s-4); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); max-width: 38rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 10px; pointer-events: none; }
-.timer { min-height: 56px; padding: 0 20px; border: 0; background: var(--raised); box-shadow: var(--shadow-2); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: auto; }
+/* Timers go on over every page: under its top, and above the buttons of a
+   step, which leave room for up to three. */
+.timers { position: sticky; z-index: 4; top: calc(var(--s-2) + env(safe-area-inset-top, 0px)); max-width: 38rem; max-height: 196px; margin: 0 auto; display: grid; gap: var(--s-2); overflow-y: auto; border-radius: var(--r-lg); }
+.timers:has(> .timer) { margin-bottom: var(--s-4); box-shadow: var(--shadow-2); }
+.timer { position: relative; height: 60px; padding: 0 6px 0 var(--s-4); display: flex; align-items: center; gap: 12px; border-radius: var(--r-lg); background: var(--accent-soft); color: var(--accent-soft-fg); }
+.timer > svg { flex: none; width: 22px; height: 22px; }
+.timer a { flex: 1; min-width: 0; max-height: 44px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: inherit; font-size: 1.0625rem; font-weight: 600; line-height: 1.25; text-decoration: none; overflow-wrap: anywhere; }
+.timer .left { flex: none; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.timer .icon-button { flex: none; padding: 0; border: 0; background: none; color: inherit; }
 .timer.done { background: var(--star); color: var(--accent-fg); }
-.timer.done .meta { color: inherit; }
+.timer.done .left { font-size: 1.125rem; }
+/* It rings: a tap anywhere on it will do. */
+.timer.done .icon-button::after { content: ""; position: absolute; inset: 0; }
+main:has(.stepping) .timers { position: fixed; top: auto; left: var(--s-4); right: var(--s-4); bottom: calc(110px + env(safe-area-inset-bottom, 0px)); margin: 0 auto; }
+main:has(.timer) .stepping .onward { padding-top: 76px; }
+main:has(.timer ~ .timer) .stepping .onward { padding-top: 144px; }
+main:has(.timer ~ .timer ~ .timer) .stepping .onward { padding-top: 212px; }
+.stepping .push button { min-height: 48px; padding: 0 18px; border: 1px solid var(--line-strong); background: none; }
 .onward { margin-top: auto; padding-bottom: var(--s-1); display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
-/* A timer that runs floats over what's above the buttons. */
-.stepping:has(~ .timers > .timer) .onward { padding-top: 72px; }
 .onward .button { min-height: 60px; }
 .onward .primary { grid-column: 2; font-size: 1.1875rem; }
 

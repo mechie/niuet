@@ -25,12 +25,15 @@
   <p class="now">{{range $i, $part := $d.Text}}{{if .Other}}<span data-other="{{.Other}}" data-key="step{{$d.Step}}-{{$i}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
   {{with $d.Needs}}<ul class="card needs">{{range .}}<li>{{if .Amount}}<span class="much">{{template "amount" .}}</span>{{end}}<span>{{.Name}}{{with .Note}}<span class="meta">, {{.}}</span>{{end}}{{if .Optional}} <span class="meta">({{t "cooking.optional"}})</span>{{end}}</span></li>
   {{end}}</ul>{{end}}
-  {{if $d.Timers}}<div class="timing">{{range $d.Timers}}<button type="button" data-timer="{{.}}" data-step="{{t "cooking.step_of" $d.Step $d.Of}}" aria-label="{{t "cooking.timer" (clock .)}}" hidden>{{icon "timer"}}{{clock .}}</button>
-  {{end}}</div>{{end}}
+  {{if $d.Timers}}<div class="timing">{{range $d.Timers}}<button type="button" data-timer="{{.Seconds}}" data-what="{{or .What (t "cooking.step_of" $d.Step $d.Of)}}" aria-label="{{t "cooking.timer" (clock .Seconds)}}" hidden>{{icon "timer"}}{{clock .Seconds}}</button>
+  {{end}}</div>
+  {{with $.Push}}<div class="push" data-push="{{.}}" hidden>
+    <button type="button" hidden>{{icon "bell"}}{{t "cooking.ring_locked"}}</button>
+    <p class="meta" role="alert" data-push-says="failed" hidden>{{t "push.failed"}}</p>
+  </div>{{end}}{{end}}
   <nav class="onward" aria-label="{{t "cooking.steps"}}">
     {{with $d.Prev}}<a class="button" href="{{.}}" data-swap="stop all step" data-top data-key="previous" aria-label="{{t "cooking.previous"}}">{{icon "back"}}</a>{{end}}
     {{if lt $d.Step $d.Of}}<a class="button primary" href="{{$d.Next}}" data-swap="stop all step" data-top data-key="next">{{t "cooking.next"}}</a>{{else}}<a class="button primary" href="{{$d.Next}}" data-key="next">{{t "cooking.done"}}</a>{{end}}
   </nav>
 </div>
-<div class="timers" data-timers data-stop="{{t "cooking.timer_stop"}}" data-done="{{t "cooking.timer_done"}}"></div>
 {{end}}
