@@ -30,7 +30,7 @@ func Section() web.Section {
 		Kept:     `^/lists(/[0-9]+)?$`,
 		Messages: Messages,
 		Kinds: []string{
-			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear",
+			"list.add", "list.rename", "list.archive", "list.unarchive", "list.delete", "list.clear", "list.by_shop", "list.by_added",
 			"item.add", "item.put", "item.tick", "item.untick", "item.bought", "item.unbought", "item.edit", "item.move", "item.remove", "lists.update",
 		},
 		Quiet:        []string{"item.tick", "item.untick"},
@@ -69,6 +69,7 @@ func routes(a *web.App, mux web.Router) {
 	mux.HandleFunc("POST /lists/{list}/unarchive", p.act((*Store).Unarchive, ""))
 	mux.HandleFunc("POST /lists/{list}/delete", p.act((*Store).Delete, home))
 	mux.HandleFunc("POST /lists/{list}/clear", p.act((*Store).Clear, ""))
+	mux.HandleFunc("POST /lists/{list}/order", p.order)
 	mux.HandleFunc("POST /lists/{list}/items", p.add)
 	mux.HandleFunc("POST /lists/{list}/put", p.put)
 	mux.HandleFunc("GET /lists/{list}/items/{item}", p.itemForm)
@@ -240,6 +241,13 @@ func (s *pages) act(do func(*Store, context.Context, house.By, int64) (int64, er
 		}
 		web.SeeOther(w, r, to)
 	}
+}
+
+// order has a list go by the shop, or as things are added.
+func (s *pages) order(w http.ResponseWriter, r *http.Request) {
+	s.act(func(st *Store, ctx context.Context, by house.By, id int64) (int64, error) {
+		return st.InShopOrder(ctx, by, id, r.PostForm.Get("by") == "shop")
+	}, "")(w, r)
 }
 
 // add puts something on a list. That it's there is all there is to say.

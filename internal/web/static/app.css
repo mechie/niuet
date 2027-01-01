@@ -130,6 +130,8 @@ button.plain { width: var(--tap); padding: 0; border: 0; color: var(--accent); }
 .menu summary svg { stroke-width: 3.2; }
 .menu > div { position: absolute; z-index: 4; top: 100%; right: var(--s-2); width: max-content; min-width: 13rem; max-width: 18rem; padding: var(--s-1) 0; background: var(--raised); box-shadow: var(--shadow-2); }
 .menu:not(.all) :is(a, button) { width: 100%; min-height: 48px; padding: 0 var(--s-4); display: flex; align-items: center; justify-content: flex-start; gap: 12px; border: 0; border-radius: 0; color: var(--fg); font-size: 1rem; font-weight: 600; text-align: left; text-decoration: none; }
+.menu .either { border-bottom: 1px solid var(--line); }
+.menu .either [aria-pressed=false] svg { visibility: hidden; }
 .menu button.remove { padding: 0 var(--s-4); color: var(--danger); }
 .group { margin-bottom: var(--s-5); }
 .group > h2 { margin: 0 4px var(--s-2); font-size: 0.9375rem; letter-spacing: 0; color: var(--muted); }

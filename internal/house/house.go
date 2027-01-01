@@ -70,8 +70,8 @@ type Act struct {
 	*sql.Tx
 	ID int64
 	At time.Time
-	// Made is when it was done, if that's before it got here: a callback
-	// of Do sets it for what waited on a phone without signal.
+	// Made is when it was done, if that's before it got here, as
+	// MadeAgo says.
 	Made time.Time
 	By   By
 	// Kind and Subject are what the history calls it. Do's callback may
@@ -129,12 +129,15 @@ func (h *House) Do(ctx context.Context, by By, kind, subject string, do func(*Ac
 			return 0, err
 		}
 	}
-	if !a.Made.IsZero() {
-		if _, err := tx.ExecContext(ctx, `UPDATE actions SET made_at = ? WHERE id = ?`, db.Time(a.Made), a.ID); err != nil {
-			return 0, err
-		}
-	}
 	return a.ID, tx.Commit()
+}
+
+// MadeAgo says that it was done that long ago, and waited on a phone
+// without signal. Triggers see it in what's written after.
+func (a *Act) MadeAgo(ctx context.Context, ago time.Duration) error {
+	a.Made = a.At.Add(-ago)
+	_, err := a.ExecContext(ctx, `UPDATE actions SET made_at = ? WHERE id = ?`, db.Time(a.Made), a.ID)
+	return err
 }
 
 // Next returns the number for a new version of parent, a row that table's

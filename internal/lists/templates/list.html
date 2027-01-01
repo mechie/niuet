@@ -3,6 +3,10 @@
   <details class="menu" data-hook="list-menu">
     <summary class="icon-button" aria-label="{{t "lists.more"}}">{{icon "more"}}</summary>
     <div class="card" id="menu">
+      {{if $d.List.ID}}<form method="post" action="{{$d.URL}}/order" class="either">
+        <button name="by" value="shop" aria-pressed="{{$d.List.ShopOrder}}">{{icon "check"}}{{t "lists.by_shop"}}</button>
+        <button name="by" value="added" aria-pressed="{{not $d.List.ShopOrder}}">{{icon "check"}}{{t "lists.by_added"}}</button>
+      </form>{{end}}
       <a href="/lists/new">{{icon "plus"}}{{t "lists.new"}}</a>
       {{if $d.List.ID}}<a href="{{$d.URL}}/name">{{icon "edit"}}{{t "lists.rename"}}</a>
       {{if not $d.List.Archived}}<form method="post" action="{{$d.URL}}/archive"><button>{{icon "archive"}}{{t "lists.archive"}}</button></form>{{end}}{{end}}

@@ -20,8 +20,8 @@ func TestShoppingList(t *testing.T) {
 			open := s.count(`#items ul:not(.ticked) li`)
 			step(s, "add an item", chromedp.SendKeys(chromedp.CSS(`#add input`), "Oat milk"+kb.Enter))
 			s.eventually("the new item", s.shows(fmt.Sprintf(`#items ul:not(.ticked) li:nth-child(%d)`, open+1)))
-			s.wantText(`#items ul:not(.ticked) li:last-child a`, "Oat milk")
-			s.tap(`#items ul:not(.ticked) li:last-child button`)
+			s.eventually("it's on the list, and not just on its way", s.shows(`#items ul:not(.ticked) [aria-label="Tick Oat milk"]`))
+			s.tap(`#items ul:not(.ticked) [aria-label="Tick Oat milk"]`)
 			s.eventually("it's ticked", s.shows(`#items .ticked [aria-label="Untick Oat milk"]`))
 			s.open("/lists/1")
 			s.tap(`[data-hook=list-menu] summary`)
@@ -31,6 +31,26 @@ func TestShoppingList(t *testing.T) {
 			}
 			s.tapToLoad(`[data-hook=toast] button`)
 			s.wantText(`#items .ticked li a`, "Oat milk")
+		})
+	}
+}
+
+// The menu says which order a list is in, and changes it.
+func TestListsOrder(t *testing.T) {
+	for name, opts := range map[string][]option{"js": {seeded}, "nojs": {seeded, withoutJS}} {
+		t.Run(name, func(t *testing.T) {
+			s := start(t, opts...)
+			s.open("/lists/1")
+			first := `#open li:first-child a`
+			s.wantText(first, "White miso") // nobody has found it yet
+			s.tap(`[data-hook=list-menu] summary`)
+			s.tapToLoad(`[data-hook=list-menu] [value=added]`)
+			s.wantText(first, "Tomatoes")
+			if n := s.count(`[value=added][aria-pressed=true]`); n != 1 {
+				t.Error("the menu doesn't say so")
+			}
+			s.tapToLoad(`[data-hook=toast] button`)
+			s.wantText(first, "White miso")
 		})
 	}
 }
