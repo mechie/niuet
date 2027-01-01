@@ -257,7 +257,7 @@ func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Cont
 	for _, code := range slices.Sorted(maps.Keys(says)) {
 		s := says[code]
 		if !same {
-			if s.says == "no" || speaks(s.because, old.Version.Ingredients) && !speaks(s.because, c.Ingredients) {
+			if s.says == "no" || opens(s.because, old.Version.Ingredients) && !speaks(s.because, c.Ingredients) {
 				continue
 			}
 			s.says = "maybe"
@@ -272,9 +272,15 @@ func carry(ctx context.Context, a *house.Act, recipe int64, was, now int, c Cont
 	return err
 }
 
-// speaks is whether a reason has a word of any of these ingredients. An
-// assistant writes it as it likes: "curry paste, often has shrimp" is of the
-// green curry paste.
+// opens is whether a reason starts with one of these ingredients, or some of
+// its name: "curry paste, often has shrimp" is of the green curry paste.
+// "May have shrimp" can be of any.
+func opens(because string, of []Ingredient) bool {
+	first, _, _ := strings.Cut(because, ",")
+	return len(words.Of(first)) > 0 && slices.ContainsFunc(of, func(g Ingredient) bool { return words.Named(first, words.Of(g.Name)) })
+}
+
+// speaks is whether a reason has a word of any of these ingredients.
 func speaks(because string, of []Ingredient) bool {
 	said := words.Of(because)
 	return slices.ContainsFunc(of, func(g Ingredient) bool {

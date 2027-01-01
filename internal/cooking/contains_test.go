@@ -223,8 +223,8 @@ func TestCheckedReading(t *testing.T) {
 func TestCarriedReason(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
-	saved, _, err := s.add(t.Context(), alex, Details{Title: "Curry", Status: Queued}, Content{Ingredients: ingredients("1 tbsp green curry paste", "1 tin llet de coco")}, func(Named) bool { return true },
-		[]Suggestion{{"crustaceans", "curry paste, often has shrimp"}, {"celery", "read the packet"}, {"fish", "curry paste"}, {"nuts", "llet de coco"}})
+	saved, _, err := s.add(t.Context(), alex, Details{Title: "Curry", Status: Queued}, Content{Ingredients: ingredients("1 tbsp green curry paste", "1 tin llet de coco", "1 tbsp dried shrimp")}, func(Named) bool { return true },
+		[]Suggestion{{"crustaceans", "curry paste, often has shrimp"}, {"celery", "read the packet"}, {"fish", "curry paste"}, {"nuts", "llet de coco"}, {"sesame", "may have shrimp"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,10 +232,10 @@ func TestCarriedReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, tc := range []struct{ to, want string }{
-		{"green curry paste, llet de coco, lime", "nuts(llet de coco) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
-		{"green curry paste, oli de coco", "nuts(llet de coco) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
-		{"green curry paste, fulla de llorer", "fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
-		{"lime", "celery(read the packet)"},
+		{"green curry paste, llet de coco, lime", "nuts(llet de coco) sesame(may have shrimp) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"green curry paste, fulla de llorer", "sesame(may have shrimp) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"red curry paste, fulla de llorer", "sesame(may have shrimp) fish(curry paste) crustaceans(curry paste, often has shrimp) celery(read the packet)"},
+		{"lime", "sesame(may have shrimp) celery(read the packet)"},
 	} {
 		if _, err := s.Edit(t.Context(), alex, saved.Recipe, i+1, "", func(_ *Details, c *Content) {
 			c.Ingredients = nil
