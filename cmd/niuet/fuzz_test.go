@@ -296,6 +296,7 @@ func FuzzForms(f *testing.F) {
 	f.Add("/cooking/r/2/cook", "on=2026&rating=3", photo)
 	f.Add("/cooking/shared", "", photo)
 	f.Add("/cooking/r/2/photos", "", []byte("not a photo"))
+	f.Add("/lists/1/put", "text=Berries&back=/nowhere", []byte(nil))
 
 	f.Fuzz(func(t *testing.T, path, form string, file []byte) {
 		req, err := request(path, form, file)
@@ -319,7 +320,9 @@ func FuzzForms(f *testing.F) {
 		defer r.discard()
 		if to := w.Header().Get("Location"); to != "" {
 			limit := http.StatusBadRequest
-			if req.PostForm.Has("back") { // whoever sends the form says where to
+			// Whoever sends the form says where to. Not read from req: the app
+			// reads the form into a copy of it.
+			if sent, _ := url.ParseQuery(form); sent.Has("back") {
 				limit = http.StatusInternalServerError
 			}
 			r.opens(t, to, limit)
