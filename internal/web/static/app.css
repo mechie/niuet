@@ -415,6 +415,20 @@ main:has(.adding) { min-height: calc(100dvh - var(--bar) - var(--s-6) - env(safe
 
 /* Putting a dish together: a big one, and tiles to pick from. */
 .preview { display: grid; place-items: center; }
+/* A recipe as it's sent, which is light whatever the theme: app.js draws it
+   word by word where it's laid out here. */
+.sent { color-scheme: light; color: var(--fg); background: var(--card); }
+article.sent { padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: 0.9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.sent header { display: flex; align-items: center; gap: 14px; }
+.sent .much { white-space: nowrap; }
+.sent header > div { min-width: 0; }
+.sent .dish { width: 74px; height: 74px; }
+.sent h2 { margin: 0; font-size: 1.25rem; line-height: 1.15; }
+.sent p { margin: 0; }
+.sent ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.sent li > span + span { min-width: 0; }
+.sent li { display: flex; gap: 6px; }
+.sent li > :first-child { flex: none; min-width: 1.1em; }
 .preview .dish { width: 168px; height: 168px; }
 .picks > div { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .picks label { position: relative; flex: none; display: grid; place-items: center; width: 51px; height: 51px; padding: 4px; border: 2.5px solid var(--line); border-radius: var(--r-lg); background: var(--card); }

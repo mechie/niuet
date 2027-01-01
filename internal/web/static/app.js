@@ -9,6 +9,11 @@
 //   data-copy="id" hidden button shown here: copies that field, then
 //                  says data-copied for a moment; if the browser won't
 //                  copy, selects it and shows its data-copy-failed="id"
+//   data-send="id" hidden button shown here if the phone has a share menu:
+//                  opens it with what that field says. For an element that
+//                  isn't a field it sends a picture of it, a file called
+//                  data-name, or saves one where the menu takes none (its
+//                  second label). What goes wrong shows data-send-failed="id"
 //   data-swap="ids"  link, or form that asks for a page: only the elements
 //                  with those ids change to the new page's
 //   data-live      such a form, sent as someone types
@@ -192,6 +197,84 @@
         field.select();
       });
     });
+  });
+
+  // letters are those of a text as they're seen: an emoji of several
+  // characters is one, but in a browser that can't tell.
+  var letters = function (text) {
+    if (!window.Intl || !Intl.Segmenter) return Array.from(text);
+    return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), function (s) { return s.segment; });
+  };
+  // picture draws an element as it's laid out: its images, and each word
+  // of its text where it is.
+  var picture = function (e) {
+    var box = e.getBoundingClientRect(), c = document.createElement("canvas"), on = c.getContext("2d");
+    // Sharp on any phone, within the 16 million pixels an iPhone allows.
+    var k = Math.min(3, Math.sqrt(16e6 / (box.width * box.height)));
+    c.width = Math.floor(box.width * k);
+    c.height = Math.floor(box.height * k);
+    on.scale(k, k);
+    on.fillStyle = getComputedStyle(e).backgroundColor;
+    on.fillRect(0, 0, box.width, box.height);
+    each(e.querySelectorAll("img"), function (i) {
+      var r = i.getBoundingClientRect();
+      on.drawImage(i, r.left - box.left, r.top - box.top, r.width, r.height);
+    });
+    var texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (texts.nextNode()) {
+      var node = texts.currentNode, style = getComputedStyle(node.parentElement);
+      on.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+      if ("letterSpacing" in on) on.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+      on.fillStyle = style.color;
+      var up = on.measureText("x").fontBoundingBoxAscent;
+      var draw = function (from, to, letter) {
+        range.setStart(node, from);
+        range.setEnd(node, to);
+        var at = range.getClientRects();
+        if (at.length > 1 && !letter) { // a word on two lines
+          each(letters(node.data.slice(from, to)), function (l) { draw(from, from += l.length, true); });
+        } else if (at.length) {
+          on.fillText(node.data.slice(from, to), at[0].left - box.left, at[0].top - box.top + up);
+        }
+      };
+      for (var word, words = /\S+/g; (word = words.exec(node.data));) draw(word.index, words.lastIndex);
+    }
+    return new Promise(function (done, failed) {
+      c.toBlob(function (b) { if (b) done(b); else failed(); }, "image/png");
+    });
+  };
+  each(document.querySelectorAll("button[data-send]"), function (b) {
+    var what = document.getElementById(b.dataset.send), says = document.querySelector('[data-send-failed="' + what.id + '"]');
+    // The menu only opens for a tap that has just been made, so what it
+    // sends is ready before.
+    var offer = function (data, otherwise) {
+      b.hidden = false;
+      b.addEventListener("click", function () {
+        says.hidden = true;
+        if (otherwise) return otherwise();
+        navigator.share(data).catch(function (err) {
+          says.hidden = err.name === "AbortError"; // they closed the menu
+        });
+      });
+    };
+    if (what.value !== undefined) {
+      if (navigator.share) offer({ text: what.value });
+      return;
+    }
+    Promise.all([document.fonts.ready].concat(Array.from(what.querySelectorAll("img")).map(function (i) { return i.decode(); }))).then(function () {
+      return picture(what);
+    }).then(function (blob) {
+      var file = new File([blob], b.dataset.name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) return offer({ files: [file] });
+      each(b.querySelectorAll("span"), function (s) { s.hidden = !s.hidden; });
+      offer(null, function () {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setTimeout(URL.revokeObjectURL, 60000, a.href);
+      });
+    }).catch(function () { says.hidden = false; });
   });
 
   // An amount turns into the other system's when it's tapped, and stays

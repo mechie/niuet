@@ -44,6 +44,7 @@ var pageTypes = map[string]reflect.Type{
 	"note":     reflect.TypeFor[notePage](),
 	"photo":    reflect.TypeFor[photoPage](),
 	"shared":   reflect.TypeFor[sharedPage](),
+	"send":     reflect.TypeFor[sendPage](),
 	"steps":    reflect.TypeFor[stepsPage](),
 	"kitchen":  reflect.TypeFor[kitchenPage](),
 	"item":     reflect.TypeFor[itemPage](),
@@ -106,6 +107,7 @@ func routes(a *web.App, mux web.Router) {
 	p.writeRoutes(mux)
 	p.photoRoutes(mux)
 	p.shareRoutes(mux)
+	p.sendRoutes(mux)
 	p.kitchenRoutes(mux)
 	mux.HandleFunc("GET /cooking/r/{recipe}/steps", p.steps)
 }
@@ -247,6 +249,7 @@ type recipePage struct {
 	Start    string // where to cook it step by step; "": it has no steps
 	Steps    [][]amount.Part
 	Made     string // where to say how it went
+	Send     string // where to send it to someone
 	Times    int    // cooks of the version shown
 	Link     string
 	LinkName string // the site it's on
@@ -263,6 +266,10 @@ type ingredientRow struct {
 	Amount, Other string
 	Ingredient
 }
+
+// Counted is whether there's a number to its amount, which goes before the
+// name: "2 onions", but "salt, to taste".
+func (r ingredientRow) Counted() bool { return r.Ingredient.Amount.Low > 0 }
 
 type cookRow struct {
 	Cook
@@ -292,6 +299,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	keep := url.Values{"version": {strconv.Itoa(rec.Version.Number)}}
 	d.scaling = scale(p, rec.Version.Yield, want, d.URL, keep)
 	d.Groups = grouped(p, rec.Version.Ingredients, d.factor)
+	d.Send = address(d.URL+"/send", d.keep)
 	if len(rec.Version.Steps) > 0 {
 		d.Start = address(d.URL+"/steps", d.keep)
 	}
