@@ -29,7 +29,8 @@ func TestRead(t *testing.T) {
 		"flour (gluten-free if needed)": "gluten", "farina (sense gluten si cal)": "gluten", "flour, not gluten-free": "gluten", "milk, butter or cream": "milk",
 		"milk and vegan cream": "milk", "vegan cream and milk": "milk", "milk chocolate with dairy-free cream": "milk", "llet i nata vegana": "milk",
 		"beef, vegan mince": "beef", "butter, vegan": "", "gluten-free flour, or rice flour": "", "xocolata amb llet": "milk", "vegan sausage + bacon": "pork",
-		"cream (dairy free)": "", "bread (vegan butter)": "gluten",
+		"milk, without cream": "milk", "milk, cream-free": "milk", "milk without cream": "milk", "llet, sense nata": "milk", "without cream": "", "mince, no pork": "beef",
+		"butter, milk free": "", "mantega sense lactis": "", "sausage, meat-free": "", "cream (dairy free)": "", "bread (vegan butter)": "gluten",
 		"milk free": "", "free milk": "milk", "without": "", "no": "", "tuna steak": "fish",
 	} {
 		if got := strings.Join(read(name), " "); got != want {
@@ -41,6 +42,11 @@ func TestRead(t *testing.T) {
 			if !slices.Contains(Icons, code) {
 				t.Errorf("%s isn't an icon", code)
 			}
+		}
+	}
+	for name := range strings.SplitSeq(kinds, ", ") {
+		if got := read(name + ", " + name + "-free"); len(read(name)) == 0 || len(got) != 0 {
+			t.Errorf("%s: %q without it", name, got)
 		}
 	}
 	for _, name := range slices.Concat(Icons, Drawings) {

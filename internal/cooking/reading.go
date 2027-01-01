@@ -54,20 +54,25 @@ var meanings = []struct {
 // notIn starts the icons that a name takes out of what the rest of it says.
 const notIn = "- "
 
+// kinds are the names of a whole icon. Without one of these, something has
+// none of it; without "cream", it can still have milk.
+const kinds = "gluten, milk, llet, dairy, lactis, egg, ou, peanut, cacauet, nut, fruit sec, fruita seca, soy, soya, soja, sesame, sèsam, fish, peix, crustacean, crustaci, mollusc, mollusk, mol·lusc, shellfish, marisc, seafood, celery, api, mustard, mostassa, lupin, lupine, tramús, sulphite, sulfite, sulfit, beef, vedella, pork, porc, poultry, aviram, lamb, xai, corder, meat, carn"
+
 // A meaning is what a name, as its words, says is in something.
 type meaning struct {
 	name  []string
 	icons []string
 	not   bool
+	kind  bool // it's one of kinds
 }
 
 // meant are the meanings by each form of the first word of their name.
 var meant = func() map[string][]meaning {
-	out := map[string][]meaning{}
+	out, all := map[string][]meaning{}, strings.Split(kinds, ", ")
 	for _, m := range meanings {
 		icons, not := strings.CutPrefix(m.icons, notIn)
 		for name := range strings.SplitSeq(m.names, ", ") {
-			n := meaning{words.Of(name), strings.Fields(icons), not}
+			n := meaning{words.Of(name), strings.Fields(icons), not, slices.Contains(all, name)}
 			for _, w := range words.Singulars(n.name[0]) {
 				out[w] = append(out[w], n)
 			}
@@ -131,8 +136,12 @@ func readClause(in []string) (has, not []string) {
 		if m := meaningAt(in[i:]); m != nil {
 			n = len(m.name)
 			switch {
-			case m.not, i > 0 && slices.Contains(without, in[i-1]), i+n < len(in) && slices.Contains(free, in[i+n]):
+			case m.not:
 				not = append(not, m.icons...)
+			case i > 0 && slices.Contains(without, in[i-1]), i+n < len(in) && slices.Contains(free, in[i+n]):
+				if m.kind {
+					not = append(not, m.icons...)
+				}
 			default:
 				has = append(has, m.icons...)
 			}
