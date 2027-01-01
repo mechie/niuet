@@ -573,14 +573,19 @@
     waiting.put("/notifications/timer-" + t.id, body);
     if (send) send(); // else it's about to
   };
+  // putAway closes the one that came.
+  var putAway = function (t) {
+    if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then(function (r) { return r.getNotifications({ tag: "timer-" + t.id }); })
+      .then(function (all) { each(all, function (n) { n.close(); }); }).catch(function () {});
+  };
   var callOff = function (t) {
     var kept = running().find(same(t)) || t;
     if (!kept.told) return;
     kept.told = false;
     keep(kept);
     notify(t, { off: "yes" });
-    navigator.serviceWorker.ready.then(function (r) { return r.getNotifications({ tag: "timer-" + t.id }); })
-      .then(function (all) { each(all, function (n) { n.close(); }); }).catch(function () {});
+    putAway(t);
   };
   var announce = function (t) {
     var at, left = t.ends - Date.now();
@@ -632,6 +637,7 @@
     }
     stop.addEventListener("click", function () {
       callOff(t);
+      putAway(t); // also if it was on its way when it was called off
       drop(t);
       tick();
     });

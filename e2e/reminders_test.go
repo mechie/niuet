@@ -260,7 +260,15 @@ func TestTimerNotifies(t *testing.T) {
 	asked(what + " 1 204;")
 	step(s, "in sight", chromedp.Evaluate[any](`delete document.visibilityState; 0`))
 	asked(what + " 1 204;" + off)
+	step(s, "the notification comes now", chromedp.Evaluate[any](`window.putAway = "";
+		ServiceWorkerRegistration.prototype.getNotifications = function (which) {
+			return Promise.resolve([{ close: function () { window.putAway += which.tag; } }]);
+		}; window.tag = "timer-" + document.querySelector(".timer").timer.id; 0`))
 	s.tap(`.timer button`)
+	s.eventually("it's closed", func(ctx context.Context) bool {
+		closed, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.putAway === window.tag`))
+		return err == nil && closed
+	})
 
 	// The phone's address changes before the app hears of the timer.
 	clear()
