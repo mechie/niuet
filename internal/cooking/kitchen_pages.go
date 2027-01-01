@@ -60,6 +60,7 @@ type kitchenPage struct {
 	Parts  []filter
 	Add    string
 	Groups []kitchenGroup
+	Icons  string // where those for recipes are, beside the tastes
 }
 
 type kitchenGroup struct {
@@ -187,6 +188,7 @@ func (s *pages) kitchen(w http.ResponseWriter, r *http.Request) {
 			add(p.T("cooking.tier."+i.Tier), i.Tier, row)
 		}
 	case "tastes":
+		d.Icons = iconsURL
 		for _, t := range k.Tastes {
 			who := t.Who
 			if t.User == 0 {

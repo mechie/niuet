@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$d := .Data}}
+<p class="meta under">{{t "cooking.icons.about"}}</p>
+<section class="group">
+  <h2>{{t "cooking.icons.own"}}</h2>
+  <ul class="card in-it">
+    {{range $d.Own}}<li><a href="/cooking/icons/own?icon={{.Code}}">{{iconArt .Drawing}}<span><strong>{{.Name}}</strong>{{with .Words}}<span class="meta">{{join .}}</span>{{end}}</span>{{icon "chevron"}}</a></li>
+    {{end}}<li><a class="add-one" href="/cooking/icons/own" data-hook="own">{{icon "plus"}}<span>{{t "cooking.icons.add"}}</span></a></li>
+  </ul>
+</section>
+<section class="group">
+  <h2 id="show">{{t "cooking.icons.show"}}</h2>
+  <form method="post" action="/cooking/icons" class="stack" data-hook="show" aria-labelledby="show">
+    <ul class="card in-it">
+      {{range $d.Icons}}<li><label>{{iconArt .Code}}<strong>{{.Label}}</strong><input type="checkbox" name="icon" value="{{.Code}}"{{if .On}} checked{{end}}></label></li>
+      {{end}}
+    </ul>
+    <p class="meta">{{t "cooking.icons.hidden"}}</p>
+    <button class="primary">{{t "action.save"}}</button>
+  </form>
+</section>
+{{end}}

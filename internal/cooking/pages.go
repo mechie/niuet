@@ -2,6 +2,7 @@ package cooking
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"embed"
 	"fmt"
 	"html/template"
@@ -45,6 +46,9 @@ var pageTypes = map[string]reflect.Type{
 	"photo":    reflect.TypeFor[photoPage](),
 	"shared":   reflect.TypeFor[sharedPage](),
 	"send":     reflect.TypeFor[sendPage](),
+	"contains": reflect.TypeFor[containsPage](),
+	"icons":    reflect.TypeFor[iconsPage](),
+	"icon":     reflect.TypeFor[iconPage](),
 	"steps":    reflect.TypeFor[stepsPage](),
 	"kitchen":  reflect.TypeFor[kitchenPage](),
 	"item":     reflect.TypeFor[itemPage](),
@@ -55,6 +59,7 @@ func funcs(p *i18n.Printer) template.FuncMap {
 		"catFace": catFace, "dogFace": dogFace, "half": drawHalf,
 		"starLabel": func(s Score) string { return starLabel(p, s) },
 		"dish":      func(d Dish, id string) template.HTML { return d.Draw(id) },
+		"iconArt":   drawIcon,
 		"topping":   drawTopping, "colour": drawColour,
 		"vessel":  func(v string) Dish { return Dish{Vessel: v} },
 		"food":    func(f string) Dish { return Dish{Vessel: "plate", Food: f, Colour: "gold"} },
@@ -108,6 +113,7 @@ func routes(a *web.App, mux web.Router) {
 	p.photoRoutes(mux)
 	p.shareRoutes(mux)
 	p.sendRoutes(mux)
+	p.iconRoutes(mux)
 	p.kitchenRoutes(mux)
 	mux.HandleFunc("GET /cooking/r/{recipe}/steps", p.steps)
 }
@@ -130,12 +136,23 @@ type recipesPage struct {
 	Status  Status
 	Tag     string
 	Filters []filter
-	Rows    []recipeRow
-	// None is what to say when there are no rows; Any, whether there's
+	Found   int
+	Groups  []recipeGroup // one without a name, but when something is left out
+	// None is what to say when nothing is found; Any, whether there's
 	// a recipe at all.
 	None string
 	Any  bool
 	Drop string // the same search without the tag
+	// Without are the icons to leave out, Vegetarian those that means, and
+	// LeftOut the names of those that are.
+	Without    []iconChoice
+	Vegetarian vegetarianFilter
+	LeftOut    string
+}
+
+type recipeGroup struct {
+	Name string
+	Rows []recipeRow
 }
 
 type filter struct {
@@ -190,16 +207,49 @@ func (s *pages) recipes(w http.ResponseWriter, r *http.Request) {
 	if d.Tag != "" {
 		q.Tags = []string{d.Tag}
 	}
+	set, err := house.Read(r.Context(), s.House, func(tx *sql.Tx) (iconSet, error) { return icons(r.Context(), tx) })
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	var left []string
+	for _, i := range set.all() {
+		c := iconChoice{Icon: i, Label: iconName(p, i), On: slices.Contains(v["without"], i.Code)}
+		if !c.On && slices.Contains(set.hidden, i.Code) {
+			continue
+		}
+		if d.Without = append(d.Without, c); c.On {
+			q.LeaveOut, left = append(q.LeaveOut, i.Code), append(left, c.Label)
+		}
+	}
+	d.LeftOut = strings.Join(left, ", ")
 	found, err := s.Find(r.Context(), q)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
-	for _, f := range found {
-		d.Rows = append(d.Rows, recipeRow{Summary: f, URL: Path(f.ID, f.Title), Stars: rounded(f.Rating)})
+	d.Found = len(found)
+	checked, rest := recipeGroup{Name: p.T("cooking.checked")}, recipeGroup{Name: p.T("cooking.not_checked_yet")}
+	if len(left) == 0 {
+		rest.Name = ""
 	}
-	at := func(status Status, tag string) string {
+	for _, f := range found {
+		to := &rest
+		if f.Checked {
+			to = &checked
+		}
+		to.Rows = append(to.Rows, recipeRow{Summary: f, URL: Path(f.ID, f.Title), Stars: rounded(f.Rating)})
+	}
+	for _, g := range []recipeGroup{checked, rest} {
+		if len(g.Rows) > 0 {
+			d.Groups = append(d.Groups, g)
+		}
+	}
+	at := func(status Status, tag string, without []string) string {
 		u := url.Values{}
+		if len(without) > 0 {
+			u["without"] = without
+		}
 		for k, val := range map[string]string{"q": d.Text, "status": string(status), "tag": tag} {
 			if val != "" {
 				u.Set(k, val)
@@ -211,10 +261,12 @@ func (s *pages) recipes(w http.ResponseWriter, r *http.Request) {
 		return home + "?" + u.Encode()
 	}
 	for _, status := range append([]Status{""}, Statuses()...) {
-		d.Filters = append(d.Filters, filter{Label: p.T("cooking.filter." + string(status)), URL: at(status, d.Tag), On: status == d.Status})
+		d.Filters = append(d.Filters, filter{Label: p.T("cooking.filter." + string(status)), URL: at(status, d.Tag, q.LeaveOut), On: status == d.Status})
 	}
-	d.Drop = at(d.Status, "")
-	d.Any = len(d.Rows) > 0 || d.Text != "" || d.Status != "" || d.Tag != ""
+	d.Drop = at(d.Status, "", q.LeaveOut)
+	d.Vegetarian = vegetarian(p, q.LeaveOut)
+	d.Vegetarian.URL = at(d.Status, d.Tag, d.Vegetarian.codes)
+	d.Any = d.Found > 0 || d.Text != "" || d.Status != "" || d.Tag != "" || len(left) > 0
 	if !d.Any { // or they're all archived
 		put, err := s.Find(r.Context(), Query{Status: []Status{Archived}})
 		if err != nil {
@@ -228,6 +280,8 @@ func (s *pages) recipes(w http.ResponseWriter, r *http.Request) {
 		d.None = p.T("cooking.none_yet")
 	case d.Text != "":
 		d.None = p.T("cooking.none_with", d.Text)
+	case len(left) > 0:
+		d.None = p.T("cooking.none_without")
 	default:
 		d.None = p.T("cooking.none")
 	}
@@ -250,6 +304,8 @@ type recipePage struct {
 	Steps    [][]amount.Part
 	Made     string // where to say how it went
 	Send     string // where to send it to someone
+	Icons    []iconRow
+	Check    string // where to say what's in it
 	Times    int    // cooks of the version shown
 	Link     string
 	LinkName string // the site it's on
@@ -299,6 +355,7 @@ func (s *pages) recipe(w http.ResponseWriter, r *http.Request) {
 	keep := url.Values{"version": {strconv.Itoa(rec.Version.Number)}}
 	d.scaling = scale(p, rec.Version.Yield, want, d.URL, keep)
 	d.Groups = grouped(p, rec.Version.Ingredients, d.factor)
+	d.Icons, d.Check = iconRows(p, rec.Contents), address(d.URL+"/contains", keep)
 	d.Send = address(d.URL+"/send", d.keep)
 	if len(rec.Version.Steps) > 0 {
 		d.Start = address(d.URL+"/steps", d.keep)

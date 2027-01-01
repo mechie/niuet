@@ -486,17 +486,17 @@ func TestGuests(t *testing.T) {
 			asked(false)
 			s.tap(`label:has([name=who][value="g:"])`)
 			step(s, "say who", chromedp.SendKeys(chromedp.CSS(`[name=guest]`), "Noor"))
-			step(s, "say what", chromedp.SendKeys(chromedp.CSS(`[name=name]`), "Prawns"))
+			step(s, "say what", chromedp.SendKeys(chromedp.CSS(`[name=name]`), "Rhubarb"))
 			s.tapToLoad(`button.primary`)
 			row := `details:has([name=was][value=Noor]) `
-			if n := s.count(`li:has([name=was][value=Noor]) + li.theirs [value=Prawns]`); n == 0 {
-				t.Error("Noor's prawns aren't by Noor")
+			if n := s.count(`li:has([name=was][value=Noor]) + li.theirs [value=Rhubarb]`); n == 0 {
+				t.Error("Noor's rhubarb isn't by Noor")
 			}
 			s.open("/cooking/kitchen/tastes")
 			s.tap(row + `summary`)
 			s.tapToLoad(row + `button.gone-for-good`)
-			if n := s.count(`main [value=Prawns]`); n != 0 {
-				t.Error("the prawns outlived Noor")
+			if n := s.count(`main [value=Rhubarb]`); n != 0 {
+				t.Error("the rhubarb outlived Noor")
 			}
 		})
 	}

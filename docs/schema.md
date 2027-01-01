@@ -38,8 +38,11 @@ ORDER BY a.id DESC LIMIT 20;
 | --- | --- |
 | `cooking_recipes` | a recipe; its `id` is its number ("R4"). Its title, status, source, the words its drawing is made from (`dish_*`), and the photo shown instead (`cover_id`; `drawn`: the drawing was picked over its photos) |
 | `cooking_tags` | a recipe's tags, each of a kind |
-| `cooking_revisions` | every version of a recipe: what it makes, its times, steps (a JSON array) and tips, who wrote it and why. The current one has the highest `number` |
+| `cooking_revisions` | every version of a recipe: what it makes, its times, steps (a JSON array) and tips, who wrote it and why, and whether a person has `checked` what's in it. The current one has the highest `number` |
 | `cooking_ingredients` | a version's ingredients. `amount` is as written; `low`, `high` and `unit` are what it says, when it's a number |
+| `cooking_contains` | what a version has that there's an icon for. `icon` is the app's code for it, or the `id` of a `cooking_icons`; `says` is `maybe` (an assistant's suggestion, or said of an earlier version), `yes` or `no`, which a person says; `because` is where it is. What its ingredients' names alone suggest isn't stored |
+| `cooking_icons` | the house's own icons. `words` is what else it's called in ingredients, a JSON array |
+| `cooking_hidden_icons` | the app's icons that nobody here needs |
 | `cooking_cooks` | one time someone made a recipe, from the exact version they used |
 | `cooking_cook_people` | who cooked it |
 | `cooking_ratings` | what each person thought of a cook, from 1 to 10: half stars, so 7 is ★3.5 |

@@ -24,10 +24,11 @@ type Store struct{ House *house.House }
 type Recipe struct {
 	ID int64 // its number: 4 is "R4"
 	Details
-	Current int // the number of its newest version
-	Version Version
-	Notes   []Note // oldest first
-	Cooks   []Cook // of every version, latest first
+	Current  int // the number of its newest version
+	Version  Version
+	Contents        // what's in that version
+	Notes    []Note // oldest first
+	Cooks    []Cook // of every version, latest first
 	// Photos are those of no cook in particular, oldest first, and Cover
 	// the one shown in place of the drawing; its Name is "" for none.
 	Photos []Photo

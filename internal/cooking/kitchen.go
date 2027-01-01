@@ -18,6 +18,7 @@ type Kitchen struct {
 	Stock     []StockItem // by tier, then category and name
 	Equipment []Equipment // what there is first
 	Notes     []HouseNote
+	Icons     []Icon // the house's own, by name
 }
 
 // A Taste is what someone won't eat, or loves.
@@ -80,6 +81,11 @@ func (s *Store) Kitchen(ctx context.Context) (Kitchen, error) {
 		k.Notes, err = db.Collect(ctx, tx, func(r *sql.Rows, n *HouseNote) error {
 			return r.Scan(&n.Topic, &n.Text)
 		}, `SELECT topic, text FROM cooking_house_notes ORDER BY folded`)
+		if err != nil {
+			return k, err
+		}
+		set, err := icons(ctx, tx)
+		k.Icons = set.own
 		return k, err
 	})
 }

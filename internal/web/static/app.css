@@ -242,6 +242,48 @@ img.dish { border-radius: 24%; object-fit: cover; }
 .tint-red { --tint: var(--tint-red); } .tint-orange { --tint: var(--tint-orange); } .tint-gold { --tint: var(--tint-gold); } .tint-brown { --tint: var(--tint-brown); }
 .tint-cream { --tint: var(--tint-cream); } .tint-green { --tint: var(--tint-green); } .tint-pink { --tint: var(--tint-pink); } .tint-cocoa { --tint: var(--tint-cocoa); }
 
+/* What's in a recipe that someone may not eat: a tap says what it is. */
+.icon-art { flex: none; width: 29px; height: 29px; display: block; }
+.contains { display: flex; flex-wrap: wrap; gap: 9px 8px; margin-top: 18px; }
+.contains li { max-width: 100%; }
+.contains summary { position: relative; width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: var(--s-2); border: 1.5px solid var(--line); border-radius: 24px; background: var(--card); font-size: 1rem; line-height: 1.25; list-style: none; cursor: pointer; }
+.contains summary::-webkit-details-marker { display: none; }
+.contains .maybe summary { border: 2px dashed var(--muted); }
+.contains .never summary { border-width: 3px; border-color: var(--out); }
+.contains .of { position: absolute; left: -7px; top: -8px; min-width: 20px; height: 20px; padding: 0 4px; display: grid; place-items: center; border-radius: 10px; background: var(--out); color: var(--bg); font-size: 0.8125rem; font-weight: 800; line-height: 1; }
+.contains details:not([open]) .says { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.contains [open] summary { width: auto; justify-content: flex-start; padding: 6px 14px 6px 9px; color: var(--muted); }
+.contains .never-says { display: block; font-size: 0.9375rem; font-weight: 600; color: var(--out); }
+.contains .says { min-width: 0; overflow-wrap: anywhere; }
+.contains strong { color: var(--fg); }
+.button.dark { min-height: 48px; border: 0; background: var(--fg); color: var(--bg); font-weight: 700; }
+.in-it { padding: 0 14px; }
+.in-it li + li, .in-it summary + ul { border-top: 1px solid var(--line); }
+.in-it :is(label, a) { min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 12px; color: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.in-it :is(label, a) > :nth-child(2) { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; }
+.in-it strong { font-weight: 600; }
+.in-it .meta { display: block; font-weight: 500; }
+.in-it .icon-art { width: 34px; height: 34px; }
+.in-it input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--accent); }
+.in-it .add-one { color: var(--accent); }
+.in-it summary { min-height: 52px; display: flex; align-items: center; gap: var(--s-2); color: var(--accent); font-size: 0.9375rem; font-weight: 700; list-style: none; cursor: pointer; }
+.in-it summary::-webkit-details-marker { display: none; }
+
+/* The same, to leave out of a search. */
+.without { margin-bottom: var(--s-3); padding: 0 12px; }
+.without summary { min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; font-size: 0.9375rem; font-weight: 600; list-style: none; cursor: pointer; }
+.without summary::-webkit-details-marker { display: none; }
+.without summary svg { width: 18px; height: 18px; color: var(--muted); transform: rotate(90deg); }
+.without[open] summary svg { transform: rotate(-90deg); }
+.icon-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px 3px; }
+.icon-picks label { position: relative; justify-self: center; width: 44px; height: 44px; display: grid; place-items: center; border: 2.5px solid var(--line); border-radius: 50%; background: var(--card); }
+.icon-picks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.icon-picks label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.icon-picks label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-picks .icon-art { width: 27px; height: 27px; }
+.left-out { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: 10px 0 12px; }
+.of-group { margin: var(--s-4) 4px var(--s-2); font-size: 0.9375rem; letter-spacing: 0; color: var(--muted); }
+
 /* The parts of a page that's read: a heading, and a card under it. */
 .part { margin-top: var(--s-6); }
 .part > h2 { margin: 0 4px var(--s-3); }

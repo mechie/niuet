@@ -20,7 +20,9 @@
 //                  (one that posts is only previewed so: its button sends it)
 //   data-most="n"  no more than n of its boxes stay ticked: the one ticked
 //                  first makes way
-//   data-typed     its links keep what's typed in that form
+//   data-typed     its links keep what's typed or ticked in that form
+//   data-ticks="name value…"  such a link that ticks all of these, or
+//                  unticks them if they all are
 //   data-awake     the screen stays on while this is in the page
 //   data-timer="n" hidden button shown here: a tap starts a timer of n
 //                  seconds in the data-timers element, which rings until
@@ -434,6 +436,24 @@
         if (field.value.trim()) url.searchParams.set(field.name, field.value);
         else url.searchParams.delete(field.name);
       });
+      // The link may be from before something was ticked or unticked. It
+      // can have some without a box here: those stay.
+      var set = function (name, value, on) {
+        var rest = url.searchParams.getAll(name).filter(function (v) { return v !== value; });
+        url.searchParams.delete(name);
+        each(on ? rest.concat(value) : rest, function (v) { url.searchParams.append(name, v); });
+      };
+      each(preview ? [] : form.querySelectorAll("input[type=checkbox]"), function (box) {
+        set(box.name, box.value, box.checked);
+      });
+      if (a.dataset.ticks) {
+        var ticks = a.dataset.ticks.split(" "), name = ticks.shift();
+        var on = !ticks.every(function (v) {
+          var box = form.querySelector('input[name="' + name + '"][value="' + v + '"]');
+          return box ? box.checked : new URL(location.href).searchParams.getAll(name).includes(v);
+        });
+        each(ticks, function (v) { set(name, v, on); });
+      }
       a.href = url.href;
     });
     var ask = function () {

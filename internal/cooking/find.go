@@ -25,6 +25,9 @@ type Query struct {
 	Status  []Status // it has one of these; none: any but archived
 	Rating  Score    // it's rated this or more
 	Within  int      // it takes this many minutes or fewer; 0: any time
+	// LeaveOut are icons, by their Code, for what isn't to be in it, nor
+	// maybe in it.
+	LeaveOut []string
 	// NotSince leaves out what was cooked on this date or after.
 	NotSince fuzzy.Date
 }
@@ -44,13 +47,22 @@ type Summary struct {
 	Rating float64
 	Rated  int
 	Cover  photos.File // its Name is "" for none
+	// Checked is whether a person has checked what's in it. Only a Query
+	// that leaves something out looks.
+	Checked bool
 }
 
 // Find returns the recipes q picks, those last written or cooked first. A
 // household has hundreds, so it reads them all and matches here, where
 // accents and plurals can be told apart.
 func (s *Store) Find(ctx context.Context, q Query) ([]Summary, error) {
-	all, err := house.Read(ctx, s.House, func(tx *sql.Tx) ([]found, error) { return summaries(ctx, tx) })
+	all, err := house.Read(ctx, s.House, func(tx *sql.Tx) ([]found, error) {
+		all, err := summaries(ctx, tx)
+		if err == nil && len(q.LeaveOut) > 0 {
+			all, err = leaveOut(ctx, tx, all, q.LeaveOut)
+		}
+		return all, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -146,4 +158,59 @@ func summaries(ctx context.Context, tx *sql.Tx) ([]found, error) {
 		return nil, err
 	}
 	return all, nil
+}
+
+// leaveOut is those of all that have none of these icons, not even as a
+// suggestion, and whether each is Checked.
+func leaveOut(ctx context.Context, tx *sql.Tx, all []found, codes []string) ([]found, error) {
+	set, err := icons(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	set.hidden = slices.DeleteFunc(set.hidden, func(code string) bool { return slices.Contains(codes, code) })
+	type version struct {
+		ingredients []Ingredient
+		says        map[string]said
+		checked     bool
+	}
+	in := map[int64]*version{}
+	for _, f := range all {
+		in[f.ID] = &version{says: map[string]said{}}
+	}
+	const newest = ` v.number = (SELECT max(number) FROM cooking_revisions WHERE recipe_id = v.recipe_id)`
+	if _, err := db.Collect(ctx, tx, func(r *sql.Rows, checked *bool) error {
+		var id int64
+		err := r.Scan(&id, checked)
+		in[id].checked = *checked
+		return err
+	}, `SELECT v.recipe_id, v.checked FROM cooking_revisions v WHERE`+newest); err != nil {
+		return nil, err
+	}
+	if _, err := db.Collect(ctx, tx, func(r *sql.Rows, g *Ingredient) error {
+		var id int64
+		err := r.Scan(&id, &g.Name, &g.Note)
+		in[id].ingredients = append(in[id].ingredients, *g)
+		return err
+	}, `SELECT v.recipe_id, i.name, i.note FROM cooking_ingredients i JOIN cooking_revisions v ON v.id = i.revision_id WHERE`+newest); err != nil {
+		return nil, err
+	}
+	if _, err := db.Collect(ctx, tx, func(r *sql.Rows, s *said) error {
+		var id int64
+		var code string
+		err := r.Scan(&id, &code, &s.says, &s.because)
+		in[id].says[code] = *s
+		return err
+	}, `SELECT v.recipe_id, c.icon, c.says, c.because FROM cooking_contains c JOIN cooking_revisions v ON v.id = c.revision_id WHERE`+newest); err != nil {
+		return nil, err
+	}
+	var out []found
+	for _, f := range all {
+		v := in[f.ID]
+		c := set.of(v.ingredients, v.says, v.checked)
+		if !slices.ContainsFunc(c.Has, func(i Contained) bool { return slices.Contains(codes, i.Code) }) {
+			f.Checked = c.Checked
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }

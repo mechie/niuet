@@ -37,13 +37,14 @@ func (e *DuplicateError) Error() string { return fmt.Sprintf("like %v", e.Like) 
 // Add saves a new recipe. One with the title or the link of another is
 // refused with a DuplicateError, unless again says it's meant.
 func (s *Store) Add(ctx context.Context, by house.By, d Details, c Content, again bool) (Saved, error) {
-	out, _, err := s.add(ctx, by, d, c, func(Named) bool { return again })
+	out, _, err := s.add(ctx, by, d, c, func(Named) bool { return again }, nil)
 	return out, err
 }
 
 // add is Add, and the recipe as it was saved. known says of each recipe it
-// looks like whether that's all right.
-func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, known func(Named) bool) (out Saved, now Recipe, err error) {
+// looks like whether that's all right, and contains is what an assistant
+// says is in it.
+func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, known func(Named) bool, contains []Suggestion) (out Saved, now Recipe, err error) {
 	if d, err = d.clean(); err != nil {
 		return Saved{}, now, err
 	}
@@ -70,6 +71,9 @@ func (s *Store) add(ctx context.Context, by house.By, d Details, c Content, know
 			return err
 		}
 		if err := saveVersion(ctx, a, out.Recipe, Version{Number: 1, Content: c}); err != nil {
+			return err
+		}
+		if err := suggest(ctx, a, out.Recipe, 1, contains); err != nil {
 			return err
 		}
 		now, err = load(ctx, a, out.Recipe, 0)
@@ -132,13 +136,14 @@ func (s *Store) Edit(ctx context.Context, by house.By, recipe int64, base int, r
 	out, _, _, err := s.edit(ctx, by, recipe, base, reason, func(d *Details, c *Content) error {
 		change(d, c)
 		return nil
-	})
+	}, nil)
 	return out, err
 }
 
 // edit is Edit, and the recipe just before and after: read later, it could
 // have someone else's change too. A change that fails saves nothing.
-func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content) error) (out Saved, was, now Recipe, err error) {
+// contains is what an assistant says is in it.
+func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, reason string, change func(*Details, *Content) error, contains []Suggestion) (out Saved, was, now Recipe, err error) {
 	out.Recipe = recipe
 	out.Action, err = s.House.Do(ctx, by, "recipe.details", "", func(a *house.Act) error {
 		r, err := load(ctx, a, recipe, 0)
@@ -193,6 +198,9 @@ func (s *Store) edit(ctx context.Context, by house.By, recipe int64, base int, r
 			if err := saveVersion(ctx, a, recipe, Version{Number: out.Version, Content: c, Reason: line(reason)}); err != nil {
 				return err
 			}
+		}
+		if err := suggest(ctx, a, recipe, out.Version, contains); err != nil {
+			return err
 		}
 		now, err = load(ctx, a, recipe, 0)
 		return err
@@ -252,6 +260,7 @@ func (s *Store) Delete(ctx context.Context, by house.By, recipe int64) (action i
 			`cooking_cook_people WHERE cook_id IN ` + cooks,
 			`cooking_cooks WHERE revision_id IN ` + versions,
 			`cooking_ingredients WHERE revision_id IN ` + versions,
+			`cooking_contains WHERE revision_id IN ` + versions,
 			`cooking_recipe_notes WHERE recipe_id = ?1`,
 			`cooking_tags WHERE recipe_id = ?1`,
 		} {
@@ -433,7 +442,13 @@ func saveVersion(ctx context.Context, a *house.Act, recipe int64, v Version) err
 			return err
 		}
 	}
-	return nil
+	was := v.Restores
+	if was == 0 {
+		if err := a.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM cooking_revisions WHERE recipe_id = ? AND number < ?`, recipe, v.Number).Scan(&was); err != nil || was == 0 {
+			return err
+		}
+	}
+	return carry(ctx, a, recipe, was, v.Number, v.Content)
 }
 
 // list is a JSON array of vs.

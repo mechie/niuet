@@ -8,7 +8,8 @@ a little nest.
 - **Recipes** keep every version and why it changed, and how each cook of
   them went: half stars from everyone who ate, notes and photos. They
   scale and convert, and have a mode for reading across the kitchen, with
-  timers, which goes on without signal.
+  timers, which goes on without signal. Icons say which allergens and
+  meats are in one, and a list can leave them out.
 - **The kitchen** knows what's in stock, what you have to cook with, and
   what each person loves, avoids and must never be given.
 - **Lists and notes** are shared. A list works in a shop without signal,

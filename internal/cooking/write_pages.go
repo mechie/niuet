@@ -106,7 +106,7 @@ func (s *pages) writeAdd(w http.ResponseWriter, r *http.Request) {
 		seen := strings.Fields(r.PostForm.Get("again"))
 		saved, _, err = s.add(r.Context(), s.By(r), rec.Details, rec.Version.Content, func(n Named) bool {
 			return slices.Contains(seen, strconv.FormatInt(n.ID, 10))
-		})
+		}, nil)
 	}
 	if err != nil {
 		s.writeForm(w, r, Recipe{}, writePage{Recipe: t}, err)
@@ -147,7 +147,7 @@ func (s *pages) writeSave(w http.ResponseWriter, r *http.Request) {
 	saved, _, _, err := s.edit(r.Context(), s.By(r), rec.ID, d.Base, d.Reason, func(det *Details, c *Content) error {
 		*c = to.Version.Content
 		return d.Recipe.changed(was, det)
-	})
+	}, nil)
 	if errors.Is(err, house.ErrChanged) { // it may have since it was read above
 		if rec, err = s.Recipe(r.Context(), rec.ID, 0); err != nil {
 			s.Fail(w, r, err)

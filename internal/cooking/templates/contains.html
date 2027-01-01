@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$d := .Data}}
+<form method="post" action="{{$d.URL}}" class="stack">
+  <input type="hidden" name="version" value="{{$d.Version}}">
+  {{if $d.Rows}}<ul class="card in-it">
+    {{range $d.Rows}}<li><label>{{iconArt .Art}}<span><strong>{{.Label}}</strong>{{with .From}}<span class="meta">{{.}}</span>{{end}}{{range .Never}}<span class="meta">{{.}}</span>{{end}}</span>
+      <input type="checkbox" name="icon" value="{{.Code}}" checked></label><input type="hidden" name="shown" value="{{.Code}}"></li>
+    {{end}}
+  </ul>{{else}}<p class="lead">{{t "cooking.in_it.none"}}</p>{{end}}
+  {{if $d.More}}<details class="card in-it" data-hook="more-icons">
+    <summary>{{icon "plus"}}{{t "cooking.in_it.more"}}</summary>
+    <ul>{{range $d.More}}<li><label>{{iconArt .Art}}<strong>{{.Label}}</strong><input type="checkbox" name="icon" value="{{.Code}}"></label></li>
+    {{end}}</ul>
+  </details>{{end}}
+  <p class="meta">{{t "cooking.in_it.packet"}}</p>
+  <button class="primary">{{t "cooking.in_it.save"}}</button>
+  <a class="button" href="/cooking/icons">{{t "cooking.icons"}}</a>
+</form>
+{{end}}
