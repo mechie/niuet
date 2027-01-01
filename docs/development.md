@@ -61,6 +61,13 @@ its `schema_migrations` row. A binary refuses to start on a database
 migrated by a newer version. A new table goes in `audited` or `unaudited`
 in `internal/db/audit.go` (a test checks).
 
+A released migration is never changed: what's next goes in a new one,
+which comes with an upgrade fixture. `go test ./internal/db -run
+TestUpgrades -update` writes the demo house at the new version into
+`internal/db/testdata/upgrade/`; commit it. `TestUpgrades` migrates every
+fixture to the newest schema and fails on a lost row or a changed value;
+a migration that changes data on purpose says so in `upgradeChanges`.
+
 ## Releasing
 
 The version isn't in the source: `main.version` is `dev` unless the build
@@ -74,7 +81,8 @@ sets it, as the Dockerfile does from its `VERSION` argument.
    pass, waits for the merge's own tests and pushes the tag
    `v<version>`. Interrupted, it goes on from there when run again. If the
    merge's own tests fail, fix the branch and run it again: it tags the
-   branch as repaired.
+   branch as repaired. The merge is by git's `user.email`, which has to be
+   an address of the account `gh` is signed in to.
 
    A new minor or major, or a patch of the newest line, is cut from
    `main`. The first patch of an older line creates `release/<x.y>` from

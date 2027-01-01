@@ -37,6 +37,9 @@ data; leave out anything in doubt.
   audited or not in `internal/db/audit.go`, and if audited has
   `id INTEGER PRIMARY KEY AUTOINCREMENT` and no cascading foreign keys
   (tests check).
+- **A new migration adds an upgrade fixture**: `go test ./internal/db -run
+  TestUpgrades -update`, and commit it. Never change a released one
+  (`docs/development.md`, "Migrations").
 - **No text in templates.** Call `t "id"` or `tn "id" n`, and add the
   message in English and Catalan to the section's catalog.
 - **Each kind of action has a message** `act.KIND` and a place in its
