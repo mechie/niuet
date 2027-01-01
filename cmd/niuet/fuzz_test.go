@@ -320,15 +320,26 @@ func FuzzForms(f *testing.F) {
 		defer r.discard()
 		if to := w.Header().Get("Location"); to != "" {
 			limit := http.StatusBadRequest
-			// Whoever sends the form says where to. Not read from req: the app
-			// reads the form into a copy of it.
-			if sent, _ := url.ParseQuery(form); sent.Has("back") {
+			if to == backTo(form) { // whoever sends the form says where to
 				limit = http.StatusInternalServerError
 			}
 			r.opens(t, to, limit)
 		}
 		r.works(t)
 	})
+}
+
+// backTo is where the app goes after a form that says where to, as its
+// redirect writes it; "": the form doesn't say. It's read from what was
+// sent, since the app reads a request's form into a copy of the request.
+func backTo(form string) string {
+	sent, _ := url.ParseQuery(form)
+	if !sent.Has("back") {
+		return ""
+	}
+	w := httptest.NewRecorder()
+	web.SeeOther(w, httptest.NewRequest(http.MethodGet, "/", nil), sent.Get("back"))
+	return w.Header().Get("Location")
 }
 
 // photo is one of the demo house's.
