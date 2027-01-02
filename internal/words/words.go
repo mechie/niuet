@@ -3,6 +3,7 @@
 package words
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -36,10 +37,13 @@ func Of(texts ...string) []string {
 func lower(s string) string { return cases.Fold().String(s) }
 
 // Line is s on one line, and Text s with its lines kept, both without
-// space around them.
+// space around them. The Text of a Text is the same: a carriage return
+// stays only where no line ends after it.
 func Line(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-func Text(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+func Text(s string) string { return strings.TrimSpace(newline.ReplaceAllString(s, "\n")) }
+
+var newline = regexp.MustCompile(`\r+\n`)
 
 // Fold is s as its words, for telling whether two texts are the same but
 // for accents, capitals and punctuation.

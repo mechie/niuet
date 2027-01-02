@@ -15,6 +15,15 @@ func TestOf(t *testing.T) {
 	}
 }
 
+// Whatever ends its lines, the Text of a Text is the same.
+func TestText(t *testing.T) {
+	for in, want := range map[string]string{" Boil.\r\nRest. ": "Boil.\nRest.", "Boil.\rRest.\r": "Boil.\rRest.", "Boil.\r\r\nRest.": "Boil.\nRest."} {
+		if got := Text(in); got != want || Text(got) != got {
+			t.Errorf("%q: %q, and then %q", in, got, Text(got))
+		}
+	}
+}
+
 func TestKey(t *testing.T) {
 	for _, tc := range []struct{ a, b string }{{"Crème", "CREME"}, {"white-miso", "White miso"}, {"🍋", "🍋"}, {"★ A", "a"}, {" 🍋  🍊 ", "🍋 🍊"}, {"ΑΡΑΚΑΣ", "αρακας"}, {"Weißkohl", "WEISSKOHL"}} {
 		if Key(tc.a) != Key(tc.b) || Key(tc.a) == "" {
